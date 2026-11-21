@@ -1,4 +1,5 @@
 import type { Queryable } from "./db/client";
+import type { CoverageGap } from "./db/store";
 import type { MirrorSource } from "./types";
 
 /**
@@ -33,7 +34,19 @@ export interface SourceStatus {
     changed: number;
     failed: number;
     error: string | null;
+    /** Listing units that came back short in this run. */
+    gaps: CoverageGap[];
   } | null;
+  /** The newest run of the last GAP_DAYS days that left gaps, when it is not lastRun itself. */
+  lastGapRun: { mode: string; startedAt: string; gaps: CoverageGap[] } | null;
+}
+
+/** How far back `mirror status` looks for a run that left gaps. */
+export const GAP_DAYS = 30;
+
+function gapList(value: unknown): CoverageGap[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((g) => (g && typeof g === "object" && typeof (g as CoverageGap).unit === "string" ? [{ unit: (g as CoverageGap).unit, reason: String((g as CoverageGap).reason ?? "") }] : []));
 }
 
 export async function mirrorStatus(db: Queryable): Promise<{ sources: SourceStatus[]; databaseBytes: number }> {
@@ -57,14 +70,19 @@ export async function mirrorStatus(db: Queryable): Promise<{ sources: SourceStat
        (SELECT count(*) FROM mirror.fetch_queue q WHERE q.source = s.source) AS queued,
        (SELECT max(decided_on)::text FROM mirror.decision d WHERE d.source = s.source) AS newest,
        (SELECT row_to_json(r) FROM (
-          SELECT mode, started_at, finished_at, fetched, changed, failed, error FROM mirror.sync_run
-          WHERE source = s.source ORDER BY started_at DESC LIMIT 1) r) AS last_run
+          SELECT id, mode, started_at, finished_at, fetched, changed, failed, error, gaps FROM mirror.sync_run
+          WHERE source = s.source ORDER BY started_at DESC, id DESC LIMIT 1) r) AS last_run,
+       (SELECT row_to_json(r) FROM (
+          SELECT id, mode, started_at, gaps FROM mirror.sync_run
+          WHERE source = s.source AND gaps <> '[]'::jsonb AND started_at > now() - make_interval(days => $2::int)
+          ORDER BY started_at DESC, id DESC LIMIT 1) r) AS last_gap_run
      FROM unnest(ARRAY['us','ns','nss','justice']) AS s(source)`,
-    [SHORT_TEXT_CHARS],
+    [SHORT_TEXT_CHARS, GAP_DAYS],
   );
   const size = await db.query<{ bytes: string }>("SELECT pg_database_size(current_database())::text AS bytes");
   const sources = rows.map((r): SourceStatus => {
     const run = r.last_run as Record<string, unknown> | null;
+    const gapRun = r.last_gap_run as Record<string, unknown> | null;
     const decisions = Number(r.decisions);
     const withText = Number(r.with_text);
     return {
@@ -90,11 +108,22 @@ export async function mirrorStatus(db: Queryable): Promise<{ sources: SourceStat
             changed: Number(run.changed),
             failed: Number(run.failed),
             error: (run.error as string | null) ?? null,
+            gaps: gapList(run.gaps),
           }
         : null,
+      lastGapRun:
+        gapRun && gapRun.id !== run?.id
+          ? { mode: String(gapRun.mode), startedAt: String(gapRun.started_at), gaps: gapList(gapRun.gaps) }
+          : null,
     };
   });
   return { sources, databaseBytes: Number(size.rows[0].bytes) };
+}
+
+/** The first few gaps in full, the rest counted. */
+function formatGaps(gaps: CoverageGap[], shown = 5): string {
+  const head = gaps.slice(0, shown).map((g) => `${g.unit} — ${g.reason}`).join("; ");
+  return gaps.length > shown ? `${head}; a ${gaps.length - shown} dalších` : head;
 }
 
 /** Plain-text table for the CLI. */
@@ -128,6 +157,9 @@ export function formatStatus(status: { sources: SourceStatus[]; databaseBytes: n
       `${s.source}: poslední běh ${r.mode} ${r.startedAt.slice(0, 19)} → ${r.finishedAt?.slice(0, 19) ?? "běží"}: ` +
         `staženo ${r.fetched}, změněno ${r.changed}, chyb ${r.failed}${r.error ? `, zastaveno: ${r.error}` : ""}`,
     );
+    if (r.gaps.length > 0) out.push(`${s.source}: MEZERY VE VÝČTU posledního běhu (${r.gaps.length}): ${formatGaps(r.gaps)}`);
+    const g = s.lastGapRun;
+    if (g) out.push(`${s.source}: MEZERY VE VÝČTU běhu ${g.mode} ${g.startedAt.slice(0, 19)} (${g.gaps.length}): ${formatGaps(g.gaps)}`);
   }
   out.push(`databáze: ${(status.databaseBytes / 1024 / 1024).toFixed(1)} MB`);
   return out.join("\n");

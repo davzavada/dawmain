@@ -3,8 +3,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/src/mirror/db/client";
 import { gunzipSync } from "node:zlib";
-import { dequeue, enqueue, finishRun, idsWithText, saveDecision, startRun, writeRaw } from "@/src/mirror/db/store";
-import { mirrorStatus } from "@/src/mirror/status";
+import { dequeue, enqueue, finishRun, idsWithText, saveDecision, startRun, updateRun, writeRaw } from "@/src/mirror/db/store";
+import { formatStatus, mirrorStatus } from "@/src/mirror/status";
 import { reindexSource } from "@/src/mirror/reindex";
 import { backfillCitations } from "@/src/mirror/citations";
 import type { DecisionRecord } from "@/src/mirror/types";
@@ -304,6 +304,27 @@ describe("fetch_queue and runs", () => {
     expect(us).toMatchObject({ decisions: 4, withText: 3, withoutText: 1, shortText: 1, withLegalSentence: 1, withDissent: 2, dissents: 3, images: 2, queued: 1 });
     expect(us.types).toEqual({ usneseni: 2, nalez: 2 });
     expect(us.lastRun).toMatchObject({ mode: "backfill", fetched: 3, changed: 2, failed: 1, error: null });
-    expect(status.sources.find((s) => s.source === "ns")).toMatchObject({ decisions: 0, lastRun: null });
+    expect(us.lastRun?.gaps).toEqual([]);
+    expect(status.sources.find((s) => s.source === "ns")).toMatchObject({ decisions: 0, lastRun: null, lastGapRun: null });
+  });
+
+  it("keeps the listing gaps of a run and shows them in the status", async () => {
+    const gaps = [{ unit: "2024-03-12", reason: "38 řádků z 40 (nejde dál dělit)" }];
+    const withGaps = await startRun(db, "nss", "backfill");
+    await updateRun(db, withGaps, { fetched: 1, changed: 1, failed: 0, gaps });
+    let nss = (await mirrorStatus(db)).sources.find((s) => s.source === "nss")!;
+    expect(nss.lastRun?.gaps).toEqual(gaps);
+    expect(nss.lastGapRun).toBeNull(); // the run with gaps is the last one: said once
+    await finishRun(db, withGaps, { fetched: 2, changed: 2, failed: 0, gaps }, null);
+
+    // A later clean run does not hide them.
+    await pg.query("UPDATE mirror.sync_run SET started_at = now() - interval '1 hour' WHERE id = $1", [withGaps]);
+    await finishRun(db, await startRun(db, "nss", "sync"), { fetched: 5, changed: 0, failed: 0 }, null);
+    const status = await mirrorStatus(db);
+    nss = status.sources.find((s) => s.source === "nss")!;
+    expect(nss.lastRun).toMatchObject({ mode: "sync", gaps: [] });
+    expect(nss.lastGapRun).toMatchObject({ mode: "backfill", gaps });
+    expect(formatStatus(status)).toContain("nss: MEZERY VE VÝČTU běhu backfill");
+    expect(formatStatus(status)).toContain("2024-03-12 — 38 řádků z 40");
   });
 });

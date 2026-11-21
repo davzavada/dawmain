@@ -10,7 +10,7 @@ import {
 } from "@/src/sources/nalus";
 import { readCursor, writeCursor, type RunCounts } from "../db/store";
 import { SourceStopped, keepRaw, pacedFetch, type Pacer } from "../http";
-import { fetchAndStore, newPacer, spread, type CrawlContext } from "./workers";
+import { fetchAndStore, newPacer, reportGap, spread, type CrawlContext } from "./workers";
 import { mapUs, parseUsPublishedDates, US_PARSER_VERSION, usTextExtras, type UsHit } from "../map/us";
 
 /**
@@ -137,7 +137,7 @@ export async function discoverUs(ctx: CrawlContext, from: string, to: string, by
   const unique = [...new Map(found.hits.map((h) => [h.sz, h])).values()];
   if (unique.length === found.total) return unique;
   if (days < 1) {
-    ctx.log(`us: ${from}: ${unique.length} řádků z ${found.total} (nejde dál dělit)`);
+    reportGap(ctx, "us", from, `${unique.length} řádků z ${found.total} (nejde dál dělit)`);
     return unique;
   }
   ctx.log(`us: ${from}..${to}: ${unique.length} řádků z ${found.total}, dělím interval`);
