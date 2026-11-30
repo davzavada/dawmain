@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchUpstream } from "@/src/sources/shared/http";
 import { SourceError } from "@/src/sources/shared/errors";
-import { MAX_QUEUE_WAIT_MS, acquireSlot, resetUpstreamLimits, restoreUpstreamStats, takeUpstreamStats } from "@/src/sources/shared/limits";
+import {
+  MAX_QUEUE_WAIT_MS,
+  REFUSAL_PAUSE_MS,
+  acquireSlot,
+  minIntervalMs,
+  resetUpstreamLimits,
+  restoreUpstreamStats,
+  takeUpstreamStats,
+} from "@/src/sources/shared/limits";
 
 /** The per-source limiter and counters (src/sources/shared/limits.ts) and how fetchUpstream uses them. */
 
@@ -162,5 +170,107 @@ describe("takeUpstreamStats / restoreUpstreamStats", () => {
     restoreUpstreamStats(first);
     await fetchUpstream("Lim-src", "https://example.test/");
     expect(takeUpstreamStats().get("Lim-src")!.requests).toBe(2);
+  });
+});
+
+describe("pacing (SOURCE_MIN_INTERVAL_MS)", () => {
+  // Three slots, starts 100 ms apart: the limit e-Sbírka really has is on requests arriving together.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetUpstreamLimits({ "Paced-src": 3 }, { "Paced-src": 100 });
+  });
+
+  /** Starts of `n` requests sent at once, ms from now; each stays open for `openMs`. */
+  async function starts(n: number, openMs = 0): Promise<number[]> {
+    const t0 = Date.now();
+    const at: number[] = [];
+    const all = Promise.all(
+      Array.from({ length: n }, async () => {
+        const release = await acquireSlot("Paced-src");
+        at.push(Date.now() - t0);
+        if (openMs) await new Promise((r) => setTimeout(r, openMs));
+        release();
+      }),
+    );
+    await vi.runAllTimersAsync();
+    await all;
+    return at;
+  }
+
+  it("starts a burst one interval apart, the first at once", async () => {
+    expect(await starts(5)).toEqual([0, 100, 200, 300, 400]);
+    const stats = takeUpstreamStats().get("Paced-src")!;
+    expect(stats.queued).toBe(4);
+    expect(stats.queueMs).toBe(100 + 200 + 300 + 400);
+  });
+
+  it("keeps the starts apart when requests overlap, and counts as open only those really sent", async () => {
+    // Each stays open 250 ms: three overlap, and the slots free up 100 ms apart.
+    expect(await starts(6, 250)).toEqual([0, 100, 200, 300, 400, 500]);
+    expect(takeUpstreamStats().get("Paced-src")!.maxInflight).toBe(3);
+  });
+
+  it("does not make a request wait when the last one started long enough ago", async () => {
+    (await acquireSlot("Paced-src"))();
+    await vi.advanceTimersByTimeAsync(100);
+    const before = Date.now();
+    (await acquireSlot("Paced-src"))();
+    expect(Date.now()).toBe(before);
+    expect(takeUpstreamStats().get("Paced-src")?.queued ?? 0).toBe(0);
+  });
+
+  it("refuses as busy, and gives the slot back, when the turn would come after the longest wait", async () => {
+    // Turns at 0, 100 and 200 ms: the third is past the 150 ms its caller agreed to wait, and is told so at once.
+    const first = await acquireSlot("Paced-src", 150);
+    const second = acquireSlot("Paced-src", 150);
+    const third = await acquireSlot("Paced-src", 150).catch((e) => e);
+    expect(third).toBeInstanceOf(SourceError);
+    expect((third as SourceError).message).toMatch(/busy/);
+    await vi.runAllTimersAsync();
+    first();
+    (await second)();
+    expect(takeUpstreamStats().get("Paced-src")!.outcomes.busy).toBe(1);
+    // The refused request gave its slot back: all three are there to take.
+    await vi.advanceTimersByTimeAsync(1_000);
+    const again = Promise.all([acquireSlot("Paced-src"), acquireSlot("Paced-src"), acquireSlot("Paced-src")]);
+    await vi.runAllTimersAsync();
+    (await again).forEach((release) => release());
+  });
+
+  it("a 429 holds back the whole source, the requests already waiting for their turn included", async () => {
+    const t0 = Date.now();
+    const statuses = [429, 200, 200, 200];
+    const sent: number[] = [];
+    vi.stubGlobal("fetch", async () => {
+      sent.push(Date.now() - t0);
+      return new Response("x", { status: statuses.shift()! });
+    });
+    const all = Promise.all([0, 1, 2].map((i) => fetchUpstream("Paced-src", `https://example.test/${i}`)));
+    await vi.runAllTimersAsync();
+    expect((await all).map((r) => r.status)).toEqual([200, 200, 200]);
+    // The refusal at 0 ms pauses everything for REFUSAL_PAUSE_MS; then the three go out an interval apart —
+    // the retry among them, in the same queue and with no 2 s delay of its own.
+    expect(sent).toEqual([0, REFUSAL_PAUSE_MS, REFUSAL_PAUSE_MS + 100, REFUSAL_PAUSE_MS + 200]);
+    expect(takeUpstreamStats().get("Paced-src")!.outcomes).toMatchObject({ ok: 3, http429: 1 });
+  });
+
+  it("an unpaced source keeps the 2 s pause before retrying a 429, and pauses nobody else", async () => {
+    const t0 = Date.now();
+    const statuses = [429, 200, 200];
+    const sent: number[] = [];
+    vi.stubGlobal("fetch", async () => {
+      sent.push(Date.now() - t0);
+      return new Response("x", { status: statuses.shift()! });
+    });
+    const all = Promise.all([0, 1].map((i) => fetchUpstream("Lim-src", `https://example.test/${i}`)));
+    await vi.runAllTimersAsync();
+    await all;
+    expect(sent).toEqual([0, 0, 2000]);
+  });
+
+  it("e-Sbírka is paced by default", () => {
+    resetUpstreamLimits();
+    expect(minIntervalMs("e-Sbírka")).toBeGreaterThanOrEqual(100);
+    expect(minIntervalMs("Nejvyšší soud")).toBeUndefined();
   });
 });
