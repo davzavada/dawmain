@@ -281,7 +281,7 @@ function Upstream({ rows }: { rows: UpstreamRow[] | null }) {
             <thead>
               <tr>
                 <th>Zdroj</th>
-                <th className="r" title="Kolik dotazů na zdroj smí být otevřených najednou">Limit</th>
+                <th className="r" title="Kolik dotazů na zdroj smí být otevřených najednou; za tečkou nejmenší rozestup mezi začátky dvou dotazů">Limit</th>
                 <th className="r" title="Nejvíc dotazů otevřených najednou">Max. souběžně</th>
                 <th className="r">Dotazů</th>
                 <th className="r" title="Zdroj nás odmítl: HTTP 429 (příliš mnoho dotazů) a 403 (zakázáno)">429 / 403</th>
@@ -300,7 +300,10 @@ function Upstream({ rows }: { rows: UpstreamRow[] | null }) {
                       {r.source}
                       {r.lastRefusalDay ? <span className="zd-error"> · naposledy odmítl {day(r.lastRefusalDay)}</span> : null}
                     </td>
-                    <td className="r adm-mono">{r.limit ?? "—"}</td>
+                    <td className="r adm-mono">
+                      {r.limit ?? "—"}
+                      {r.minIntervalMs ? <span className="adm-dim"> · {r.minIntervalMs} ms</span> : null}
+                    </td>
                     <td className="r adm-mono">{formatCount(r.maxInflight)}</td>
                     <td className="r adm-mono">{formatCount(r.requests)}</td>
                     <td className={`r adm-mono${refused ? " zd-error" : ""}`}>
@@ -325,8 +328,9 @@ function Upstream({ rows }: { rows: UpstreamRow[] | null }) {
         </div>
       )}
       <p className="muted" style={{ margin: "12px 0 0", fontSize: 13 }}>
-        Jen počty ze skutečného provozu, žádné dotazy navíc. Limity zatím nejsou nastavené, jen se měří: „Max. souběžně“ ukazuje, kolik dotazů
-        zdroj dostal najednou, a 429 / 403, jestli se někdy bránil. Limit by se nastavil v kódu (<code>src/sources/shared/limits.ts</code>).
+        Jen počty ze skutečného provozu, žádné dotazy navíc. „Max. souběžně“ ukazuje, kolik dotazů zdroj dostal najednou, a 429 / 403, jestli
+        se někdy bránil. Limit má zatím jen e-Sbírka (počet otevřených dotazů a rozestup mezi nimi); nastavuje se v kódu (
+        <code>src/sources/shared/limits.ts</code>).
       </p>
     </section>
   );

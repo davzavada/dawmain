@@ -1,6 +1,6 @@
 import { SourceError, asSourceError } from "./errors";
 import { recordSourceResult } from "./health";
-import { acquireSlot, outcomeOfError, outcomeOfStatus, recordUpstream } from "./limits";
+import { acquireSlot, outcomeOfError, outcomeOfStatus, pauseAfterRefusal, recordUpstream } from "./limits";
 
 /**
  * All upstream I/O goes through here: per-request timeout, an honest UA that
@@ -10,7 +10,9 @@ import { acquireSlot, outcomeOfError, outcomeOfStatus, recordUpstream } from "./
  * for transient failures. Sources add their own headers on top. Each request
  * (a retry too) first takes a slot of its source's concurrency limit and is
  * counted for the measurements (./limits.ts); the slot is held until the
- * response headers arrive, not across the pause before a retry.
+ * response headers arrive, not across the pause before a retry. A 429 from
+ * a paced source pauses that whole source there, so its retry waits in the
+ * same queue as everything else instead of on a timer of its own.
  */
 
 export const USER_AGENT = "dawmain-mcp/0.2 (+https://dawmain.davidzavada.cz)";
@@ -52,6 +54,8 @@ export async function fetchUpstream(
   const retry = options.retry ?? method === "GET";
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
+  /** A paced source's last 429 already holds its queue back (pauseAfterRefusal): the retry needs no delay of its own. */
+  let paused = false;
   const attempt = async (): Promise<Response> => {
     // Throws a SourceError ("busy") when the queue does not move: rethrown below as is, never retried.
     const release = await acquireSlot(source);
@@ -65,6 +69,7 @@ export async function fetchUpstream(
         signal: AbortSignal.timeout(timeoutMs),
       });
       recordUpstream(source, outcomeOfStatus(response.status), performance.now() - started);
+      paused = response.status === 429 && pauseAfterRefusal(source);
       return response;
     } catch (error) {
       recordUpstream(source, outcomeOfError(error), performance.now() - started);
@@ -106,7 +111,8 @@ export async function fetchUpstream(
   }
 
   if (retry && !retried && (response.status === 429 || response.status >= 500)) {
-    await delay(response.status === 429 ? 2000 : 500 + Math.random() * 1000);
+    if (response.status !== 429) await delay(500 + Math.random() * 1000);
+    else if (!paused) await delay(2000);
     retried = true;
     try {
       response = await attempt();

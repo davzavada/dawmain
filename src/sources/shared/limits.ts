@@ -9,8 +9,14 @@ import { SourceError } from "./errors";
  * calls reaches a court's site as a steady trickle instead of a spike that
  * gets the address blocked. A request that would wait longer than
  * MAX_QUEUE_WAIT_MS is refused with a "busy" error rather than eating the
- * tool call's time budget. No source is listed yet: for now this only
- * measures.
+ * tool call's time budget.
+ *
+ * A source listed in SOURCE_MIN_INTERVAL_MS is paced as well: its requests
+ * START at least that far apart, however many are open. That is the limit
+ * e-Sbírka really has — it refuses requests that arrive together, not ones
+ * that overlap (see the measurement there). A 429 from a paced source stops
+ * everything to it for REFUSAL_PAUSE_MS, the requests already waiting for
+ * their turn included, so one refusal is not followed by a row of them.
  *
  * The same chokepoint counts, per source, what came back (ok, 429, 403,
  * other 4xx, 5xx, timeout, network failure), how long it took and how much
@@ -39,8 +45,30 @@ export const SOURCE_CONCURRENCY: Readonly<Record<string, number>> = Object.freez
   // were lost, of 8 esbirka_get_text / get_act calls 3 ("HTTP 429 even after a retry", pre-release audit
   // 11/2026) — and one turn of parallel reads is exactly what the manual asks of the model. Four at
   // once: a lone read's batch of 5 waits a moment for its fifth, a burst queues instead of failing.
+  // The cap alone did not stop the refusals (173 of 759 requests in a week): see SOURCE_MIN_INTERVAL_MS.
   "e-Sbírka": 4,
 });
+
+/**
+ * Least time (ms) between the STARTS of two requests to a source. A label not
+ * listed is not paced.
+ *
+ * e-Sbírka, measured from production with the production key on 2026-11-30
+ * (the nginx in front of the API answers 429 as an HTML page, with no
+ * Retry-After and no rate-limit headers, and answers 200 again within 1 s):
+ *   one at a time, back to back (5.9/s; ~900 kB fragment pages 2.6/s)   0 of 60 refused
+ *   2 / 4 / 8 at once, unpaced (10 / 20 / 31 per s)                    2 of 40, 6 of 16, 8 of 13
+ *   starts 150 / 120 / 100 ms apart, up to 3–4 open (6.7–9.9/s)        0 of 158
+ *   starts 80 / 60 ms apart, up to 4 open (12 / 16 per s)              1 of 40 each, among the first five
+ * So what it refuses is requests arriving together, not requests overlapping:
+ * 120 ms keeps a margin over the 100 ms that passed clean, at 8 requests a second.
+ */
+export const SOURCE_MIN_INTERVAL_MS: Readonly<Record<string, number>> = Object.freeze({
+  "e-Sbírka": 120,
+});
+
+/** After a 429 from a paced source, nothing is sent to it for this long (e-Sbírka answered again within 1 s). */
+export const REFUSAL_PAUSE_MS = 1_000;
 
 /** Longest a request waits for a free slot before it is refused as busy. */
 export const MAX_QUEUE_WAIT_MS = 20_000;
@@ -59,7 +87,7 @@ export interface UpstreamCounters {
   latencyMs: number;
   /** Counts per LATENCY_BOUNDS_MS bucket, plus one for slower. */
   latency: number[];
-  /** Requests that had to wait for a slot, and how long they waited in total. */
+  /** Requests that had to wait — for a slot, for their turn in the pacing, or both — and how long in total. */
   queued: number;
   queueMs: number;
   maxInflight: number;
@@ -71,8 +99,15 @@ interface Waiter {
 }
 
 interface SourceState {
+  /** Slots taken: requests open upstream plus those waiting for their paced start. */
   inflight: number;
   queue: Waiter[];
+  /** Requests really open upstream (past the pacing): what maxInflight reports. */
+  open: number;
+  /** Epoch ms before which the next paced request may not start. */
+  nextStartAt: number;
+  /** Epoch ms until which a refusal (429) holds every request back. */
+  pausedUntil: number;
   /** Since the last takeUpstreamStats(). */
   delta: UpstreamCounters;
 }
@@ -80,13 +115,14 @@ interface SourceState {
 interface Store {
   sources: Map<string, SourceState>;
   limits: Record<string, number>;
+  intervals: Record<string, number>;
 }
 
 const KEY = Symbol.for("dawmain.upstream-limits");
 
 function store(): Store {
   const g = globalThis as { [KEY]?: Store };
-  g[KEY] ??= { sources: new Map(), limits: { ...SOURCE_CONCURRENCY } };
+  g[KEY] ??= { sources: new Map(), limits: { ...SOURCE_CONCURRENCY }, intervals: { ...SOURCE_MIN_INTERVAL_MS } };
   return g[KEY];
 }
 
@@ -107,7 +143,7 @@ function state(source: string): SourceState {
   const s = store();
   let one = s.sources.get(source);
   if (!one) {
-    one = { inflight: 0, queue: [], delta: emptyCounters() };
+    one = { inflight: 0, queue: [], open: 0, nextStartAt: 0, pausedUntil: 0, delta: emptyCounters() };
     s.sources.set(source, one);
   }
   return one;
@@ -117,32 +153,57 @@ export function concurrencyLimit(source: string): number | undefined {
   return store().limits[source];
 }
 
-/** Tests only: replace the limits (merged over the defaults) and clear all state. */
-export function resetUpstreamLimits(limits: Record<string, number> = {}): void {
+/** The pacing of `source`, ms between starts; undefined = not paced (not listed, or set to 0). */
+export function minIntervalMs(source: string): number | undefined {
+  const interval = store().intervals[source];
+  return interval > 0 ? interval : undefined;
+}
+
+/** Tests only: replace the limits and the pacing (each merged over the defaults) and clear all state. */
+export function resetUpstreamLimits(limits: Record<string, number> = {}, intervals: Record<string, number> = {}): void {
   const s = store();
   s.sources.clear();
   s.limits = { ...SOURCE_CONCURRENCY, ...limits };
+  s.intervals = { ...SOURCE_MIN_INTERVAL_MS, ...intervals };
 }
 
-function busy(source: string, limit: number): SourceError {
+function busy(source: string, maxWaitMs: number): SourceError {
   return new SourceError(
     source,
     "UPSTREAM_ERROR",
-    `${source} is busy: Dawmain already has ${limit} requests open against it and the queue did not move for ${MAX_QUEUE_WAIT_MS / 1000} s.`,
+    `${source} is busy: Dawmain's queue of requests for it did not get to this one in ${Math.round(maxWaitMs / 1000)} s.`,
     "Many searches are running against this source right now. Wait half a minute and try again, ideally with fewer parallel calls.",
   );
 }
 
 /**
- * Wait for a slot of `source` and return its release function (idempotent).
- * Sources without a limit get a slot at once.
+ * A paced source answered 429: hold back everything meant for it for
+ * REFUSAL_PAUSE_MS — the retry of the refused request too, which then needs
+ * no delay of its own. Returns whether the source is paced (false = nothing done).
+ */
+export function pauseAfterRefusal(source: string): boolean {
+  if (minIntervalMs(source) === undefined) return false;
+  const one = state(source);
+  one.pausedUntil = Math.max(one.pausedUntil, Date.now() + REFUSAL_PAUSE_MS);
+  return true;
+}
+
+/**
+ * Wait for a slot of `source` — and, for a paced source, for this request's
+ * turn to start — and return its release function (idempotent). Sources
+ * without a limit or pacing get a slot at once.
  */
 export async function acquireSlot(source: string, maxWaitMs = MAX_QUEUE_WAIT_MS): Promise<() => void> {
   const one = state(source);
   const limit = concurrencyLimit(source);
+  const started = Date.now();
+  let waited = false;
+  const wait = () => {
+    if (!waited) one.delta.queued++;
+    waited = true;
+  };
   if (limit !== undefined && one.inflight >= limit) {
-    const started = Date.now();
-    one.delta.queued++;
+    wait();
     one.delta.maxQueue = Math.max(one.delta.maxQueue, one.queue.length + 1);
     await new Promise<void>((resolve, reject) => {
       const waiter: Waiter = {
@@ -156,23 +217,56 @@ export async function acquireSlot(source: string, maxWaitMs = MAX_QUEUE_WAIT_MS)
         if (at >= 0) one.queue.splice(at, 1);
         one.delta.queueMs += Date.now() - started;
         one.delta.outcomes.busy++;
-        reject(busy(source, limit));
+        reject(busy(source, maxWaitMs));
       }, maxWaitMs);
       one.queue.push(waiter);
     });
-    one.delta.queueMs += Date.now() - started;
     // The releasing request handed its slot over: inflight was not decremented for us.
   } else {
     one.inflight++;
   }
-  one.delta.maxInflight = Math.max(one.delta.maxInflight, one.inflight);
+  /** Give the slot to the next waiter, or back to the pool. */
+  const free = () => {
+    const next = one.queue.shift();
+    if (next) next.wake();
+    else one.inflight--;
+  };
+
+  // Pacing, the last gate: a start time is reserved the moment the slot is
+  // held, so starts stay apart whatever order the slots free up in. A refusal
+  // that lands while this request sleeps sends it round again.
+  const interval = minIntervalMs(source);
+  while (interval !== undefined) {
+    const now = Date.now();
+    // Neither mark can honestly lie further ahead than the longest wait: if one does, the clock was
+    // set back, and waiting for it to catch up would refuse everything as busy in the meantime.
+    if (Math.max(one.nextStartAt, one.pausedUntil) - now > MAX_QUEUE_WAIT_MS + REFUSAL_PAUSE_MS + interval) {
+      one.nextStartAt = 0;
+      one.pausedUntil = 0;
+    }
+    const startAt = Math.max(now, one.nextStartAt, one.pausedUntil);
+    if (startAt - started > maxWaitMs) {
+      free();
+      one.delta.queueMs += now - started;
+      one.delta.outcomes.busy++;
+      throw busy(source, maxWaitMs);
+    }
+    one.nextStartAt = startAt + interval;
+    if (startAt === now) break;
+    wait();
+    await new Promise((resolve) => setTimeout(resolve, startAt - now));
+    if (Date.now() >= one.pausedUntil) break;
+  }
+  if (waited) one.delta.queueMs += Date.now() - started;
+
+  one.open++;
+  one.delta.maxInflight = Math.max(one.delta.maxInflight, one.open);
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    const next = one.queue.shift();
-    if (next) next.wake();
-    else one.inflight--;
+    one.open--;
+    free();
   };
 }
 

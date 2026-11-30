@@ -101,6 +101,9 @@ async function esbirkaFetch(request: EsbirkaRequest): Promise<unknown> {
     // headers — a cross-origin 302 would hand our registered API key to the
     // redirect target. Never follow a redirect while carrying the key.
     redirect: "manual",
+    // Every request here reads, the search's POST too: a refusal (429) or a
+    // hiccup is worth the one retry a GET gets by default.
+    retry: true,
   });
 
   if (response.status === 404) {
