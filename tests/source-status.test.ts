@@ -34,6 +34,27 @@ describe("allDatabaseStatuses", () => {
     expect(by.nalus).toMatchObject({ ok: null, at: null, via: null });
   });
 
+  it("lights a row read from two sites by both: green when both answer, red naming the one that failed, unverified when one was not observed", async () => {
+    const good = '"rozhodnutieList" "numFound": 54284';
+    const light = async (ustavny: () => Response) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string | URL) => (String(input).includes("ustavnysud.sk") ? ustavny() : new Response(good))),
+      );
+      return (await allDatabaseStatuses()).find((status) => status.id === "slovlex-sudy");
+    };
+    expect(DATABASES.find((db) => db.canaryId === "slovlex-sudy")?.alsoCanaryIds).toEqual(["ussr"]);
+    expect(DATABASES.some((db) => db.canaryId === "ussr")).toBe(false);
+    expect(await light(() => new Response(good))).toMatchObject({ ok: true, via: "kontrola" });
+    expect(await light(() => new Response("down", { status: 500 }))).toMatchObject({ ok: false, detail: "ussr: HTTP 500" });
+    expect(await light(() => new Response('{"numFound":0}'))).toMatchObject({ ok: false, detail: "ussr: neočekávaná odpověď" });
+    expect(
+      await light(() => {
+        throw new TypeError("fetch failed");
+      }),
+    ).toMatchObject({ ok: null, at: null, via: null });
+  });
+
   it("is regenerated at most every 14 minutes (the daytime timer pings every 15)", () => {
     expect(revalidate).toBe(840);
   });

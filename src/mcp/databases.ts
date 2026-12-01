@@ -51,6 +51,12 @@ export const DATABASES: Array<{
   href: string;
   source: string;
   canaryId: string;
+  /**
+   * Further canaries behind the same row: the row is one database to the
+   * reader, read from more than one site. Its light is green only when all
+   * of them answer, and the failing site is named when one does not.
+   */
+  alsoCanaryIds?: string[];
   /** Set for a court the case-law mirror holds. */
   mirror?: MirrorSourceId;
 }> = [
@@ -87,7 +93,7 @@ export const DATABASES: Array<{
     mirror: "justice",
   },
   {
-    label: "infoSoud (průběh řízení)",
+    label: "infoSoud",
     group: "Judikatura",
     href: "https://infosoud.gov.cz",
     source: "infoSoud",
@@ -144,13 +150,8 @@ export const DATABASES: Array<{
     href: "https://www.slov-lex.sk/sudne-rozhodnutia/vseobecne-sudy-sr",
     source: "Slov-Lex (súdne rozhodnutia)",
     canaryId: "slovlex-sudy",
-  },
-  {
-    label: "Ústavný súd SR",
-    group: "Slovensko",
-    href: "https://www.ustavnysud.sk/rozhodovacia_cinnost/rozhodnutia",
-    source: "Ústavný súd SR (ustavnysud.sk)",
-    canaryId: "ussr",
+    // The Ústavný súd SR is read from its own site (ustavnysud.sk): one row with the other Slovak courts.
+    alsoCanaryIds: ["ussr"],
   },
   {
     label: "UKAŽ",

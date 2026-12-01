@@ -32,32 +32,44 @@ export {
  * Getting that wrong once painted every row red at the same minute a probe
  * from the MCP function saw all sources healthy.
  */
-async function check(db: (typeof DATABASES)[number]): Promise<DatabaseStatus> {
-  const { label, group, href, canaryId } = db;
-  const row = { id: canaryId, label, group, href };
+type CanaryOutcome = { ok: true } | { ok: false; detail: string } | { ok: null };
+
+/** One canary's verdict: answered well, answered wrong (with what), or not observed at all. */
+async function observe(canaryId: string): Promise<CanaryOutcome> {
   const canary = canaries().find((item) => item.id === canaryId);
-  if (!canary) return { ...row, ok: false, at: Date.now(), via: "kontrola", detail: "neznámý zdroj" };
+  if (!canary) return { ok: false, detail: "neznámý zdroj" };
   // runCanary never throws; error is set exactly when the fetch itself failed.
   // One more try before "neověřeno": a slow gateway (Slov-Lex) often answers the second time.
   let result = await runCanary(canary);
   if (result.error !== null) result = await runCanary(canary);
-  if (result.error !== null) return { ...row, ok: null, at: null, via: null };
+  if (result.error !== null) return { ok: null };
+  if (result.ok) return { ok: true };
+  // The source answered: either with an error status, or with a 2xx
+  // body missing the marker the parsers rely on (parse drift).
   return {
-    ...row,
-    ok: result.ok,
-    at: Date.now(),
-    via: "kontrola",
-    ...(result.ok
-      ? {}
-      : {
-          // The source answered: either with an error status, or with a 2xx
-          // body missing the marker the parsers rely on (parse drift).
-          detail:
-            result.http_status && (result.http_status < 200 || result.http_status >= 300)
-              ? `HTTP ${result.http_status}`
-              : "neočekávaná odpověď",
-        }),
+    ok: false,
+    detail: result.http_status && (result.http_status < 200 || result.http_status >= 300) ? `HTTP ${result.http_status}` : "neočekávaná odpověď",
   };
+}
+
+/**
+ * A row's light from its canary — or canaries: a row read from several
+ * sites (alsoCanaryIds) is red as soon as one of them answers wrong, with
+ * that site named; unverified when none answered wrong but one could not be
+ * observed; green only when all answered well.
+ */
+async function check(db: (typeof DATABASES)[number]): Promise<DatabaseStatus> {
+  const { label, group, href, canaryId, alsoCanaryIds = [] } = db;
+  const row = { id: canaryId, label, group, href };
+  const ids = [canaryId, ...alsoCanaryIds];
+  const outcomes = await Promise.all(ids.map(observe));
+  const failed = outcomes.findIndex((outcome) => outcome.ok === false);
+  if (failed >= 0) {
+    const outcome = outcomes[failed] as { ok: false; detail: string };
+    return { ...row, ok: false, at: Date.now(), via: "kontrola", detail: ids.length > 1 ? `${ids[failed]}: ${outcome.detail}` : outcome.detail };
+  }
+  if (outcomes.some((outcome) => outcome.ok === null)) return { ...row, ok: null, at: null, via: null };
+  return { ...row, ok: true, at: Date.now(), via: "kontrola" };
 }
 
 /** Every displayed database's status, in DATABASES order. Never throws. */

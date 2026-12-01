@@ -44,15 +44,16 @@ describe("Slovensko (slov-lex.sk) integration", () => {
       "slovlex-zbierka": SLOVLEX_ZBIERKA,
       "slovlex-lp": SLOVLEX_LP,
       "slovlex-sudy": SLOVLEX_SUDY,
-      ussr: USSR,
     });
+    // The Ústavný súd SR has no row of its own: its canary stands behind „Súdne rozhodnutia SR“.
+    expect(rows.find((db) => db.canaryId === "slovlex-sudy")?.alsoCanaryIds).toEqual(["ussr"]);
+    expect(canaries().find((c) => c.id === "ussr")?.source).toBe(USSR);
     const all = canaries();
     for (const db of rows) {
       const canary = all.find((c) => c.id === db.canaryId);
       expect(canary, db.canaryId).toBeDefined();
       expect(canary!.source).toBe(db.source);
-      // The Ústavný súd SR is read from its own site; everything else is Slov-Lex.
-      expect(new URL(canary!.request().url).hostname).toMatch(db.canaryId === "ussr" ? /^www\.ustavnysud\.sk$/ : /slov-lex\.sk$/);
+      expect(new URL(canary!.request().url).hostname).toMatch(/slov-lex\.sk$/);
     }
   });
 
