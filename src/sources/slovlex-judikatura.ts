@@ -5,6 +5,7 @@ import { czechToIso, foldText } from "./shared/text";
 import { DOCUMENT_TTL_MS, SEARCH_TTL_MS, TtlCache, memoKey } from "./shared/cache";
 import { extractDocument, PDF_PAGES_PER_CALL, type ExtractedDocument } from "./shared/documents";
 import { SLOVLEX_GATEWAY, SLOVLEX_SUDY, SLOVLEX_WEB, parseActCitation, slovlexJson } from "./slovlex-base";
+import { USSR, getUssrDecision, isUssrCourt, parseUssrId, searchUssr, wantsUssr } from "./ussr";
 
 /**
  * Slov-Lex súdne rozhodnutia — two databases behind one gateway
@@ -17,6 +18,13 @@ import { SLOVLEX_GATEWAY, SLOVLEX_SUDY, SLOVLEX_WEB, parseActCitation, slovlexJs
  *   právna veta) — POST /judikaty/filter, the text is HTML in the detail.
  *   Live 2026-11: it holds NS SR (`sud` "NSSR", 715, to 2018) AND Ústavný
  *   súd SR (`sud` "USSR", 2 189, 1993–2014); every other code → HTTP 422.
+ *
+ * A third database, `ustavny`, is not Slov-Lex at all: the Ústavný súd SR's
+ * own search on ustavnysud.sk (./ussr.ts), every decision it publishes from
+ * 1993 to today. Slov-Lex's `sudy` has none of that court and its judikáty
+ * end in 2014, so a search that names the court, one of its marks
+ * ("II. ÚS 378/2024") or one of its ECLIs goes there — and so does a
+ * judikáty search for the court that finds nothing.
  *
  * Verified live (2026-11-17):
  * - vseobecne/filter answers 401 unless query, povahaRozhodnutiaFacetFilter,
@@ -40,7 +48,7 @@ import { SLOVLEX_GATEWAY, SLOVLEX_SUDY, SLOVLEX_WEB, parseActCitation, slovlexJs
 const BASE = `${SLOVLEX_GATEWAY}/internal/sudne-rozhodnutia`;
 const SOURCE = SLOVLEX_SUDY;
 
-export type SkDatabase = "sudy" | "judikaty";
+export type SkDatabase = "sudy" | "judikaty" | "ustavny";
 
 /** Short court names → the code each database filters by. */
 export const SK_COURT_ALIASES: Record<string, Partial<Record<SkDatabase, string>>> = {
@@ -128,6 +136,8 @@ export interface SkDecisionHit {
 
 export interface SkSearchPage {
   database: SkDatabase;
+  /** Why the answer comes from another database than the one asked for. */
+  note?: string;
   total: number;
   page: number;
   totalPages: number;
@@ -149,10 +159,14 @@ const SUDY_ID = new RegExp(`^${UUID}:${UUID}$`, "i");
 const JUDIKAT_ID = new RegExp(`^${UUID}$`, "i");
 
 /**
- * "uuid:uuid" → a všeobecný súd decision, a bare uuid → a judikát. The public
- * slov-lex.sk address of either is accepted too. Pure — unit-tested.
+ * "uuid:uuid" → a všeobecný súd decision, a bare uuid → a judikát, "us:uuid"
+ * → a decision of the Ústavný súd SR (ustavnysud.sk). The public slov-lex.sk
+ * address of the first two, and the docDownload address of the third, are
+ * accepted too. Pure — unit-tested.
  */
-export function parseDecisionId(raw: string): { kind: "sudy" | "judikat"; id: string } {
+export function parseDecisionId(raw: string): { kind: "sudy" | "judikat" | "ustavny"; id: string } {
+  const ussr = parseUssrId(raw);
+  if (ussr) return { kind: "ustavny", id: ussr };
   let id = raw.trim();
   const fromUrl = new RegExp(`/(?:vseobecne-sudy-sr|vseobecne|judikaty)/(${UUID}(?::|%3A)?(?:${UUID})?)/?(?:[?#].*)?$`, "i").exec(id);
   if (fromUrl) id = fromUrl[1].replace(/%3A/i, ":");
@@ -162,7 +176,7 @@ export function parseDecisionId(raw: string): { kind: "sudy" | "judikat"; id: st
     SOURCE,
     "INPUT_INVALID",
     `"${raw}" is not a Slov-Lex decision id.`,
-    "Pass the id from sk_judikatura_search: 'uuid:uuid' for a decision of the všeobecné súdy, a plain uuid for a judikát.",
+    "Pass the id from sk_judikatura_search: 'uuid:uuid' for a decision of the všeobecné súdy, a plain uuid for a judikát, 'us:uuid' for a decision of the Ústavný súd SR.",
   );
 }
 
@@ -279,6 +293,22 @@ export function assertSearchInput(input: SkSearchInput): void {
       );
     }
   }
+  if (input.database === "ustavny") {
+    // The court's own search takes sp. zn., ECLI, full text and dates; an ECLI is fine here.
+    const used = SUDY_ONLY.filter(([key]) => key !== "ecli" && input[key] !== undefined && input[key] !== "").map(([, name]) => name);
+    if (used.length) {
+      throw new SourceError(
+        USSR,
+        "INPUT_INVALID",
+        `Decisions of the Ústavný súd SR cannot be filtered by ${used.join(", ")} — those filters exist only for database "sudy" (všeobecné súdy).`,
+        `Drop ${used.join(", ")}: search the Ústavný súd SR by query (Slovak full text), case_number ('II. ÚS 378/2024'), ecli and dates.`,
+      );
+    }
+    if (input.court?.trim() && !isUssrCourt(input.court)) {
+      throw new SourceError(USSR, "INPUT_INVALID", `database "ustavny" holds only the Ústavný súd SR, not "${input.court}".`, 'Drop court, or search database: "sudy" for the všeobecné súdy.');
+    }
+    return;
+  }
   if (input.appliesSection && !input.appliesAct) {
     throw new SourceError(
       SOURCE,
@@ -300,7 +330,7 @@ function sudyCourt(court: string | undefined): string | undefined {
       "INPUT_INVALID",
       `court "${court}" is not in database "sudy".`,
       key === "us"
-        ? 'Ústavný súd SR decisions are only in database: "judikaty" (court: "us", 1993–2014); newer ones are on ustavnysud.sk.'
+        ? 'Ústavný súd SR decisions are in database: "ustavny" (all of them, 1993 to today) and, with a právna veta, in "judikaty" (1993–2014).'
         : 'Use "ns", "nss", a sud_NNN id or a court name.',
     );
   }
@@ -544,8 +574,11 @@ async function filterJson<T>(url: string, init?: { method: "POST"; body: unknown
 
 /** Search one of the two databases, newest decision first. `page` is 1-based (as upstream). */
 export async function searchSkDecisions(input: SkSearchInput, page: number, size: number): Promise<SkSearchPage> {
-  assertSearchInput(input);
-  const database = input.database ?? "sudy";
+  // `sudy` (the default) has no decision of the Ústavný súd: a search naming
+  // the court, one of its marks or one of its ECLIs is a search of its own database.
+  const database = input.database === "ustavny" || ((input.database ?? "sudy") === "sudy" && wantsUssr(input)) ? "ustavny" : (input.database ?? "sudy");
+  assertSearchInput({ ...input, database });
+  if (database === "ustavny") return searchUssr(input, page, size);
   const court = await resolveCourt(input.court, database);
   const resolved: SkSearchInput = { ...input, database, court };
   if (database === "sudy") {
@@ -563,13 +596,21 @@ export async function searchSkDecisions(input: SkSearchInput, page: number, size
     );
     if (result.total > 0) break;
   }
+  // The Zbierka's Ústavný súd ends in 2014. Nothing there for a search that
+  // means that court: the decision itself is in the court's own database.
+  if (result!.total === 0 && wantsUssr(input)) {
+    const own = await searchUssr(input, page, size);
+    if (own.total > 0) {
+      return { ...own, note: 'The Zbierka (judikáty) holds the Ústavný súd SR only to 2014 and has nothing for this search — these are from the court\'s own database (database: "ustavny").' };
+    }
+  }
   return result!;
 }
 
 // ---------- decision (I/O) ----------
 
 export interface SkDecision {
-  kind: "sudy" | "judikat";
+  kind: "sudy" | "judikat" | "ustavny";
   id: string;
   url: string;
   case_number?: string;
@@ -581,6 +622,12 @@ export interface SkDecision {
   ecli?: string;
   decided?: string;
   title?: string;
+  /** ustavny: ISO date the decision became final (právoplatnosť). */
+  legal_force?: string;
+  /** ustavny: výsledok konania — "prerušuje; predkladá Súdnemu dvoru EÚ". */
+  result?: string;
+  /** ustavny: typ konania. */
+  proceeding?: string;
   /** Formatted: "§ 53 ods. 3 písm. b) 233/1995 Z. z.". */
   references: string[];
   /** sudy: the PDF on obcan.justice.sk. */
@@ -674,6 +721,7 @@ export async function getSkDecision(
   opts: { pdfRange?: [number, number]; deadlineAt?: number } = {},
 ): Promise<SkDecision> {
   const { kind, id } = parseDecisionId(rawId);
+  if (kind === "ustavny") return getUssrDecision(id);
   if (kind === "judikat") {
     const detail = await detailCache.through(memoKey("sk-judikat", id), async () => {
       const json = await slovlexJson<unknown>(SOURCE, `${BASE}/judikaty/${id}`, { timeoutMs: remaining(opts.deadlineAt, 15_000) });

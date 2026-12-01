@@ -1,0 +1,746 @@
+{
+ "request": {
+  "cisloSenatu": "74",
+  "druhVeci": "Cm",
+  "bcVec": "72",
+  "rocnik": "2020",
+  "druhOrganizace": "MSPHAAB"
+ },
+ "status": 200,
+ "rizeni": {
+  "cislo": 74,
+  "druh": "CM",
+  "rocnik": 2020,
+  "bcVec": 72,
+  "nadrizenaOrganizace": null,
+  "organizace": "Městský soud Praha",
+  "typOrganizace": "ks",
+  "stav": "Odškrtnutá - evidenčně ukončená věc",
+  "stavDatum": "25.04.2024",
+  "napad": null,
+  "udalosti": [
+   {
+    "udalostId": null,
+    "udalost": "ZAHAJ_RIZ",
+    "poradi": 1,
+    "datum": "2019-02-21",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "NAR_JED",
+    "poradi": 2,
+    "datum": "2020-11-25",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "NAR_JED",
+    "poradi": 3,
+    "datum": "2021-02-05",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "VYD_ROZH",
+    "poradi": 6,
+    "datum": "2021-03-03",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "ST_VEC_VYR",
+    "poradi": 5,
+    "datum": "2021-03-03",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "NAR_JED",
+    "poradi": 7,
+    "datum": "2021-03-03",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "POD_OP_PR",
+    "poradi": 8,
+    "datum": "2021-03-29",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "POD_OP_PR",
+    "poradi": 9,
+    "datum": "2021-03-30",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "POD_OP_PR",
+    "poradi": 10,
+    "datum": "2021-04-14",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "ODES_SPIS",
+    "poradi": 11,
+    "datum": "2021-08-27",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "ODVOLANI",
+    "poradi": 1,
+    "datum": "2021-08-31",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 6,
+     "druhVeci": "CMO",
+     "bcVec": 238,
+     "rocnik": 2021,
+     "organizace": "VSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "VYR_OP_PR",
+    "poradi": 14,
+    "datum": "2022-06-30",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "VYR_OP_PR",
+    "poradi": 12,
+    "datum": "2022-06-30",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "VYR_OP_PR",
+    "poradi": 13,
+    "datum": "2022-06-30",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "VRAC_SPIS",
+    "poradi": 15,
+    "datum": "2022-07-28",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "ST_VEC_PUK",
+    "poradi": 19,
+    "datum": "2022-08-03",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "ODES_SPIS",
+    "poradi": 16,
+    "datum": "2022-08-31",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "POD_OP_PR",
+    "poradi": 18,
+    "datum": "2022-09-14",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "VRAC_SPIS",
+    "poradi": 17,
+    "datum": "2022-09-15",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "ODES_SPIS",
+    "poradi": 20,
+    "datum": "2023-03-22",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "VYR_OP_PR",
+    "poradi": 21,
+    "datum": "2023-10-24",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "VRAC_SPIS",
+    "poradi": 22,
+    "datum": "2023-11-02",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   },
+   {
+    "udalostId": null,
+    "udalost": "ST_VEC_ODS",
+    "poradi": 23,
+    "datum": "2024-04-25",
+    "zruseno": false,
+    "znackaId": {
+     "cisloSenatu": 74,
+     "druhVeci": "CM",
+     "bcVec": 72,
+     "rocnik": 2020,
+     "organizace": "MSPHAAB"
+    },
+    "jednani": []
+   }
+  ],
+  "navazneVeci": [],
+  "platneK": "2026-12-01T08:12:21+01:00"
+ },
+ "udalosti": {
+  "ZAHAJ_RIZ#1": {
+   "status": 200,
+   "body": {
+    "typUdalosti": "ZAHAJ_RIZ",
+    "datumUdalost": "21.02.2019",
+    "cislo": 74,
+    "druh": "CM",
+    "rocnik": 2020,
+    "bcVec": 72,
+    "nadrizenaOrganizace": null,
+    "organizace": "Městský soud Praha",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "25.04.2024",
+    "napad": null,
+    "atributy": [],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T08:12:21+01:00"
+   }
+  },
+  "NAR_JED#2": {
+   "status": 200,
+   "body": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "25.11.2020",
+    "cislo": 74,
+    "druh": "CM",
+    "rocnik": 2020,
+    "bcVec": 72,
+    "nadrizenaOrganizace": null,
+    "organizace": "Městský soud Praha",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "25.04.2024",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_SIN",
+      "hodnota": "262 Slezská 2. patro"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "25.11.2020 13:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "25.11.2020"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "ODROČENO"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T08:12:21+01:00"
+   }
+  },
+  "VYD_ROZH#6": {
+   "status": 200,
+   "body": {
+    "typUdalosti": "VYD_ROZH",
+    "datumUdalost": "03.03.2021",
+    "cislo": 74,
+    "druh": "CM",
+    "rocnik": 2020,
+    "bcVec": 72,
+    "nadrizenaOrganizace": null,
+    "organizace": "Městský soud Praha",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "25.04.2024",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "ROZH_KON",
+      "hodnota": "Ano"
+     },
+     {
+      "typ": "ROZH_D_VYD",
+      "hodnota": "03.03.2021"
+     },
+     {
+      "typ": "ROZH_DR_RO",
+      "hodnota": "Rozsudek"
+     },
+     {
+      "typ": "ROZH_D_VYP",
+      "hodnota": "16.03.2021"
+     },
+     {
+      "typ": "ROZH_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T08:12:21+01:00"
+   }
+  },
+  "ST_VEC_VYR#5": {
+   "status": 200,
+   "body": {
+    "typUdalosti": "ST_VEC_VYR",
+    "datumUdalost": "03.03.2021",
+    "cislo": 74,
+    "druh": "CM",
+    "rocnik": 2020,
+    "bcVec": 72,
+    "nadrizenaOrganizace": null,
+    "organizace": "Městský soud Praha",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "25.04.2024",
+    "napad": null,
+    "atributy": [],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T08:12:21+01:00"
+   }
+  },
+  "POD_OP_PR#8": {
+   "status": 200,
+   "body": {
+    "typUdalosti": "POD_OP_PR",
+    "datumUdalost": "29.03.2021",
+    "cislo": 74,
+    "druh": "CM",
+    "rocnik": 2020,
+    "bcVec": 72,
+    "nadrizenaOrganizace": null,
+    "organizace": "Městský soud Praha",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "25.04.2024",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Odvolání proti rozhodnutí"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "29.03.2021"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "27.08.2021"
+     },
+     {
+      "typ": "OP_D_VYR",
+      "hodnota": "30.06.2022"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T08:12:21+01:00"
+   }
+  },
+  "ODES_SPIS#11": {
+   "status": 200,
+   "body": {
+    "typUdalosti": "ODES_SPIS",
+    "datumUdalost": "27.08.2021",
+    "cislo": 74,
+    "druh": "CM",
+    "rocnik": 2020,
+    "bcVec": 72,
+    "nadrizenaOrganizace": null,
+    "organizace": "Městský soud Praha",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "25.04.2024",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "27.08.2021"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "VS Praha"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "odvolání k soudu II. stupně"
+     },
+     {
+      "typ": "VR_SP_D_VR",
+      "hodnota": "28.07.2022"
+     },
+     {
+      "typ": "OD_SP_D_VR",
+      "hodnota": "28.07.2022"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T08:12:21+01:00"
+   }
+  },
+  "ODVOLANI#1": {
+   "status": 200,
+   "body": {
+    "typUdalosti": "ODVOLANI",
+    "datumUdalost": "21.02.2019",
+    "cislo": 74,
+    "druh": "CM",
+    "rocnik": 2020,
+    "bcVec": 72,
+    "nadrizenaOrganizace": null,
+    "organizace": "Městský soud Praha",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "25.04.2024",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "NADRIZENY_SOUD",
+      "hodnota": "Městský soud Praha"
+     }
+    ],
+    "navazneVeci": [
+     {
+      "typ": "SPISOVA_ZNACKA_NADRIZENEHO_SOUDU",
+      "cislo": 74,
+      "druh": "CM",
+      "rocnik": 2020,
+      "bcVec": 72,
+      "organizace": "MSPHAAB"
+     }
+    ],
+    "platneK": "2026-12-01T08:12:21+01:00"
+   }
+  },
+  "VYR_OP_PR#14": {
+   "status": 200,
+   "body": {
+    "typUdalosti": "VYR_OP_PR",
+    "datumUdalost": "30.06.2022",
+    "cislo": 74,
+    "druh": "CM",
+    "rocnik": 2020,
+    "bcVec": 72,
+    "nadrizenaOrganizace": null,
+    "organizace": "Městský soud Praha",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "25.04.2024",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Odvolání proti rozhodnutí"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "30.03.2021"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "27.08.2021"
+     },
+     {
+      "typ": "OP_D_VYR",
+      "hodnota": "30.06.2022"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T08:12:21+01:00"
+   }
+  },
+  "VRAC_SPIS#15": {
+   "status": 200,
+   "body": {
+    "typUdalosti": "VRAC_SPIS",
+    "datumUdalost": "28.07.2022",
+    "cislo": 74,
+    "druh": "CM",
+    "rocnik": 2020,
+    "bcVec": 72,
+    "nadrizenaOrganizace": null,
+    "organizace": "Městský soud Praha",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "25.04.2024",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "VR_SP_D_VR",
+      "hodnota": "28.07.2022"
+     },
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "27.08.2021"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "VS Praha"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "odvolání k soudu II. stupně"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T08:12:21+01:00"
+   }
+  },
+  "ST_VEC_PUK#19": {
+   "status": 200,
+   "body": {
+    "typUdalosti": "ST_VEC_PUK",
+    "datumUdalost": "03.08.2022",
+    "cislo": 74,
+    "druh": "CM",
+    "rocnik": 2020,
+    "bcVec": 72,
+    "nadrizenaOrganizace": null,
+    "organizace": "Městský soud Praha",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "25.04.2024",
+    "napad": null,
+    "atributy": [],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T08:12:21+01:00"
+   }
+  },
+  "ST_VEC_ODS#23": {
+   "status": 200,
+   "body": {
+    "typUdalosti": "ST_VEC_ODS",
+    "datumUdalost": "25.04.2024",
+    "cislo": 74,
+    "druh": "CM",
+    "rocnik": 2020,
+    "bcVec": 72,
+    "nadrizenaOrganizace": null,
+    "organizace": "Městský soud Praha",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "25.04.2024",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "STAV_VECI",
+      "hodnota": "Odškrtnutá - evidenčně ukončená věc"
+     },
+     {
+      "typ": "ST_VEC_D_D",
+      "hodnota": "25.04.2024"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T08:12:21+01:00"
+   }
+  }
+ },
+ "jednani": {
+  "status": 200,
+  "body": {
+   "nadrizenaOrganizace": null,
+   "organizace": "Městský soud Praha",
+   "jednaciSin": null,
+   "datum": null,
+   "typ": "SPZN",
+   "cislo": 74,
+   "bcVec": 72,
+   "druh": "CM",
+   "rocnik": 2020,
+   "udalosti": [],
+   "platneK": "2026-12-01T08:12:21+01:00"
+  }
+ }
+}

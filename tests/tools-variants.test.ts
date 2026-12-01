@@ -414,6 +414,6 @@ describe("caselaw_get_decision", () => {
     registerAllTools({ registerTool: (name: string) => void names.push(name) } as never, { zotero: true } as never);
     expect(names).toContain("caselaw_get_decision");
     for (const old of ["ns_get_decision", "nss_get_decision", "us_get_decision", "justice_get_decision"]) expect(names).not.toContain(old);
-    expect(names).toHaveLength(40);
+    expect(names).toHaveLength(41);
   });
 });

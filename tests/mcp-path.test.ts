@@ -14,6 +14,7 @@ import { registerCzCaselaw } from "@/src/mcp/tools/cz-caselaw";
 import { registerCaselawGet } from "@/src/mcp/tools/caselaw-get";
 import { registerCitations } from "@/src/mcp/tools/citations";
 import { registerJustice } from "@/src/mcp/tools/justice";
+import { registerInfosoud } from "@/src/mcp/tools/infosoud";
 import { registerCuria } from "@/src/mcp/tools/curia";
 import { registerEurlex } from "@/src/mcp/tools/eurlex";
 import { registerPsp } from "@/src/mcp/tools/psp";
@@ -63,6 +64,7 @@ function registerTheOldWay(server: McpServer, zotero: boolean): void {
     registerCaselawGet,
     registerCitations,
     registerJustice,
+  registerInfosoud,
     registerCuria,
     registerEurlex,
     registerPsp,

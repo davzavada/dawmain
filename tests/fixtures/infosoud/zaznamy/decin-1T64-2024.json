@@ -1,0 +1,1631 @@
+{
+ "captured": "2026-12-01",
+ "call": {
+  "case_number": "1 T 64/2024",
+  "court": "Okresní soud v Děčíně",
+  "full": true
+ },
+ "requests": [
+  {
+   "path": "/rizeni/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC"
+   },
+   "status": 200,
+   "response": {
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "udalosti": [
+     {
+      "udalostId": null,
+      "udalost": "ZAHAJ_RIZ",
+      "poradi": 1,
+      "datum": "2024-12-12",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 4,
+      "datum": "2025-02-10",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 9,
+      "datum": "2025-03-17",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 14,
+      "datum": "2025-04-07",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 15,
+      "datum": "2025-06-02",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 16,
+      "datum": "2025-10-13",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "POD_OP_PR",
+      "poradi": 37,
+      "datum": "2025-11-10",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 20,
+      "datum": "2025-11-10",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ODES_SPIS",
+      "poradi": 38,
+      "datum": "2025-12-09",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ZRUS_JED",
+      "poradi": 34,
+      "datum": "2025-12-09",
+      "zruseno": true,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ODVOLANI",
+      "poradi": 1,
+      "datum": "2025-12-10",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 6,
+       "druhVeci": "TO",
+       "bcVec": 436,
+       "rocnik": 2025,
+       "organizace": "KSSCEUL"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VYR_OP_PR",
+      "poradi": 40,
+      "datum": "2025-12-15",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 28,
+      "datum": "2025-12-18",
+      "zruseno": true,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VRAC_SPIS",
+      "poradi": 39,
+      "datum": "2026-01-07",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ZRUS_JED",
+      "poradi": 44,
+      "datum": "2026-02-20",
+      "zruseno": true,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 36,
+      "datum": "2026-02-23",
+      "zruseno": true,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 46,
+      "datum": "2026-02-23",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 47,
+      "datum": "2026-03-05",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VYD_ROZH",
+      "poradi": 49,
+      "datum": "2026-04-10",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ST_VEC_VYR",
+      "poradi": 52,
+      "datum": "2026-04-10",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 48,
+      "datum": "2026-04-10",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "POD_OP_PR",
+      "poradi": 54,
+      "datum": "2026-05-05",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ODES_SPIS",
+      "poradi": 59,
+      "datum": "2026-06-15",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 1,
+       "druhVeci": "T",
+       "bcVec": 64,
+       "rocnik": 2024,
+       "organizace": "OSSCEDC"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ODVOLANI",
+      "poradi": 1,
+      "datum": "2026-06-17",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "TO",
+       "bcVec": 225,
+       "rocnik": 2026,
+       "organizace": "KSSCEUL"
+      },
+      "jednani": []
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "14"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "07.04.2025",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Hlavní líčení"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "2. nadzemní podlaží, č. dv. 217"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "07.04.2025 09:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "08.04.2025"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Jednání bylo odročeno na jiný den/na neurčito"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "15"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "02.06.2025",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Hlavní líčení"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "2. nadzemní podlaží, č. dv. 217"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "02.06.2025 09:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "02.06.2025"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Jednání bylo odročeno na jiný den/na neurčito"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "16"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "13.10.2025",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Hlavní líčení"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "2. nadzemní podlaží, č. dv. 217"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "13.10.2025 09:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "13.10.2025"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Jednání bylo odročeno na jiný den/na neurčito"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "20"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "10.11.2025",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Hlavní líčení"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "2. nadzemní podlaží, č. dv. 217"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "10.11.2025 09:30"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "11.11.2025"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Jednání bylo odročeno na jiný den/na neurčito"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "28"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "18.12.2025",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Hlavní líčení"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "2. nadzemní podlaží, č. dv. 215a"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "18.12.2025 08:30"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "09.12.2025"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ano"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "36"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "23.02.2026",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Hlavní líčení"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "2. nadzemní podlaží, č. dv. 217"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "23.02.2026 09:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "20.02.2026"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ano"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "4"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "10.02.2025",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Hlavní líčení"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "2. nadzemní podlaží, č. dv. 217"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "10.02.2025 13:15"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "11.02.2025"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Jednání bylo odročeno na jiný den/na neurčito"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "46"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "23.02.2026",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Hlavní líčení"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "2. nadzemní podlaží, č. dv. 253"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "23.02.2026 09:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "23.02.2026"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Jednání bylo odročeno na jiný den/na neurčito"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "47"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "05.03.2026",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Hlavní líčení"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "2. nadzemní podlaží, č. dv. 215a"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "05.03.2026 14:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "06.03.2026"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Jednání bylo odročeno na jiný den/na neurčito"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "48"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "10.04.2026",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Hlavní líčení"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "1. nadzemní podlaží, č. dv. 112"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "10.04.2026 09:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "13.04.2026"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Vyhlášen rozsudek"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "9"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "17.03.2025",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Hlavní líčení"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "2. nadzemní podlaží, č. dv. 217"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "17.03.2025 12:30"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "17.03.2025"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Jednání bylo odročeno na jiný den/na neurčito"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "ODES_SPIS",
+    "poradiUdalosti": "38"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ODES_SPIS",
+    "datumUdalost": "09.12.2025",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "09.12.2025"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "Krajský soud v Ústí nad Labem"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "Stížnost"
+     },
+     {
+      "typ": "VR_SP_D_VR",
+      "hodnota": "07.01.2026"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "ODES_SPIS",
+    "poradiUdalosti": "59"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ODES_SPIS",
+    "datumUdalost": "15.06.2026",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "15.06.2026"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "Krajský soud v Ústí nad Labem"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "Odvolání"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "ODVOLANI",
+    "poradiUdalosti": "1"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ODVOLANI",
+    "datumUdalost": "12.12.2024",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "NADRIZENY_SOUD",
+      "hodnota": "Okresní soud Děčín"
+     }
+    ],
+    "navazneVeci": [
+     {
+      "typ": "SPISOVA_ZNACKA_NADRIZENEHO_SOUDU",
+      "cislo": 1,
+      "druh": "T",
+      "rocnik": 2024,
+      "bcVec": 64,
+      "organizace": "OSSCEDC"
+     }
+    ],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "ODVOLANI",
+    "poradiUdalosti": "1"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ODVOLANI",
+    "datumUdalost": "12.12.2024",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "NADRIZENY_SOUD",
+      "hodnota": "Okresní soud Děčín"
+     }
+    ],
+    "navazneVeci": [
+     {
+      "typ": "SPISOVA_ZNACKA_NADRIZENEHO_SOUDU",
+      "cislo": 1,
+      "druh": "T",
+      "rocnik": 2024,
+      "bcVec": 64,
+      "organizace": "OSSCEDC"
+     }
+    ],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "POD_OP_PR",
+    "poradiUdalosti": "37"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "POD_OP_PR",
+    "datumUdalost": "10.11.2025",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Stížnost proti usnesení"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "10.11.2025"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "09.12.2025"
+     },
+     {
+      "typ": "OP_VYSL",
+      "hodnota": "Rozhodnutí soudu I. stupně (státního zástupce, soudního komisaře, soudního exekutora, VSÚ), proti kterému byl podán opravný prostředek, bylo změněno, byť i zčásti"
+     },
+     {
+      "typ": "OP_V_2ST",
+      "hodnota": "15.12.2025"
+     },
+     {
+      "typ": "OP_ROZ_PR",
+      "hodnota": "U-  zamítnutí bezpl. obh."
+     },
+     {
+      "typ": "OP_D_VYD",
+      "hodnota": "10.11.2025"
+     },
+     {
+      "typ": "OP_D_ROZH",
+      "hodnota": "Usnesení"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "POD_OP_PR",
+    "poradiUdalosti": "54"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "POD_OP_PR",
+    "datumUdalost": "05.05.2026",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Odvolání proti rozhodnutí"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "05.05.2026"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "15.06.2026"
+     },
+     {
+      "typ": "OP_D_VYD",
+      "hodnota": "10.04.2026"
+     },
+     {
+      "typ": "OP_D_ROZH",
+      "hodnota": "Rozsudek"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "ST_VEC_VYR",
+    "poradiUdalosti": "52"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ST_VEC_VYR",
+    "datumUdalost": "10.04.2026",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "STAV_VECI",
+      "hodnota": "Vyřízená věc - po vyhlášení konečného rozhodnutí"
+     },
+     {
+      "typ": "ST_VEC_D_D",
+      "hodnota": "10.04.2026"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "VRAC_SPIS",
+    "poradiUdalosti": "39"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VRAC_SPIS",
+    "datumUdalost": "07.01.2026",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "VR_SP_D_VR",
+      "hodnota": "07.01.2026"
+     },
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "09.12.2025"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "Krajský soud v Ústí nad Labem"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "Stížnost"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "VYD_ROZH",
+    "poradiUdalosti": "49"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VYD_ROZH",
+    "datumUdalost": "10.04.2026",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "ROZH_KON",
+      "hodnota": "Ano"
+     },
+     {
+      "typ": "ROZH_VYS",
+      "hodnota": "Uznání viny rozsudkem nebo trestním příkazem"
+     },
+     {
+      "typ": "ROZH_D_VYD",
+      "hodnota": "10.04.2026"
+     },
+     {
+      "typ": "ROZH_D_DIK",
+      "hodnota": "24.04.2026"
+     },
+     {
+      "typ": "ROZH_DR_RO",
+      "hodnota": "Rozsudek"
+     },
+     {
+      "typ": "ROZH_D_VYP",
+      "hodnota": "24.04.2026"
+     },
+     {
+      "typ": "ROZH_ZRUS",
+      "hodnota": "Ne"
+     },
+     {
+      "typ": "ROZH_DR_S",
+      "hodnota": "Okresní soud v Děčíně"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "VYR_OP_PR",
+    "poradiUdalosti": "40"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VYR_OP_PR",
+    "datumUdalost": "15.12.2025",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Stížnost proti usnesení"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "10.11.2025"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "09.12.2025"
+     },
+     {
+      "typ": "OP_VYSL",
+      "hodnota": "Rozhodnutí soudu I. stupně (státního zástupce, soudního komisaře, soudního exekutora, VSÚ), proti kterému byl podán opravný prostředek, bylo změněno, byť i zčásti"
+     },
+     {
+      "typ": "OP_V_2ST",
+      "hodnota": "15.12.2025"
+     },
+     {
+      "typ": "OP_ROZ_PR",
+      "hodnota": "U-  zamítnutí bezpl. obh."
+     },
+     {
+      "typ": "OP_D_VYD",
+      "hodnota": "10.11.2025"
+     },
+     {
+      "typ": "OP_D_ROZH",
+      "hodnota": "Usnesení"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "ZAHAJ_RIZ",
+    "poradiUdalosti": "1"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ZAHAJ_RIZ",
+    "datumUdalost": "12.12.2024",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "PREDM_RIZ",
+      "hodnota": "Trestní věc"
+     },
+     {
+      "typ": "PRED_VEC",
+      "hodnota": "1 ZT 320 / 2021"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "ZRUS_JED",
+    "poradiUdalosti": "34"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ZRUS_JED",
+    "datumUdalost": "09.12.2025",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_SIN",
+      "hodnota": "2. nadzemní podlaží, č. dv. 215a"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "18.12.2025 08:30"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "09.12.2025"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ano"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "1",
+    "druhVeci": "T",
+    "bcVec": "64",
+    "rocnik": "2024",
+    "okresniSoud": "OSSCEDC",
+    "druhUdalosti": "ZRUS_JED",
+    "poradiUdalosti": "44"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ZRUS_JED",
+    "datumUdalost": "20.02.2026",
+    "cislo": 1,
+    "druh": "T",
+    "rocnik": 2024,
+    "bcVec": 64,
+    "nadrizenaOrganizace": "Krajský soud Ústí nad Labem",
+    "organizace": "Okresní soud Děčín",
+    "typOrganizace": "os",
+    "stav": "Vyřízená věc - po vyhlášení konečného rozhodnutí",
+    "stavDatum": "13.04.2026",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_SIN",
+      "hodnota": "2. nadzemní podlaží, č. dv. 217"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "23.02.2026 09:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "20.02.2026"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ano"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:38:38+01:00"
+   }
+  }
+ ]
+}

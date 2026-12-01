@@ -1,6 +1,6 @@
 ---
 name: dawmain-reserse
-description: Czech, Slovak and EU legal research through the Dawmain MCP connector (e-Sbírka, sněmovní tisky, NS, NSS, ÚS, obecné soudy, SDEU, EUR-Lex, literature; Slov-Lex: Zbierka zákonov SR, eLegislatíva, slovenské súdy) ending in a memo that cites every authority. Use it for ANY question whose answer turns on Czech, Slovak or EU law, even everyday ones naming no statute: "je možné / lze / smím / musím", "je to platné", "co mi hrozí, když", "jak postupovat" about smlouva, podpis, plná moc, výpověď, lhůta, nájem, pracovní poměr, GDPR, dědictví, firma, úřad. Also: "právní rešerše", "co na to judikatura", "najdi judikaturu k § X", "platí ještě", "co říká zákon o", "důvodová zpráva", "co na to doktrína"; any question about Slovakia ("na Slovensku", "slovenský zákon", "Z. z.", "NS SR", "dôvodová správa", CZ/SK comparison); and EU transposition ("který zákon transponuje / provádí směrnici 2004/48"). Requires the Dawmain connector; if its tools are absent, say so instead of guessing.
+description: Czech, Slovak and EU legal research through the Dawmain MCP connector (e-Sbírka, sněmovní tisky, NS, NSS, ÚS, obecné soudy, infoSoud, SDEU, EUR-Lex, literature; Slov-Lex: Zbierka zákonov SR, eLegislatíva, slovenské súdy) ending in a memo that cites every authority. Use it for ANY question whose answer turns on Czech, Slovak or EU law, even everyday ones naming no statute: "je možné / lze / smím / musím", "je to platné", "co mi hrozí, když", "jak postupovat" about smlouva, podpis, plná moc, výpověď, lhůta, nájem, pracovní poměr, GDPR, dědictví, firma, úřad. Also: "právní rešerše", "co na to judikatura", "najdi judikaturu k § X", "platí ještě", "je to pravomocné", "co říká zákon o", "důvodová zpráva", "co na to doktrína"; any question about Slovakia ("na Slovensku", "slovenský zákon", "Z. z.", "NS SR", "dôvodová správa", CZ/SK comparison); and EU transposition ("který zákon transponuje / provádí směrnici 2004/48"). Requires the Dawmain connector; if its tools are absent, say so instead of guessing.
 ---
 
 # Rešerše přes Dawmain
@@ -142,6 +142,7 @@ Names follow one pattern: `<zdroj>_search` finds, `<zdroj>_get_*` reads.
 | Full text of a decision | `caselaw_get_decision {source, id}` — `ns` / `nss` / `us` / `justice`, the id as the hit gives it, or `case_number`; CJEU: `sdeu_get_document {ecli}` |
 | Which act, and its wording | `esbirka_search` → `esbirka_get_act` → `esbirka_get_text` (one § via `section: "§ 12"`, one article via `section: "čl. 36"`; any date) |
 | Lower courts (okresní/krajské/vrchní) | `justice_search` → `caselaw_get_decision` — full text, spisová značka, soud, druh, data, and applied provision |
+| What became of a case — právní moc, appeals, hearings (infoSoud) | `infosoud_get_case {case_number, court}` — obecné soudy and the Nejvyšší soud |
 | CJEU | `sdeu_search` → `sdeu_get_document` (`language: "cs"` falls back to English) |
 | Czech legislative history — důvodová zpráva, rozdílová tabulka, RIA, platné znění s vyznačením změn, usnesení výborů, the readings | `psp_search` (by the Sbírka number of the act — `act: "89/2012"`, across periods — or titles of sněmovní tisky, by `period` or `year`) → `psp_get_tisk {period, number}` (the process with dates + every document, each with its reading call) → `psp_get_text` (`part: 0` = the bill with its důvodová zpráva; `document_id` = an attached PDF/DOCX) |
 | EU legislation | `eurlex_search` (titles/CELEX/ECLI only, NOT full text) → `eurlex_get_document` (`article: "6"` = that article only) |
@@ -152,8 +153,7 @@ Names follow one pattern: `<zdroj>_search` finds, `<zdroj>_get_*` reads.
 | Slovak law — Zbierka zákonov SR, eLegislatíva, súdne rozhodnutia (only when the question is about Slovak law or a CZ/SK comparison) | `sk_predpis_search` → `sk_predpis_get_text`; `sk_lp_search` → `sk_lp_get_process`; `sk_judikatura_search` → `sk_judikatura_get_decision` — see Slovensko below |
 | A source misbehaves | `dawmain_probe_sources` |
 
-Not covered: InfoSoud (the course of proceedings, právní moc — see "Is it still good
-law?"), EUIPO, ÚPV, the Peace Palace Library, and EUR-Lex's list of national
+Not covered: EUIPO, ÚPV, the Peace Palace Library, and EUR-Lex's list of national
 transposition measures (the official per-country list of acts transposing a
 directive). If the question needs them, say so and point at euipo.europa.eu /
 isdv.upv.gov.cz / peacepalace.on.worldcat.org / the directive's page on eur-lex.europa.eu
@@ -531,6 +531,38 @@ over ~600k decisions. Add `date_from`/`date_to` whenever the question has a peri
 all; the metadata filters (`applies_act`, `court_codes`, `case_number`) are fast on
 their own.
 
+## infoSoud: průběh řízení
+
+`infosoud_get_case` reads the Ministry of Justice's record of ONE case at ONE court:
+what became of it. No search, no decision texts, no parties — it needs the spisová
+značka and the court.
+
+| Chci | Volání |
+|---|---|
+| stav a právní moc rozhodnutí z `justice_search` | `case_number` of the hit + `court`: its court code (`OSBV`, `KSBR`) or the court's name as the decision writes it |
+| osud odvolání, dovolání | „Řízení u jiného soudu“ in the answer prints the next call — follow it (`court: "KSJIMBM"`, then `"NS"`) |
+| věc u Nejvyššího soudu | `case_number: "21 Cdo 1000/2023"` alone, no court |
+| čas a síň jednání, kam a proč šel spis | `full: true` |
+
+How to read the answer:
+
+- **Právní moc** is the event „Datum pravomocného ukončení věci“, and „právní moc“ of a
+  decision where the court recorded it. „Stav řízení“ does not say it: „Vyřízená věc“
+  means decided, not final; „Odškrtnutá – evidenčně ukončená věc“ is bookkeeping.
+- **Napadeno?** Each „Podán opravný prostředek“ comes with its result, or NEVYŘÍZEN —
+  then write "podle infoSoudu dosud nevyřízeno" with the „Údaje platné k“ date.
+  Remedies can follow právní moc (dovolání, an appeal against costs); „věc obživla“
+  means the final decision was set aside and the case runs again.
+- An odvolací soud's record rarely carries právní moc — it is at the first-instance
+  court, under „Předcházející věc“.
+- The same značka exists at many courts: with the wrong court you get another case, or
+  none. Check soud and předmět řízení against the decision you came from.
+- Covered: okresní, krajské and vrchní soudy (a pobočka under its main court) and the
+  Nejvyšší soud; okresní soudy from ročník 2007, the NS from 2008. Not the NSS, the ÚS
+  or insolvency. The decision itself is read with `caselaw_get_decision`.
+- The user asks only about the case ("v jakém stavu je…", "je to pravomocné?", "kdy je
+  jednání?"): answer from the record and show the table — no memo, no other search.
+
 ## SDEU (InfoCuria): pole
 
 `sdeu_search` exposes the advanced-search form of InfoCuria. English keywords work
@@ -618,10 +650,17 @@ Rules:
    cites — the Slovak citator; `applies_section` matches exactly, so run
    `"§ 420"` and `"§ 420 ods. 1"` to cover a §. `nature: "Zrušujúce"` /
    `"Zmeňujúce"` finds the decisions that overturned the one below.
-5. **Ústavný súd SR only to 2014**: `database: "judikaty"`, `court: "us"`
-   (1993–2014); newer ÚS SR decisions are not covered — point the user to
-   ustavnysud.sk. Cite acts as „§ 420 zákona č. 40/1964 Zb.“ (after 1993
-   „… Z. z.“) and decisions with the URL the tool gives.
+5. **Ústavný súd SR**: `database: "ustavny"` is the court's own database
+   (ustavnysud.sk) — every decision it publishes, 1993 to today, full text; search it
+   by `case_number` („II. ÚS 378/2024“, „PL. ÚS 21/2014“), `ecli`, Slovak `query`
+   and dates. A call that names `court: "us"`, such a mark or an `ECLI:SK:USSR:…`
+   goes there by itself; read the hit with `sk_judikatura_get_decision {id: "us:…"}`
+   (the header carries výsledok and právoplatnosť; an odlišné stanovisko is a hit of
+   its own under the same mark). `database: "judikaty"` with `court: "us"` is the
+   Zbierka's selection with a právna veta, 1993–2014. A Slovak court's reference to
+   the CJEU: the order is here, the case at the Court in `sdeu_search`. Cite acts as
+   „§ 420 zákona č. 40/1964 Zb.“ (after 1993 „… Z. z.“) and decisions with the URL
+   the tool gives.
 6. **Transposition** („který zákon na Slovensku transponuje směrnici X“).
    Search the number in quotes — `"2004/48/ES"` for older directives,
    `"(EÚ) 2019/790"` for newer ones (`"2019/790/EÚ"` finds nothing); unquoted it
@@ -946,11 +985,16 @@ Precision has a time dimension — check it before you cite:
   "potvrzeno" from the list. An empty list is not proof that
   nobody cites it: where it matters, also full-text search the whole značka
   (`ns_search {query: "31 Cdo 1945/2010"}`; `us_search`, `nss_search` alike).
-- **Právní moc and pending appeals — not checkable here.** Only InfoSoud
-  (infosoud.gov.cz) records whether a lower-court decision is final or under
-  appeal, and it refuses automated queries. When the argument rests on an okresní
-  or krajský soud decision, say so in **Co chybí** with the court and spisová
-  značka to enter there; never write "je pravomocné" unless a text you read says it.
+- **Právní moc and pending appeals — `infosoud_get_case`.** When the argument rests on
+  an okresní, krajský or vrchní soud decision, look it up:
+  `infosoud_get_case {case_number: "16 C 220/2020", court: "Okresní soud v Břeclavi"}`
+  (the court's name, or the code of the `justice_search` hit). The answer gives právní
+  moc with its date, each opravný prostředek with its result or as pending, and the
+  značka at the higher court — follow it with the call printed. Report what the record
+  says and as of when ("podle infoSoudu k 1. 12. 2026 pravomocné od 14. 9. 2022");
+  write "je pravomocné" only with such a date, and put a record without one in
+  **Co chybí**. Asked only where a case stands, give the table of events as it came.
+  Not in infoSoud: NSS, ÚS, insolvency.
 - **Slovak law.** `sk_predpis_get_act` lists the versions (⚠ for one published, not
   yet in force); `sk_predpis_get_text` with `date` reads the one that governed. A
   decision from `sudy` names its povaha — `Zrušujúce` / `Zmeňujúce` marks one that
