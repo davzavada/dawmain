@@ -44,6 +44,11 @@ export type MirrorCounts = Partial<Record<MirrorSourceId, number>>;
 /**
  * The databases shown on the page, each tied to the SOURCE constant its
  * client reports under and to the probe canary that can stand in for it.
+ *
+ * Not every source has a row: the first screen of the home page holds this
+ * list, the way down and the rising sun, and one row more pushes the sun
+ * under the edge of a 1080p window. infoSoud (the infosoud_get_case tool)
+ * is therefore not listed; dawmain_probe_sources still checks it.
  */
 export const DATABASES: Array<{
   label: string;
@@ -91,13 +96,6 @@ export const DATABASES: Array<{
     source: "rozhodnuti.justice.cz",
     canaryId: "justice",
     mirror: "justice",
-  },
-  {
-    label: "infoSoud",
-    group: "Judikatura",
-    href: "https://infosoud.gov.cz",
-    source: "infoSoud",
-    canaryId: "infosoud",
   },
   {
     label: "Soudní dvůr EU",
