@@ -20,8 +20,8 @@ export function limitTextToValue(text: string): number | null {
 
 /**
  * The daily call limit row of Správa → Systém, shaped as the storage quota
- * row (../quota-field.tsx): a number, Uložit, and Výchozí while an own
- * value applies. An empty field or 0 saved means the default.
+ * row (../quota-field.tsx): a number, Uložit, and "vrátit výchozí" under
+ * the label while an own value applies. An empty field or 0 saved means the default.
  */
 export function DailyLimitField({ own, defaultLimit, available }: { own: number | null; defaultLimit: number; available: boolean }) {
   const [saved, setSaved] = useState(own);
@@ -56,7 +56,7 @@ export function DailyLimitField({ own, defaultLimit, available }: { own: number 
   return (
     <>
       <form
-        className="adm-row adm-quota"
+        className="adm-row adm-quota adm-panel-row"
         onSubmit={(e) => {
           e.preventDefault();
           if (changed) save(value);
@@ -69,7 +69,14 @@ export function DailyLimitField({ own, defaultLimit, available }: { own: number 
               ? `Výchozí: ${formatCount(defaultLimit)} volání za den (databáze není dostupná, změnit nejde)`
               : saved === null
                 ? `Výchozí: ${formatCount(defaultLimit)} volání za den`
-                : `Vlastní (výchozí je ${formatCount(defaultLimit)})`}
+                : (
+                  <>
+                    Vlastní (výchozí je {formatCount(defaultLimit)}) ·{" "}
+                    <button type="button" className="adm-reset" disabled={disabled} onClick={() => save(null)}>
+                      vrátit výchozí
+                    </button>
+                  </>
+                )}
           </span>
         </div>
         <div className="adm-quota-form">
@@ -91,21 +98,10 @@ export function DailyLimitField({ own, defaultLimit, available }: { own: number 
           <button type="submit" className="zd-btn" disabled={disabled || !changed}>
             Uložit
           </button>
-          <button
-            type="button"
-            className="zd-btn"
-            disabled={disabled || saved === null}
-            style={saved === null ? { visibility: "hidden" } : undefined}
-            aria-hidden={saved === null || undefined}
-            tabIndex={saved === null ? -1 : undefined}
-            onClick={() => save(null)}
-          >
-            Výchozí
-          </button>
         </div>
       </form>
       {message ? (
-        <p className="zd-error" role="alert">
+        <p className="zd-error adm-panel-row" role="alert">
           {message}
         </p>
       ) : null}

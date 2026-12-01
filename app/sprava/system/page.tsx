@@ -327,7 +327,7 @@ function Upstream({ rows }: { rows: UpstreamRow[] | null }) {
           </table>
         </div>
       )}
-      <p className="muted" style={{ margin: "12px 0 0", fontSize: 13 }}>
+      <p className="adm-note">
         Jen počty ze skutečného provozu, žádné dotazy navíc. „Max. souběžně“ ukazuje, kolik dotazů zdroj dostal najednou, a 429 / 403, jestli
         se někdy bránil. Limit má zatím jen e-Sbírka (počet otevřených dotazů a rozestup mezi nimi); nastavuje se v kódu (
         <code>src/sources/shared/limits.ts</code>).
@@ -343,7 +343,7 @@ function Limits({ limit }: { limit: LoadedDailyLimit }) {
         <h2>Omezení</h2>
       </div>
       <DailyLimitField own={limit.own} defaultLimit={DEFAULT_DAILY_CALL_LIMIT} available={limit.available} />
-      <p className="muted" style={{ margin: "12px 0 0", fontSize: 13 }}>
+      <p className="adm-note">
         Nejvyšší počet volání nástrojů, který jeden účet za den provede (den se počítá v UTC, všechny nástroje dohromady kromě dawmain_ping a
         dawmain_guide). Sdíleného přístupového kódu se limit netýká. Uživatelům se číslo nikde neukazuje; po vyčerpání dostanou jen odmítnutí do
         dalšího dne.

@@ -144,7 +144,7 @@ export function AdminConsole({
                     </td>
                     <td>
                       <span className={`adm-pill ${user.role}`}>{user.role === "admin" ? "Správce" : "Uživatel"}</span>
-                      {user.pro ? <span className="adm-pill pro">Pro</span> : null}
+                      {user.pro ? <span className="adm-pill gold">Pro</span> : null}
                     </td>
                     <td className="r adm-mono">{usage ? formatCount(usage.daily[usage.daily.length - 1] ?? 0) : usageAvailable ? "0" : "—"}</td>
                     <td className="r adm-mono">{usage ? formatCount(usage.calls) : usageAvailable ? "0" : "—"}</td>
@@ -326,11 +326,12 @@ function Detail({
           </div>
           <Switch label="Pro" on={user.pro} disabled={pending} onToggle={() => onChange(user, { kind: "pro", on: !user.pro })} />
         </div>
+        <div className="adm-sub">
         {FEATURE_ROWS.map((f) => {
           const needsPro = !user.pro;
           const on = user.pro && user.features[f.key];
           return (
-            <div className="adm-row adm-row-sub" key={f.key}>
+            <div className="adm-row" key={f.key}>
               <div>
                 <b>{f.title}</b>
                 <span>{needsPro ? "Nejdřív zapni Pro" : f.hint}</span>
@@ -347,6 +348,7 @@ function Detail({
         {user.pro && user.features.files ? (
           <Quota key={`${user.id}:${user.quotaMb ?? "default"}`} user={user} defaultMb={defaultQuotaMb} pending={pending} onChange={onChange} />
         ) : null}
+        </div>
         {message ? (
           <p className="zd-error" role="alert">
             {message}

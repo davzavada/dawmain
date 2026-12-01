@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Icon, type IconName } from "./_icons";
 import { LibraryMark } from "./_zdroje/library-mark";
 import { useZdroje } from "./_zdroje/store";
@@ -175,13 +175,25 @@ export function SiteNav({ sourceCount }: { sourceCount: number }) {
   const home = pathname === "/";
   const active = useActiveSection(home);
   const current = (on: boolean) => (on ? { "aria-current": "location" as const } : {});
+  // Úvod is the top of the page, not the #uvod anchor: the anchor lands the
+  // intro under the header's scroll padding, a little lower than a fresh
+  // visit, and the band under the sun comes into view (it must not).
+  const hrefOf = (id: string) => (id === SECTIONS[0].id ? "/" : `/#${id}`);
+  const toTop = (id: string) =>
+    id === SECTIONS[0].id && home
+      ? (e: MouseEvent) => {
+          e.preventDefault();
+          window.scrollTo({ top: 0 });
+          if (window.location.hash) history.replaceState(history.state, "", "/");
+        }
+      : undefined;
 
   return (
     <>
       <nav className="sidebar" aria-label="Navigace na stránce">
         <div className="nav-group">
           {SECTIONS.map(({ id, label, icon }) => (
-            <Link key={id} href={`/#${id}`} className="nav-item" {...current(active === id)}>
+            <Link key={id} href={hrefOf(id)} onClick={toTop(id)} className="nav-item" {...current(active === id)}>
               <Icon name={icon} />
               <span>{label}</span>
               {id === "zdroje" && <span className="nav-count">{sourceCount}</span>}
@@ -204,7 +216,7 @@ export function SiteNav({ sourceCount }: { sourceCount: number }) {
       <div className="topbar">
         <nav aria-label="Navigace na stránce">
           {SECTIONS.map(({ id, short }) => (
-            <Link key={id} href={`/#${id}`} className="tab-item" {...current(active === id)}>
+            <Link key={id} href={hrefOf(id)} onClick={toTop(id)} className="tab-item" {...current(active === id)}>
               {short}
             </Link>
           ))}
