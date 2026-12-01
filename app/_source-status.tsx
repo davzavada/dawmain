@@ -112,7 +112,6 @@ const LOOK: Record<string, { icon: IconName; color: string }> = {
   "slovlex-zbierka": { icon: "list", color: "var(--green)" },
   "slovlex-lp": { icon: "list", color: "var(--soft)" },
   "slovlex-sudy": { icon: "court", color: "var(--indigo)" },
-  infosoud: { icon: "list", color: "var(--soft)" },
 };
 
 /** A group's flag in front of its heading (a static SVG, not an emoji: those render as letters on Windows). */
@@ -203,9 +202,7 @@ export function SourceList({ groups = DATABASE_GROUPS }: { groups?: readonly Dat
           </div>
         ) : null}
         {live.length > 0 ? (
-          // Under the mirrored courts two live sources share one line: a row each made the
-          // column a row taller than the other, and the first screen taller than a monitor.
-          <div className={mirrored.length > 0 && live.length === 2 ? "source-box source-box-pair" : "source-box"}>
+          <div className="source-box">
             <ul>
               {live.map((row) => (
                 <DatabaseRow key={row.id} row={row} />
