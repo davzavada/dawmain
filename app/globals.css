@@ -868,6 +868,25 @@ main > footer a {
 .source-box .source:last-child {
   border-bottom: 0;
 }
+/* Two sources on one line (the home page, under the mirrored courts): the
+   first as wide as its name, the second takes the rest. One below the other
+   on phones, where the height of the first screen does not matter. */
+.source-box-pair > ul {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  column-gap: 20px;
+}
+.source-box-pair .source {
+  border-bottom: 0;
+}
+@media (max-width: 640px) {
+  .source-box-pair > ul {
+    display: block;
+  }
+  .source-box-pair .source:not(:last-child) {
+    border-bottom: 1px solid var(--hairline);
+  }
+}
 .source-box-mirror {
   padding-top: 14px;
   border-color: rgb(37 99 235 / 0.28);
