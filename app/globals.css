@@ -512,7 +512,7 @@ main > footer a {
   isolation: isolate;
 }
 .dawn {
-  padding: 56px 0 72px;
+  padding: 56px 0 48px;
 }
 /* Pro: a deeper shade of the same light, from its hard top edge to the end of the page. */
 .dusk {
@@ -1022,6 +1022,11 @@ main > footer a {
   padding: 18px 0;
   border-bottom: 1px solid var(--hairline);
 }
+/* The last step ends the band: no line under it and no padding before the band's own. */
+.steps > li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
 .step-number {
   width: 28px;
   height: 28px;
@@ -1295,10 +1300,7 @@ main > footer a {
   main {
     padding: 20px 16px 32px;
   }
-  /* No note under the steps and a shorter gap before the footer: no empty space at the end. */
-  .steps > li:last-child {
-    border-bottom: 0;
-  }
+  /* A shorter gap before the footer: no empty space at the end. */
   main > footer {
     margin-top: 16px;
   }
