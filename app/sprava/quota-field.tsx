@@ -18,8 +18,9 @@ export function gbTextToMb(text: string): number {
 
 /**
  * The storage quota row of Správa (an account or a team): typed in GB,
- * saved in MB. The row never changes its shape: "Výchozí" keeps its place
- * (hidden while the default applies) and a bad value only marks the field.
+ * saved in MB. The field and Uložit keep their place: "vrátit výchozí" sits
+ * in the line under the label (only while an own value applies), so Uložit
+ * ends where the switches above end, and a bad value only marks the field.
  */
 export function QuotaField({
   ownMb,
@@ -46,7 +47,7 @@ export function QuotaField({
   const defaultLabel = formatBytes(defaultMb * 1024 * 1024);
   return (
     <form
-      className="adm-row adm-row-sub adm-quota"
+      className="adm-row adm-quota"
       onSubmit={(e) => {
         e.preventDefault();
         if (changed) onSave(mb);
@@ -54,7 +55,18 @@ export function QuotaField({
     >
       <div>
         <b>Kvóta úložiště</b>
-        <span>{ownMb === null ? `Výchozí: ${defaultLabel}` : `Vlastní (výchozí je ${defaultLabel})`}</span>
+        <span>
+          {ownMb === null ? (
+            `Výchozí: ${defaultLabel}`
+          ) : (
+            <>
+              Vlastní (výchozí je {defaultLabel}) ·{" "}
+              <button type="button" className="adm-reset" disabled={pending} onClick={() => onSave(null)}>
+                vrátit výchozí
+              </button>
+            </>
+          )}
+        </span>
       </div>
       <div className="adm-quota-form">
         <label className="adm-quota-gb" title={valid ? undefined : `Zadej 0,01 až ${Math.floor(MAX_QUOTA_MB / 1024)} GB`}>
@@ -71,17 +83,6 @@ export function QuotaField({
         </label>
         <button type="submit" className="zd-btn" disabled={pending || !changed}>
           Uložit
-        </button>
-        <button
-          type="button"
-          className="zd-btn"
-          disabled={pending || ownMb === null}
-          style={ownMb === null ? { visibility: "hidden" } : undefined}
-          aria-hidden={ownMb === null || undefined}
-          tabIndex={ownMb === null ? -1 : undefined}
-          onClick={() => onSave(null)}
-        >
-          Výchozí
         </button>
       </div>
     </form>

@@ -3936,7 +3936,9 @@ button.zd-file-row:hover .zd-file-title {
   background: var(--surface);
   color: var(--muted);
 }
-.adm-pill.pro {
+/* Not ".pro": the home page's .pro section is a size container, and that
+   rule squeezed the pill to its padding (16 px, the text spilling out). */
+.adm-pill.gold {
   background: rgb(233 162 59 / 0.16);
   color: hsl(33 80% 32%);
 }
@@ -3945,7 +3947,7 @@ button.zd-file-row:hover .zd-file-title {
   color: var(--rose);
 }
 @media (prefers-color-scheme: dark) {
-  .adm-pill.pro {
+  .adm-pill.gold {
     color: hsl(36 90% 65%);
   }
 }
@@ -3958,9 +3960,33 @@ button.zd-file-row:hover .zd-file-title {
   font-size: 12px;
   color: var(--muted);
 }
-.adm-table-wrap + .adm-note {
+/* A note at the foot of a panel: inset like the panel's head and rows. */
+.adm-panel > .adm-note {
   padding: 12px 16px;
   border-top: 1px solid var(--hairline);
+  line-height: 1.5;
+}
+/* A row straight in a panel (not in an .adm-sec): the panel head's inset. */
+.adm-panel-row {
+  margin: 0;
+  padding: 14px 16px;
+}
+/* "vrátit výchozí" under a quota or limit label: a text button. */
+.adm-reset {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  cursor: pointer;
+}
+.adm-reset:hover {
+  text-decoration: underline;
+}
+.adm-reset:disabled {
+  color: var(--muted);
+  cursor: default;
+  text-decoration: none;
 }
 .adm-detail {
   position: sticky;
@@ -4184,12 +4210,17 @@ button.zd-file-row:hover .zd-file-title {
 .adm-quota-input[aria-invalid="true"] {
   border-color: var(--bad);
 }
-.adm-row-sub {
-  margin: -4px 0 0 8px;
-  padding: 8px 0 4px 16px;
+/* The switches under Pro (and a team's quota), hung off the row above by
+   one unbroken line. */
+.adm-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: -2px 0 0 8px;
+  padding: 4px 0 4px 16px;
   border-left: 2px solid var(--line);
 }
-.adm-row-sub b {
+.adm-sub b {
   font-size: 13.5px;
 }
 .adm-bar {

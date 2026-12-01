@@ -143,7 +143,7 @@ export function TeamsConsole({
                         </div>
                       </div>
                     </td>
-                    <td>{team.active ? <span className="adm-pill pro">Aktivní</span> : <span className="adm-pill off">Vypnutý</span>}</td>
+                    <td>{team.active ? <span className="adm-pill gold">Aktivní</span> : <span className="adm-pill off">Vypnutý</span>}</td>
                     <td className="r adm-mono">{team.members.length}</td>
                     <td className="r adm-mono">{team.library ? formatCount(team.library.documents) : "—"}</td>
                     <td className="r adm-mono">{team.library ? formatBytes(team.library.bytes) : "—"}</td>
@@ -339,7 +339,9 @@ function TeamDetail({
             }}
           />
         </div>
-        <QuotaField ownMb={team.quotaMb} defaultMb={defaultQuotaMb} pending={pending} label="Kvóta úložiště týmu" onSave={(mb) => onChange({ kind: "quota", mb })} />
+        <div className="adm-sub">
+          <QuotaField ownMb={team.quotaMb} defaultMb={defaultQuotaMb} pending={pending} label="Kvóta úložiště týmu" onSave={(mb) => onChange({ kind: "quota", mb })} />
+        </div>
       </div>
 
       <div className="adm-sec">
