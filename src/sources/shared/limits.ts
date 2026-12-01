@@ -47,6 +47,10 @@ export const SOURCE_CONCURRENCY: Readonly<Record<string, number>> = Object.freez
   // once: a lone read's batch of 5 waits a moment for its fifth, a burst queues instead of failing.
   // The cap alone did not stop the refusals (173 of 759 requests in a week): see SOURCE_MIN_INTERVAL_MS.
   "e-Sbírka": 4,
+  // infoSoud's API showed no limit in ~300 paced requests (2026-12-01) and publishes none. One
+  // infosoud_get_case sends up to 30 event details at once: two open, paced below, is a courtesy
+  // to an undocumented API, not a measured ceiling.
+  infoSoud: 2,
 });
 
 /**
@@ -65,6 +69,8 @@ export const SOURCE_CONCURRENCY: Readonly<Record<string, number>> = Object.freez
  */
 export const SOURCE_MIN_INTERVAL_MS: Readonly<Record<string, number>> = Object.freeze({
   "e-Sbírka": 120,
+  // No refusal seen at 0.6 s apart nor at three back to back; 250 ms keeps a full read (30 details) under 8 s.
+  infoSoud: 250,
 });
 
 /** After a 429 from a paced source, nothing is sent to it for this long (e-Sbírka answered again within 1 s). */

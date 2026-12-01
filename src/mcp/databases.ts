@@ -87,6 +87,13 @@ export const DATABASES: Array<{
     mirror: "justice",
   },
   {
+    label: "infoSoud (průběh řízení)",
+    group: "Judikatura",
+    href: "https://infosoud.gov.cz",
+    source: "infoSoud",
+    canaryId: "infosoud",
+  },
+  {
     label: "Soudní dvůr EU",
     group: "Judikatura",
     href: "https://infocuria.curia.europa.eu",
@@ -137,6 +144,13 @@ export const DATABASES: Array<{
     href: "https://www.slov-lex.sk/sudne-rozhodnutia/vseobecne-sudy-sr",
     source: "Slov-Lex (súdne rozhodnutia)",
     canaryId: "slovlex-sudy",
+  },
+  {
+    label: "Ústavný súd SR",
+    group: "Slovensko",
+    href: "https://www.ustavnysud.sk/rozhodovacia_cinnost/rozhodnutia",
+    source: "Ústavný súd SR (ustavnysud.sk)",
+    canaryId: "ussr",
   },
   {
     label: "UKAŽ",

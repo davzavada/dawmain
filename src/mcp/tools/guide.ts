@@ -131,6 +131,7 @@ export const TOPICS = {
   nss: { heading: "## NSS: pole", label: "NSS — fields, the applied-provision citator, rozšířený senát, krajské soudy" },
   us: { heading: "## ÚS (NALUS)", label: "Ústavní soud — fields, nálezy, abstract review" },
   justice: { heading: "## Obecné soudy", label: "obecné soudy (rozhodnuti.justice.cz) — fields, court codes, appeals" },
+  infosoud: { heading: "## infoSoud", label: "infoSoud — the course of a case: právní moc, appeals, how to read the record" },
   sdeu: { heading: "## SDEU (InfoCuria)", label: "SDEU — fields, languages, judgments vs opinions" },
   sk: { heading: "## Slovensko", label: "Slovak law (slov-lex.sk) — only when the user names Slovakia" },
 } as const;
@@ -281,7 +282,7 @@ export function registerGuide(server: McpServer): void {
         topics: z
           .preprocess(topicsFromString, z.array(z.enum(["all", ...TOPIC_NAMES])))
           .optional()
-          .describe("Source references to return instead of the core manual: esbirka, psp, ns, nss, us, justice, sdeu, sk; or \"all\" for the whole manual."),
+          .describe("Source references to return instead of the core manual: esbirka, psp, ns, nss, us, justice, infosoud, sdeu, sk; or \"all\" for the whole manual."),
       }),
       annotations: {
         readOnlyHint: true,

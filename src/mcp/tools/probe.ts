@@ -10,6 +10,8 @@ import { DOC_PAGE_CHARS } from "@/src/sources/shared/text";
 import { SLOVLEX_GATEWAY, SLOVLEX_LP, SLOVLEX_STATIC, SLOVLEX_SUDY, SLOVLEX_ZBIERKA } from "@/src/sources/slovlex-base";
 import { buildPredpisSearchUrl } from "@/src/sources/slovlex-predpisy";
 import { buildVseobecneFilterUrl } from "@/src/sources/slovlex-judikatura";
+import { SOURCE as INFOSOUD } from "@/src/sources/infosoud";
+import { USSR, buildUssrSearchRequest } from "@/src/sources/ussr";
 import { API_ORIGIN as ZOTERO_API, ZOTERO_UA, zoteroConfigured } from "@/src/zotero/config";
 
 /**
@@ -107,6 +109,16 @@ export function canaries(): Canary[] {
         init: { headers: { accept: "application/json" } },
       }),
       marker: /"rok"/,
+    },
+    {
+      id: "infosoud",
+      source: INFOSOUD,
+      note: "the API's list of krajské and vrchní soudy (no case is looked up)",
+      request: () => ({
+        url: "https://infosoud.gov.cz/api/v1/organizace/lov",
+        init: { headers: { accept: "application/json" } },
+      }),
+      marker: /"kod"\s*:\s*"KSJIMBM"/,
     },
     {
       id: "psp",
@@ -236,6 +248,16 @@ export function canaries(): Canary[] {
         init: { headers: { accept: "application/json" } },
       }),
       marker: /"rozhodnutieList"/,
+    },
+    {
+      id: "ussr",
+      source: USSR,
+      note: "ustavnysud.sk search, the court's newest decision, 1 row",
+      request: () => {
+        const { url, body } = buildUssrSearchRequest({}, 1, 1);
+        return jsonPost(url, body);
+      },
+      marker: /"numFound"\s*:\s*[1-9]/,
     },
     {
       // Reachability of the Zotero Web API from this deployment, never a
@@ -465,6 +487,8 @@ const ALLOWED_FETCH_HOSTS = [
   "nalus.usoud.cz",
   "vyhledavac.nssoud.cz",
   "rozhodnuti.justice.cz",
+  "infosoud.gov.cz",
+  "www.ustavnysud.sk",
   "www.psp.cz",
   "psp.cz",
   "infocuriaws.curia.europa.eu",
@@ -524,7 +548,7 @@ const inputSchema = z.object({
     .array(z.string())
     .optional()
     .describe(
-      "Limit to these canary ids: esbirka-api, ns, nalus, nss, justice, psp, curia, cellar-sparql, cellar, primo, slovlex-zbierka, slovlex-static, slovlex-lp, slovlex-sudy (zotero where configured). Default: all.",
+      "Limit to these canary ids: esbirka-api, ns, nalus, nss, justice, infosoud, psp, curia, cellar-sparql, cellar, primo, slovlex-zbierka, slovlex-static, slovlex-lp, slovlex-sudy, ussr (zotero where configured). Default: all.",
     ),
   include_raw: z
     .boolean()

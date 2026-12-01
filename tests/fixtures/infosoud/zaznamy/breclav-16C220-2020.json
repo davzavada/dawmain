@@ -1,0 +1,892 @@
+{
+ "captured": "2026-12-01",
+ "call": {
+  "case_number": "16 C 220/2020",
+  "court": "OSBV",
+  "full": true
+ },
+ "requests": [
+  {
+   "path": "/rizeni/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV"
+   },
+   "status": 200,
+   "response": {
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": "Platební rozkaz (elektronický platební rozkaz) zrušen",
+    "udalosti": [
+     {
+      "udalostId": null,
+      "udalost": "ZAHAJ_RIZ",
+      "poradi": 1,
+      "datum": "2020-07-22",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 16,
+       "druhVeci": "C",
+       "bcVec": 220,
+       "rocnik": 2020,
+       "organizace": "OSJIMBV"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VYD_ROZH",
+      "poradi": 14,
+      "datum": "2021-09-27",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 16,
+       "druhVeci": "C",
+       "bcVec": 220,
+       "rocnik": 2020,
+       "organizace": "OSJIMBV"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ST_VEC_VYR",
+      "poradi": 36,
+      "datum": "2021-09-27",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 16,
+       "druhVeci": "C",
+       "bcVec": 220,
+       "rocnik": 2020,
+       "organizace": "OSJIMBV"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 12,
+      "datum": "2021-09-27",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 16,
+       "druhVeci": "C",
+       "bcVec": 220,
+       "rocnik": 2020,
+       "organizace": "OSJIMBV"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "POD_OP_PR",
+      "poradi": 19,
+      "datum": "2021-11-01",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 16,
+       "druhVeci": "C",
+       "bcVec": 220,
+       "rocnik": 2020,
+       "organizace": "OSJIMBV"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "POD_OP_PR",
+      "poradi": 20,
+      "datum": "2021-11-09",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 16,
+       "druhVeci": "C",
+       "bcVec": 220,
+       "rocnik": 2020,
+       "organizace": "OSJIMBV"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ODES_SPIS",
+      "poradi": 29,
+      "datum": "2021-12-21",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 16,
+       "druhVeci": "C",
+       "bcVec": 220,
+       "rocnik": 2020,
+       "organizace": "OSJIMBV"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ODVOLANI",
+      "poradi": 1,
+      "datum": "2021-12-22",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 28,
+       "druhVeci": "CO",
+       "bcVec": 207,
+       "rocnik": 2021,
+       "organizace": "KSJIMBM"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VYR_OP_PR",
+      "poradi": 31,
+      "datum": "2022-06-30",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 16,
+       "druhVeci": "C",
+       "bcVec": 220,
+       "rocnik": 2020,
+       "organizace": "OSJIMBV"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VYR_OP_PR",
+      "poradi": 33,
+      "datum": "2022-06-30",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 16,
+       "druhVeci": "C",
+       "bcVec": 220,
+       "rocnik": 2020,
+       "organizace": "OSJIMBV"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VRAC_SPIS",
+      "poradi": 30,
+      "datum": "2022-08-09",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 16,
+       "druhVeci": "C",
+       "bcVec": 220,
+       "rocnik": 2020,
+       "organizace": "OSJIMBV"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ST_VEC_PUK",
+      "poradi": 38,
+      "datum": "2022-09-14",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 16,
+       "druhVeci": "C",
+       "bcVec": 220,
+       "rocnik": 2020,
+       "organizace": "OSJIMBV"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ST_VEC_ODS",
+      "poradi": 37,
+      "datum": "2022-09-15",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 16,
+       "druhVeci": "C",
+       "bcVec": 220,
+       "rocnik": 2020,
+       "organizace": "OSJIMBV"
+      },
+      "jednani": []
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "12"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "27.09.2021",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Vyhlášení rozsudku"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "č.dv. 120, přízemí vpravo, Národních hrdinů 11, Břeclav"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "27.09.2021 10:35"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "27.09.2021"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Vyhlášen rozsudek"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "ODES_SPIS",
+    "poradiUdalosti": "29"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ODES_SPIS",
+    "datumUdalost": "21.12.2021",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "21.12.2021"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "Krajský soud v Brně"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "Odvolání"
+     },
+     {
+      "typ": "VR_SP_D_VR",
+      "hodnota": "09.08.2022"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "ODVOLANI",
+    "poradiUdalosti": "1"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ODVOLANI",
+    "datumUdalost": "22.07.2020",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "NADRIZENY_SOUD",
+      "hodnota": "Okresní soud Břeclav"
+     }
+    ],
+    "navazneVeci": [
+     {
+      "typ": "SPISOVA_ZNACKA_NADRIZENEHO_SOUDU",
+      "cislo": 16,
+      "druh": "C",
+      "rocnik": 2020,
+      "bcVec": 220,
+      "organizace": "OSJIMBV"
+     }
+    ],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "POD_OP_PR",
+    "poradiUdalosti": "19"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "POD_OP_PR",
+    "datumUdalost": "01.11.2021",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Odvolání proti rozhodnutí"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "01.11.2021"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "21.12.2021"
+     },
+     {
+      "typ": "OP_VYSL",
+      "hodnota": "Rozhodnutí soudu I. stupně (státního zástupce, soudního komisaře, soudního exekutora, VSÚ) bylo potvrzeno"
+     },
+     {
+      "typ": "OP_V_2ST",
+      "hodnota": "30.06.2022"
+     },
+     {
+      "typ": "OP_ROZ_PR",
+      "hodnota": "Část. vyhověno, část. zamítnuto"
+     },
+     {
+      "typ": "OP_D_VYD",
+      "hodnota": "27.09.2021"
+     },
+     {
+      "typ": "OP_D_ROZH",
+      "hodnota": "Rozsudek"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "POD_OP_PR",
+    "poradiUdalosti": "20"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "POD_OP_PR",
+    "datumUdalost": "09.11.2021",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Odvolání proti rozhodnutí"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "09.11.2021"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "21.12.2021"
+     },
+     {
+      "typ": "OP_VYSL",
+      "hodnota": "Rozhodnutí soudu I. stupně (státního zástupce, soudního komisaře, soudního exekutora, VSÚ) bylo potvrzeno"
+     },
+     {
+      "typ": "OP_V_2ST",
+      "hodnota": "30.06.2022"
+     },
+     {
+      "typ": "OP_ROZ_PR",
+      "hodnota": "Část. vyhověno, část. zamítnuto"
+     },
+     {
+      "typ": "OP_D_VYD",
+      "hodnota": "27.09.2021"
+     },
+     {
+      "typ": "OP_D_ROZH",
+      "hodnota": "Rozsudek"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "ST_VEC_ODS",
+    "poradiUdalosti": "37"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ST_VEC_ODS",
+    "datumUdalost": "15.09.2022",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "STAV_VECI",
+      "hodnota": "Odškrtnutá - evidenčně ukončená věc"
+     },
+     {
+      "typ": "ST_VEC_D_D",
+      "hodnota": "15.09.2022"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "ST_VEC_PUK",
+    "poradiUdalosti": "38"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ST_VEC_PUK",
+    "datumUdalost": "14.09.2022",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "STAV_VECI",
+      "hodnota": "Pravomocná věc - stav věci se změnil na pravomocnou po nabytí právní moci všech výroků či vůči všem osobám, o nichž bylo meritorně rozhodováno"
+     },
+     {
+      "typ": "ST_VEC_D_D",
+      "hodnota": "14.09.2022"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "ST_VEC_VYR",
+    "poradiUdalosti": "36"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ST_VEC_VYR",
+    "datumUdalost": "27.09.2021",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "STAV_VECI",
+      "hodnota": "Vyřízená věc - po vyhlášení konečného rozhodnutí"
+     },
+     {
+      "typ": "ST_VEC_D_D",
+      "hodnota": "27.09.2021"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "VRAC_SPIS",
+    "poradiUdalosti": "30"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VRAC_SPIS",
+    "datumUdalost": "09.08.2022",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "VR_SP_D_VR",
+      "hodnota": "09.08.2022"
+     },
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "21.12.2021"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "Krajský soud v Brně"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "Odvolání"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "VYD_ROZH",
+    "poradiUdalosti": "14"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VYD_ROZH",
+    "datumUdalost": "27.09.2021",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "ROZH_KON",
+      "hodnota": "Ano"
+     },
+     {
+      "typ": "ROZH_D_VYD",
+      "hodnota": "27.09.2021"
+     },
+     {
+      "typ": "ROZH_D_DIK",
+      "hodnota": "21.10.2021"
+     },
+     {
+      "typ": "ROZH_DR_RO",
+      "hodnota": "Rozsudek"
+     },
+     {
+      "typ": "ROZH_D_VYP",
+      "hodnota": "25.10.2021"
+     },
+     {
+      "typ": "ROZH_ZRUS",
+      "hodnota": "Ne"
+     },
+     {
+      "typ": "ROZH_DR_S",
+      "hodnota": "Okresní soud v Břeclavi"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "VYR_OP_PR",
+    "poradiUdalosti": "31"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VYR_OP_PR",
+    "datumUdalost": "30.06.2022",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Odvolání proti rozhodnutí"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "09.11.2021"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "21.12.2021"
+     },
+     {
+      "typ": "OP_VYSL",
+      "hodnota": "Rozhodnutí soudu I. stupně (státního zástupce, soudního komisaře, soudního exekutora, VSÚ) bylo potvrzeno"
+     },
+     {
+      "typ": "OP_V_2ST",
+      "hodnota": "30.06.2022"
+     },
+     {
+      "typ": "OP_ROZ_PR",
+      "hodnota": "Část. vyhověno, část. zamítnuto"
+     },
+     {
+      "typ": "OP_D_VYD",
+      "hodnota": "27.09.2021"
+     },
+     {
+      "typ": "OP_D_ROZH",
+      "hodnota": "Rozsudek"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "VYR_OP_PR",
+    "poradiUdalosti": "33"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VYR_OP_PR",
+    "datumUdalost": "30.06.2022",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Odvolání proti rozhodnutí"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "01.11.2021"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "21.12.2021"
+     },
+     {
+      "typ": "OP_VYSL",
+      "hodnota": "Rozhodnutí soudu I. stupně (státního zástupce, soudního komisaře, soudního exekutora, VSÚ) bylo potvrzeno"
+     },
+     {
+      "typ": "OP_V_2ST",
+      "hodnota": "30.06.2022"
+     },
+     {
+      "typ": "OP_ROZ_PR",
+      "hodnota": "Část. vyhověno, část. zamítnuto"
+     },
+     {
+      "typ": "OP_D_VYD",
+      "hodnota": "27.09.2021"
+     },
+     {
+      "typ": "OP_D_ROZH",
+      "hodnota": "Rozsudek"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "16",
+    "druhVeci": "C",
+    "bcVec": "220",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV",
+    "druhUdalosti": "ZAHAJ_RIZ",
+    "poradiUdalosti": "1"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ZAHAJ_RIZ",
+    "datumUdalost": "22.07.2020",
+    "cislo": 16,
+    "druh": "C",
+    "rocnik": 2020,
+    "bcVec": 220,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "15.09.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "PREDM_RIZ",
+      "hodnota": "39.740 Kč s příslušenstvím"
+     },
+     {
+      "typ": "PRED_VEC",
+      "hodnota": "0 EPR 172039 / 2020"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:39:29+01:00"
+   }
+  }
+ ]
+}

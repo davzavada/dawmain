@@ -5,6 +5,7 @@ import { canaries } from "@/src/mcp/tools/probe";
 import { DATABASE_GROUPS, DATABASES } from "@/src/mcp/databases";
 import { buildInstructions } from "@/src/mcp/server";
 import { SLOVLEX_LP, SLOVLEX_SUDY, SLOVLEX_ZBIERKA } from "@/src/sources/slovlex-base";
+import { USSR } from "@/src/sources/ussr";
 
 /**
  * The Slovak sources (slov-lex.sk) wired into the server: the eight sk_*
@@ -43,13 +44,15 @@ describe("Slovensko (slov-lex.sk) integration", () => {
       "slovlex-zbierka": SLOVLEX_ZBIERKA,
       "slovlex-lp": SLOVLEX_LP,
       "slovlex-sudy": SLOVLEX_SUDY,
+      ussr: USSR,
     });
     const all = canaries();
     for (const db of rows) {
       const canary = all.find((c) => c.id === db.canaryId);
       expect(canary, db.canaryId).toBeDefined();
       expect(canary!.source).toBe(db.source);
-      expect(new URL(canary!.request().url).hostname).toMatch(/slov-lex\.sk$/);
+      // The Ústavný súd SR is read from its own site; everything else is Slov-Lex.
+      expect(new URL(canary!.request().url).hostname).toMatch(db.canaryId === "ussr" ? /^www\.ustavnysud\.sk$/ : /slov-lex\.sk$/);
     }
   });
 

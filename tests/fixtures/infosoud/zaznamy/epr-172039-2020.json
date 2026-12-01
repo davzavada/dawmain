@@ -1,0 +1,82 @@
+{
+ "captured": "2026-12-01",
+ "call": {
+  "case_number": "EPR 172039/2020",
+  "court": "OSBV",
+  "full": false
+ },
+ "requests": [
+  {
+   "path": "/rizeni/vyhledej",
+   "body": {
+    "cisloSenatu": "0",
+    "druhVeci": "EPR",
+    "bcVec": "172039",
+    "rocnik": "2020",
+    "okresniSoud": "OSJIMBV"
+   },
+   "status": 200,
+   "response": {
+    "cislo": null,
+    "druh": "EPR",
+    "rocnik": 2020,
+    "bcVec": 172039,
+    "nadrizenaOrganizace": "Krajský soud Brno",
+    "organizace": "Okresní soud Břeclav",
+    "typOrganizace": "OSJIMBV",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": null,
+    "napad": null,
+    "udalosti": [
+     {
+      "udalostId": "2424876",
+      "udalost": "ZAHAJ_RIZ",
+      "poradi": 1,
+      "datum": "2020-07-22",
+      "zruseno": false,
+      "znackaId": null,
+      "jednani": []
+     },
+     {
+      "udalostId": "4795855",
+      "udalost": "VYD_ROZH",
+      "poradi": 2,
+      "datum": "2020-08-11",
+      "zruseno": false,
+      "znackaId": null,
+      "jednani": []
+     },
+     {
+      "udalostId": "9676969",
+      "udalost": "ST_VEC_VYR",
+      "poradi": 3,
+      "datum": "2020-08-11",
+      "zruseno": false,
+      "znackaId": null,
+      "jednani": []
+     },
+     {
+      "udalostId": "9957449;394",
+      "udalost": "PREVD_SPIS",
+      "poradi": 4,
+      "datum": "2020-10-19",
+      "zruseno": false,
+      "znackaId": null,
+      "jednani": []
+     },
+     {
+      "udalostId": "9960489",
+      "udalost": "ST_VEC_ODS",
+      "poradi": 5,
+      "datum": "2020-10-19",
+      "zruseno": false,
+      "znackaId": null,
+      "jednani": []
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T09:55:05.280785+01:00"
+   }
+  }
+ ]
+}

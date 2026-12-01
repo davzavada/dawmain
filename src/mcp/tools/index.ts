@@ -17,6 +17,7 @@ import { registerSkPredpisy } from "./sk-predpisy";
 import { registerSkLp } from "./sk-lp";
 import { registerSkJudikatura } from "./sk-judikatura";
 import { registerJustice } from "./justice";
+import { registerInfosoud } from "./infosoud";
 import { registerDoctrine } from "./doctrine";
 import { registerFiles } from "./files";
 import { registerZotero } from "./zotero";
@@ -41,11 +42,10 @@ import { MIRROR_TOOLS, type MirrorAnswer } from "./mirror-route";
  * for both used to sit here dormant; they were unreachable code aging against
  * sites nobody was checking, so they went. Git history has them if either
  * source ever opens up, but by then they would want rewriting anyway.
- * InfoSoud (infosoud.gov.cz, the course of proceedings and právní moc) is
- * left out for the same reason: it answers an ordinary form query with
- * "Požadavek nebude zpracován. Vypadá jako odeslán robotem." (live 2026-11-20)
- * — the site refuses automated requests and nothing here works around that;
- * the skill sends the user there to check by hand.
+ * InfoSoud was left out with them until 2026-12: the message "Požadavek
+ * nebude zpracován. Vypadá jako odeslán robotem." turned out to be the web
+ * form's own reaction to the Enter key, not the server's — the JSON API
+ * behind the page answers plainly (./infosoud.ts).
  */
 const registrars: Array<(server: McpServer) => void> = [
   registerPing,
@@ -59,6 +59,7 @@ const registrars: Array<(server: McpServer) => void> = [
   registerCaselawGet,
   registerCitations,
   registerJustice,
+  registerInfosoud,
   registerCuria,
   registerEurlex,
   registerPsp,
