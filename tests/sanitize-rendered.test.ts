@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { sanitizeRendered } from "@/app/_zdroje/sanitize-rendered";
+import { sanitizeRendered } from "@/app/(site)/_zdroje/sanitize-rendered";
 
 function render(html: string, css = ""): { body: HTMLElement; styles: HTMLElement } {
   const body = document.createElement("div");

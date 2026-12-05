@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LibrarySummary, SummaryResponse } from "@/src/files/web-types";
 
 /**
- * The sign-in hint (app/_zdroje/hint.ts): the cookie round-trips, anything
+ * The sign-in hint (app/(site)/_zdroje/hint.ts): the cookie round-trips, anything
  * that is not exactly a hint is ignored, an oversized summary is dropped
  * but the initials stay, and only a picture on Clerk's image host is kept. The pages are static, so the hint is applied in
  * the browser before the first paint: the inline script marks <html> and
@@ -20,10 +20,10 @@ import type { LibrarySummary, SummaryResponse } from "@/src/files/web-types";
 let clerkUser: unknown = undefined;
 vi.mock("@clerk/nextjs", () => ({ useUser: () => ({ isLoaded: clerkUser !== undefined, user: clerkUser }) }));
 
-const { applyHint, avatarSrc, encodeHint, filesRowView, FILES_DESC, hintCookie, hintView, parseHint, readHint, HINT_COOKIE, HINT_SCRIPT } = await import("@/app/_zdroje/hint");
-const store = await import("@/app/_zdroje/store");
-const { AccountControl } = await import("@/app/_zdroje/account");
-const { OwnSourcesGroup } = await import("@/app/_zdroje/own-sources");
+const { applyHint, avatarSrc, encodeHint, filesRowView, FILES_DESC, hintCookie, hintView, parseHint, readHint, HINT_COOKIE, HINT_SCRIPT } = await import("@/app/(site)/_zdroje/hint");
+const store = await import("@/app/(site)/_zdroje/store");
+const { AccountControl } = await import("@/app/(site)/_zdroje/account");
+const { OwnSourcesGroup } = await import("@/app/(site)/_zdroje/own-sources");
 
 const LIB: LibrarySummary = {
   id: "user_a",

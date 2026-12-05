@@ -21,10 +21,10 @@ vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
 // The pages as they render the repository's own wording (the defaults of the
 // editable texts) — what an admin stores on /sprava/texty is theirs to keep true.
-const { PrivacyPage, TermsPage } = await import("@/app/_legal-pages");
+const { PrivacyPage, TermsPage } = await import("@/app/(site)/_legal-pages");
 const { DEFAULT_TEXTS } = await import("@/src/content/texts");
-const { SiteNav } = await import("@/app/_nav");
-const { CONTACT, EFFECTIVE } = await import("@/app/_legal");
+const { SiteNav } = await import("@/app/(site)/_nav");
+const { CONTACT, EFFECTIVE } = await import("@/app/(site)/_legal");
 const { LIMITS } = await import("@/src/files/config");
 const { USAGE_KEEP_DAYS } = await import("@/src/files/db/usage");
 

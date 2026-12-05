@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { docHtmlToReact } from "@/app/_zdroje/doc-preview";
+import { docHtmlToReact } from "@/app/(site)/_zdroje/doc-preview";
 
 const render = (html: string) => renderToStaticMarkup(createElement("div", null, ...docHtmlToReact(html)));
 

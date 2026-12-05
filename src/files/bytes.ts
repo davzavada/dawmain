@@ -2,7 +2,7 @@
  * Byte sizes as people read them in Czech: "12,4 MB", "1,2 GB", "850 kB"
  * (binary units — a quota of 100 MB is 100 × 1024² bytes — and a decimal
  * comma; a whole number drops its ",0"). Pure, no imports: shared by the
- * server's quota messages and the client (app/_zdroje/format.ts).
+ * server's quota messages and the client (app/(site)/_zdroje/format.ts).
  */
 export function formatBytes(bytes: number): string {
   const b = Number.isFinite(bytes) ? Math.max(0, bytes) : 0;
