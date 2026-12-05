@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocumentListItem, FolderItem, LibrarySummary, SummaryResponse } from "@/src/files/web-types";
 
 /**
- * The Vlastní soubory page (app/soubory/files-page.tsx) in a DOM
+ * The Vlastní soubory page (app/(site)/soubory/files-page.tsx) in a DOM
  * (happy-dom): the store's summary and the API are a faked fetch, Next's
  * router a small URL store (?slozka, ?dokument). Covers: folders before
  * documents, a folder opened through ?slozka, "Nová složka" (POST, then its
@@ -50,13 +50,13 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/soubory",
 }));
 // "Spravovat tým" asks the server (Clerk); the page tests run without it.
-vi.mock("@/app/soubory/team-actions", () => ({ teamPanelAction: async () => null, teamManageAction: async () => ({ ok: false, error: "test" }) }));
+vi.mock("@/app/(site)/soubory/team-actions", () => ({ teamPanelAction: async () => null, teamManageAction: async () => ({ ok: false, error: "test" }) }));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children?: ReactNode }) => createElement("a", { href, ...rest }, children),
 }));
 
-const store = await import("@/app/_zdroje/store");
-const { FilesPage, freeName } = await import("@/app/soubory/files-page");
+const store = await import("@/app/(site)/_zdroje/store");
+const { FilesPage, freeName } = await import("@/app/(site)/soubory/files-page");
 
 // ---------------------------------------------------------------------------
 // Fixtures

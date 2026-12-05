@@ -34,7 +34,7 @@ import { PATCH as docPATCH } from "@/app/api/files/documents/[id]/route";
 import { GET as listGET, POST as uploadPOST } from "@/app/api/files/documents/route";
 import { DELETE as folderDELETE, PATCH as folderPATCH } from "@/app/api/files/folders/[id]/route";
 import { POST as folderPOST } from "@/app/api/files/folders/route";
-import { storageCheck } from "@/app/_zdroje/upload-core";
+import { storageCheck } from "@/app/(site)/_zdroje/upload-core";
 import { formatBytes, zBefore } from "@/src/files/bytes";
 import { quotaMessage } from "@/src/files/upload";
 import { __setAccessLoaderForTests, buildAccess, type Access, type ClerkMembershipLike } from "@/src/files/access";

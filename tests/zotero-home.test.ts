@@ -6,7 +6,7 @@ import type { ZoteroStatus } from "@/src/zotero/web-types";
 
 /**
  * The Zotero row of the home page's "Pro" group (OwnSourcesGroup
- * in app/_zdroje/own-sources.tsx, with `zotero` only where the deployment
+ * in app/(site)/_zdroje/own-sources.tsx, with `zotero` only where the deployment
  * can connect Zotero): the connection state in one row, and the
  * way to the /zotero page — or the sign-in for a visitor, who
  * never makes the status request.
@@ -19,9 +19,9 @@ vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children?: ReactNode }) => createElement("a", { href, ...rest }, children),
 }));
 
-const store = await import("@/app/_zdroje/store");
-const { OwnSourcesGroup } = await import("@/app/_zdroje/own-sources");
-const { notifyZoteroChanged } = await import("@/app/_zdroje/zotero-status");
+const store = await import("@/app/(site)/_zdroje/store");
+const { OwnSourcesGroup } = await import("@/app/(site)/_zdroje/own-sources");
+const { notifyZoteroChanged } = await import("@/app/(site)/_zdroje/zotero-status");
 
 const NOT_CONNECTED: ZoteroStatus = { state: "ok", configured: true, pro: true, connection: null, revoked: null, unreadable: null };
 const CONNECTED: ZoteroStatus = {

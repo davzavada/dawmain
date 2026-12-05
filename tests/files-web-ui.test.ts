@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Client behaviour of the Vlastní soubory pieces in a DOM (happy-dom): the
- * document list's status polling (app/_zdroje/file-editor.tsx) (only while the tab is visible, 4 s → 15 s
+ * document list's status polling (app/(site)/_zdroje/file-editor.tsx) (only while the tab is visible, 4 s → 15 s
  * backoff, stops when nothing is pending, reloads when something settles),
  * the dialog shell (Escape, backdrop, focus return) and the inline
  * confirmation. fetch is a fake; nothing touches Clerk or the network.
@@ -13,9 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { useDocumentList } = await import("@/app/_zdroje/file-editor");
-const { Dialog, Confirm } = await import("@/app/_zdroje/dialog");
-const { nextPollDelay, POLL_START_MS } = await import("@/app/_zdroje/file-editor");
+const { useDocumentList } = await import("@/app/(site)/_zdroje/file-editor");
+const { Dialog, Confirm } = await import("@/app/(site)/_zdroje/dialog");
+const { nextPollDelay, POLL_START_MS } = await import("@/app/(site)/_zdroje/file-editor");
 
 let host: HTMLDivElement;
 let root: Root;

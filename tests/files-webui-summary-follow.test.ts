@@ -8,7 +8,7 @@ import type { LibrarySummary, SummaryResponse } from "@/src/files/web-types";
  * and stops once nothing is processing.
  */
 
-const store = await import("@/app/_zdroje/store");
+const store = await import("@/app/(site)/_zdroje/store");
 
 const LIB: LibrarySummary = {
   id: "user_a",

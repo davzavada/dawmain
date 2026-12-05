@@ -175,7 +175,7 @@ src/files/guards.ts         režim (env, přepínač provozovatele, pojistky fre
                             tieru) a rate limit
 src/files/upload.ts         nahrání: kontroly, rezervace kvóty, zápis textu
 src/files/ingest.ts         zpracování po nahrání (after(), lease v řádku DB)
-app/vlastni-zdroje/         vstup do Vlastních zdrojů na webu (modální okno nad
+app/(site)/vlastni-zdroje/         vstup do Vlastních zdrojů na webu (modální okno nad
                             stránkou, /?zdroje=moje); provoz/ = stránka provozovatele
 app/api/files/…             nahrání, stav zpracování, souhrn, dokumenty
 app/api/webhooks/clerk/     smazání účtu (i dřívějšího týmu) → výmaz knihovny po 7 dnech
@@ -729,7 +729,7 @@ v režimu `readonly` — export v něm běží — a dej mu vědět.
 ### Nezákonný obsah
 
 Kontaktní místo podle DSA čl. 11 a 12 (úřady, Komise i uživatelé) je e-mail
-`CONTACT` z `app/_legal.tsx`, česky a anglicky; podmínky slibují, že odpovídáš
+`CONTACT` z `app/(site)/_legal.tsx`, česky a anglicky; podmínky slibují, že odpovídáš
 osobně. Když se adresa změní, změní se v obou textech najednou.
 
 Podmínky slibují postup pro oznámení (DSA čl. 16): ověř oznámení, obsah
@@ -823,7 +823,7 @@ Evaluace vyhledávání (výše) běží bez databáze, na PGlite.
 
 ## Zotero — provoz
 
-Uživatel s Pro si na webu (modál `/?zotero=1`, `app/_zdroje/zotero-modal.tsx`)
+Uživatel s Pro si na webu (modál `/?zotero=1`, `app/(site)/_zdroje/zotero-modal.tsx`)
 připojí svou knihovnu na zotero.org přes OAuth 1.0a; nástroje `zotero_*` pak
 čtou jeho klíčem Web API v3 (`api.zotero.org`). **Jen ke čtení**: žádost o
 klíč nese `write_access=0`, klíč, který přesto umí zapisovat, callback zruší
@@ -837,10 +837,10 @@ s modálem v `src/zotero/web-types.ts`. Rešerše k API a k cizím MCP serverům
 (`zoteroConfigured()`), nástroje `zotero_*` se neregistrují
 (`registerAllTools(server, { zotero })` v `src/mcp/tools/index.ts`), instrukce
 serveru o nich mlčí (`buildInstructions(false)` v `src/mcp/server.ts`), nabídka
-účtu nemá položku „Zotero“ (`app/_header.tsx` → `AccountControl zotero`)
+účtu nemá položku „Zotero“ (`app/(site)/_header.tsx` → `AccountControl zotero`)
 a hlavní stránka nemá skupinu „Zotero“ pod Vlastními zdroji
-(`app/page.tsx` → `ZoteroGroup` v `app/_zdroje/own-sources.tsx`; stav čte
-`app/_zdroje/zotero-status.ts`, modál po odpojení skupinu obnoví),
+(`app/(site)/page.tsx` → `ZoteroGroup` v `app/(site)/_zdroje/own-sources.tsx`; stav čte
+`app/(site)/_zdroje/zotero-status.ts`, modál po odpojení skupinu obnoví),
 sonda nemá kanárka a smoke podle `dawmain_ping` (`zotero: unconfigured`)
 čeká 24 nástrojů místo 28. Skill volá `zotero_*` jen tam, kde je klient
 v seznamu nástrojů vidí. Po nastavení proměnných (a novém nasazení) se vše

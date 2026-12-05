@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { claudeInstallLink } from "@/app/_install-link";
+import { claudeInstallLink } from "@/app/(site)/_install-link";
 
 /**
- * The "Přidat Dawmain do Claude" button (app/_guide.tsx): Anthropic's install
+ * The "Přidat Dawmain do Claude" button (app/(site)/_guide.tsx): Anthropic's install
  * link for a custom connector, with the MCP address percent-encoded.
  */
 describe("claudeInstallLink", () => {

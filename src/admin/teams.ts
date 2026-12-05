@@ -10,7 +10,7 @@ import { logoProblem, TEAM_ID, teamMetadataPatch, toAdminTeam, type AdminTeam, t
 /**
  * Server side of the Týmy tab: the team list with members and library use,
  * and one change to one team. Teams are Clerk organizations; the caller
- * (app/sprava/tymy/actions.ts) has already checked that the actor is an
+ * (app/(site)/sprava/tymy/actions.ts) has already checked that the actor is an
  * admin. Every change is logged with who did what — never document content.
  */
 

@@ -1,5 +1,5 @@
 /**
- * The admin page's model (app/sprava): what an account looks like to an
+ * The admin page's model (app/(site)/sprava): what an account looks like to an
  * admin and how a change becomes Clerk publicMetadata. Pure, no server-only
  * imports, so client components can use the types and the date helper.
  *

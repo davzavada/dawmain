@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gbTextToMb, mbToGbText } from "@/app/sprava/quota-field";
+import { gbTextToMb, mbToGbText } from "@/app/(site)/sprava/quota-field";
 
 describe("quota in GB", () => {
   it("shows MB as GB with a decimal comma", () => {

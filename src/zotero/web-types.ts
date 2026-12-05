@@ -1,6 +1,6 @@
 /**
  * The contract between the Zotero web routes (app/api/zotero/*) and the
- * /zotero page (app/_zdroje/zotero-modal.tsx, mounted by app/zotero/page.tsx). Types only: safe to import
+ * /zotero page (app/(site)/_zdroje/zotero-modal.tsx, mounted by app/(site)/zotero/page.tsx). Types only: safe to import
  * from client components.
  *
  *   GET  /api/zotero/status      → ZoteroStatus (JSON; signed out is a normal answer)
