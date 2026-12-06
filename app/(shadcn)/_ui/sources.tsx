@@ -90,26 +90,24 @@ export function StatusSummary() {
 }
 
 /**
- * The key to the cards, under the section's heading: the Czech courts are
- * searched in Dawmain's own copy, everything else is read live from the
- * official site at the time of the question.
+ * The key to the cards, under the section's heading, a few words each (the
+ * intro above says it in full): the Czech courts are searched in Dawmain's
+ * own copy, everything else is read live at the time of the question.
  */
 export function SourceLegend() {
   return (
-    <ul className="flex flex-col gap-1.5 text-sm leading-relaxed text-foreground/75">
-      <li className="flex gap-2.5">
-        <Database className="mt-[5px] size-3.5 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+    <ul className="flex flex-col gap-x-6 gap-y-1 text-[13px] leading-relaxed text-muted-foreground sm:flex-row sm:flex-wrap">
+      <li className="flex items-center gap-2">
+        <Database className="size-3.5 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
         <span>
-          <strong className="font-semibold text-blue-700 dark:text-blue-300">Interní databáze.</strong> Rozhodnutí českých
-          soudů má Dawmain ve vlastní kopii, kterou pravidelně aktualizuje. Šetří to weby soudů a hledání nezávisí na jejich
-          výpadcích.
+          <strong className="font-semibold text-blue-700 dark:text-blue-300">Interní databáze</strong> – vlastní kopie
+          rozhodnutí
         </span>
       </li>
-      <li className="flex gap-2.5">
-        <span className="mx-[3px] mt-2 size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+      <li className="flex items-center gap-2">
+        <span className="mx-[3px] size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
         <span>
-          <strong className="font-semibold text-foreground">Živě.</strong> Ostatní zdroje čte při každém dotazu přímo z
-          jejich oficiálních databází. Tečka ukazuje, jestli jsou právě dostupné.
+          <strong className="font-semibold text-foreground">Živě</strong> – čte se při dotazu, tečka ukazuje dostupnost
         </span>
       </li>
     </ul>
