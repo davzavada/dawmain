@@ -32,8 +32,8 @@ import type { LibrarySummary } from "@/src/files/web-types";
 
 const SECTIONS: Array<{ id: string; label: string; icon: LucideIcon }> = [
   { id: "uvod", label: "Úvod", icon: Sparkles },
-  { id: "umi", label: "Co umí", icon: Zap },
   { id: "zdroje", label: "Zdroje", icon: List },
+  { id: "umi", label: "Co umí", icon: Zap },
   { id: "pripojeni", label: "Jak se připojit", icon: Plug },
 ];
 

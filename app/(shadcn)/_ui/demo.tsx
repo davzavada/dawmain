@@ -208,9 +208,6 @@ export function Demo() {
           </div>
         </div>
       </div>
-      <figcaption className="px-1 text-xs text-muted-foreground">
-        Ukázka: skutečná ustanovení a rozhodnutí (stav k 5. 12. 2026), odpovědi jsou zkrácené.
-      </figcaption>
     </figure>
   );
 }
