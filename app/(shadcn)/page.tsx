@@ -67,7 +67,7 @@ function Title({ text }: { text: string }) {
  * a wide screen side by side, with the logo's sun rising over its bottom
  * edge.
  * Below the horizon two bands of light across the window, as on the site:
- * where the connector reads and what it can do in the dawn; how to connect,
+ * where the connector reads and how to connect in the dawn; what it can do,
  * the Pro sources and the notes in a deeper shade.
  */
 export default async function Home() {
@@ -87,23 +87,17 @@ export default async function Home() {
                 <blockquote className="space-y-3 text-[15px] leading-relaxed text-pretty text-foreground/75 sm:text-base">
                   <Markdown source={texts["home.lead"]} />
                 </blockquote>
-                <figcaption className="flex items-center gap-2.5 text-sm">
-                  <img src="/logo.svg" alt="" width={24} height={24} className="rounded-md" />
-                  <span>
-                    <span className="font-semibold">David Závada</span>
-                    <span className="text-muted-foreground"> · autor Dawmainu</span>
-                  </span>
-                </figcaption>
+                <figcaption className="text-sm font-semibold">David Závada</figcaption>
               </figure>
               <div className="flex w-full flex-wrap gap-2.5 sm:w-auto">
+                <Button asChild size="lg" variant="outline" className="h-11 flex-1 rounded-full px-6 text-[15px] sm:flex-none">
+                  <a href="#umi">Co umí</a>
+                </Button>
                 <Button asChild size="lg" className="h-11 flex-1 rounded-full px-6 text-[15px] shadow-sm sm:flex-none">
                   <a href="#pripojeni">
                     Jak se připojit
                     <ArrowDown />
                   </a>
-                </Button>
-                <Button asChild size="lg" variant="outline" className="h-11 flex-1 rounded-full px-6 text-[15px] sm:flex-none">
-                  <a href="#umi">Co umí</a>
                 </Button>
               </div>
             </div>
@@ -133,6 +127,13 @@ export default async function Home() {
             </div>
           </section>
 
+          <section id="pripojeni" className={`${COLUMN} flex flex-col gap-4`}>
+            <h2 className="text-xl font-semibold tracking-tight">Jak se připojit</h2>
+            <Guide endpoint={endpoint} />
+          </section>
+        </div>
+
+        <div className="band-dusk flex flex-1 flex-col gap-14 pt-14">
           <section id="umi" className={`${COLUMN} flex flex-col gap-4`}>
             <h2 className="text-xl font-semibold tracking-tight">Co umí</h2>
             <ul className="grid gap-3 sm:grid-cols-2">
@@ -148,13 +149,6 @@ export default async function Home() {
                 </li>
               ))}
             </ul>
-          </section>
-        </div>
-
-        <div className="band-dusk flex flex-1 flex-col gap-14 pt-14">
-          <section id="pripojeni" className={`${COLUMN} flex flex-col gap-4`}>
-            <h2 className="text-xl font-semibold tracking-tight">Jak se připojit</h2>
-            <Guide endpoint={endpoint} />
           </section>
 
           <section id="pro" className={`${COLUMN} flex flex-col gap-4`}>
