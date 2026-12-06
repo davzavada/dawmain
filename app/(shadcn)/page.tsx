@@ -42,17 +42,22 @@ const FEATURES: Array<{ icon: LucideIcon; title: string; text: string }> = [
   },
 ];
 
-/** The title with its last two words over a stroke of the sun's light. */
+/**
+ * The title with the word that speaks to the reader ("vašeho", any form of
+ * "váš") over a stroke of the sun's light. The title is an editable text: one
+ * without such a word is shown plain.
+ */
 function Title({ text }: { text: string }) {
   const words = text.trim().split(/\s+/);
-  if (words.length < 4) return text;
-  const tail = words.splice(-2).join(" ");
+  const at = words.findIndex((word) => /^vaš/i.test(word));
+  if (at < 0) return text;
   return (
     <>
-      {words.join(" ")}{" "}
+      {words.slice(0, at).join(" ")}{" "}
       <span className="bg-linear-to-r from-sun-top to-sun-bottom bg-[length:100%_0.28em] dark:from-sun-top/45 dark:to-sun-bottom/55 bg-[position:0_92%] box-decoration-clone bg-no-repeat">
-        {tail}
-      </span>
+        {words[at]}
+      </span>{" "}
+      {words.slice(at + 1).join(" ")}
     </>
   );
 }
