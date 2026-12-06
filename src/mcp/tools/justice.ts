@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
+  citeLink,
   READ_ONLY,
   assertDateRange,
   continuationHint,
@@ -325,7 +326,7 @@ export async function readJusticeDecision({ uuid, find, paragraphs, outline, pag
       content: [
         {
           type: "text",
-          text: `${[...justiceDecisionHeader(decision.metadata), decision.url].join("\n")}\n\n${paged.text}${continuationHint(paged)}`,
+          text: `${[...justiceDecisionHeader(decision.metadata), citeLink(decision.url)].join("\n")}\n\n${paged.text}${continuationHint(paged)}`,
         },
       ],
       structuredContent: output,

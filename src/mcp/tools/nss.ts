@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
+  citeLink,
   READ_ONLY,
   continuationHint,
   isoDate,
@@ -259,7 +260,7 @@ export async function readNssDecision({ document_id, find, paragraphs, outline, 
       ...(decision.metadataUnavailable
         ? ["(The NSS metadata page did not answer — ECLI, spisová značka and soud are missing from this answer, not from the decision; call caselaw_get_decision (source: nss) again to retry.)"]
         : []),
-      decision.url,
+      citeLink(decision.url),
     ].join("\n");
     return {
       content: [

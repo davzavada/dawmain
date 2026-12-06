@@ -1,5 +1,6 @@
 import { SourceError, toToolError } from "@/src/sources/shared/errors";
 import { justiceCourtCode } from "@/src/sources/justice";
+import { withHighlight } from "@/src/sources/ns";
 import { DOC_PAGE_CHARS, interleave, uniqueQueries } from "@/src/sources/shared/text";
 import {
   getMirrorDecision,
@@ -17,7 +18,7 @@ import {
   type MirrorProvisionResult,
   type MirrorSearchParams,
 } from "@/src/sources/mirror";
-import { continuationHint, dateRangeError } from "./shared";
+import { citeLink, continuationHint, dateRangeError } from "./shared";
 import { readDecision } from "./reading";
 
 /**
@@ -55,7 +56,7 @@ export const MIRROR_NOTE = "[Dawmain mirror: nightly copy of NS, NSS, ÚS and ju
 
 /** What a hit line's facts mean — once per list, under the hits. */
 export const HIT_LEGEND =
-  "(str. = pages of the whole text: ask for all of them in one turn. cit. = mirrored decisions citing it. The link to cite comes with caselaw_get_decision.)";
+  "(str. = pages of the whole text: ask for all of them in one turn. cit. = mirrored decisions citing it. The address under a hit opens that decision — its link: put it on the spisová značka wherever you name the decision.)";
 
 /** The call that reads a hit — one tool for the four sources (./caselaw-get.ts). */
 export function readCall(source: MirrorCourt, id: string): string {
@@ -169,17 +170,20 @@ function factsNote(hit: { chars?: number | null; citedBy?: number }): string {
 }
 
 /**
- * One hit; `brief` adds its passage (the hits without a read_top preview below
- * the list). No link: the *_get_* call that reads the decision returns it, and
- * a decision is cited only after that call — fifteen links a list were a
- * quarter of its characters.
+ * One hit, with the link that opens the decision under it; `brief` adds its
+ * passage (the hits without a read_top preview below the list). The links
+ * were dropped once to save a quarter of the list's characters, on the
+ * reasoning that a decision is cited only after the *_get_* call that returns
+ * its link — but an answer also names decisions it only met in a list
+ * (unread ones, a preview that settled the question), and those then came
+ * without links (12/2026).
  */
 function hitLine(hit: MirrorHit, index: number, withSource: boolean, brief = false): string {
   const facts = [hit.form ? (FORM[hit.form] ?? hit.form) : null, hit.date].filter(Boolean).join(", ");
   const tag = withSource ? `[${hit.source.toUpperCase()}] ` : "";
   const court = courtLabel(hit);
   const passage = brief && hit.excerpt ? `\n   ${hit.inDissent ? "(odlišné stanovisko) " : ""}${briefExcerpt(hit)}` : "";
-  return `${index + 1}. ${tag}${hit.caseNumber ?? "?"}${hit.category ? ` [${hit.category}]` : ""}${facts ? ` (${facts})` : ""}${court ? ` — ${court}` : ""}${factsNote(hit)} → ${readCall(hit.source, hit.id)}${passage}`;
+  return `${index + 1}. ${tag}${hit.caseNumber ?? "?"}${hit.category ? ` [${hit.category}]` : ""}${facts ? ` (${facts})` : ""}${court ? ` — ${court}` : ""}${factsNote(hit)} → ${readCall(hit.source, hit.id)}${hit.url ? `\n   ${hit.url}` : ""}${passage}`;
 }
 
 function previewLines(hits: MirrorHit[], readTop: number, withSource: boolean): string[] {
@@ -290,7 +294,7 @@ function provisionLine(hit: MirrorProvisionHit, index: number, withSource: boole
   const court = courtLabel(hit);
   const names = hit.mentions > 1 ? ` · names the provision ${hit.mentions}×` : "";
   const excerpt = hit.excerpt.length > PROVISION_BRIEF_CHARS ? `${hit.excerpt.slice(0, hit.excerpt.lastIndexOf(" ", PROVISION_BRIEF_CHARS))}…` : hit.excerpt;
-  return `${index + 1}. ${tag}${hit.caseNumber ?? "?"}${hit.category ? ` [${hit.category}]` : ""}${facts ? ` (${facts})` : ""}${court ? ` — ${court}` : ""}${factsNote(hit)}${names} → ${readCall(hit.source, hit.id)}${excerpt ? `\n   …${excerpt}` : ""}`;
+  return `${index + 1}. ${tag}${hit.caseNumber ?? "?"}${hit.category ? ` [${hit.category}]` : ""}${facts ? ` (${facts})` : ""}${court ? ` — ${court}` : ""}${factsNote(hit)}${names} → ${readCall(hit.source, hit.id)}${hit.url ? `\n   ${hit.url}` : ""}${excerpt ? `\n   …${excerpt}` : ""}`;
 }
 
 /** What the mirror is asked for: an act id with a provision, or a whole citation it reads itself. */
@@ -939,8 +943,13 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
     paragraphs: str(args.paragraphs),
     outline: args.outline === true,
   });
+  // For NS with 'find', the link opens the document scrolled to the term, as
+  // the live tool's does (./ns.ts) — only when the term is there.
+  const link = court === "ns" && find && paged.matches ? withHighlight(decision.url, [find]) : decision.url;
   const meta = [
     decision.caseNumbers.length ? `Spisová značka: ${decision.caseNumbers.join("; ")}` : decision.caseNumber ? `Spisová značka: ${decision.caseNumber}` : null,
+    // Right under the značka it belongs on, not below a long právní věta.
+    citeLink(link, link !== decision.url),
     decision.court ? `Soud: ${decision.court}` : null,
     decision.date ? `Datum rozhodnutí: ${decision.date}` : null,
     decision.form ? `Druh: ${FORM[decision.form] ?? decision.form}` : null,
@@ -950,7 +959,6 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
     decision.legalSentence ? `Právní věta: ${decision.legalSentence}` : null,
     decision.citedBy ? citedByLine(decision.citedBy, court, decision.id) : null,
     decision.goneAt ? `⚠ The court no longer publishes this decision (since ${decision.goneAt.slice(0, 10)}).` : null,
-    decision.url,
   ].filter(Boolean);
   return text([MIRROR_NOTE, ...(meta as string[]), "", `${paged.text}${continuationHint(paged)}`]);
 }
