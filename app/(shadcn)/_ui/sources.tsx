@@ -109,8 +109,8 @@ const GROUP_LABEL: Partial<Record<DatabaseGroup, string>> = { Předpisy: "Právn
 /**
  * One group of databases as a card. The courts the case-law mirror holds
  * open Judikatura as "Interní databáze" in a blue-tinted box (the site's
- * own distinction), with how many decisions each holds;
- * the rest show their status light.
+ * own distinction), with how many decisions it holds — the total in the
+ * heading, each court's count in its row; the rest show their status light.
  */
 export function SourceCard({ group, className }: { group: DatabaseGroup; className?: string }) {
   const answers = useStatuses();
@@ -118,6 +118,8 @@ export function SourceCard({ group, className }: { group: DatabaseGroup; classNa
   const rows = DATABASES.filter((db) => db.group === group);
   const mirrored = rows.filter((db) => db.mirror);
   const live = rows.filter((db) => !db.mirror);
+  // All the decisions the mirror holds, in the box's heading; each court's share in its row.
+  const total = mirrored.reduce((sum, db) => sum + ((db.mirror && counts?.[db.mirror]) || 0), 0);
   return (
     <section className={cn("flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs", className)}>
       <h3 className="flex items-center gap-2 border-b px-4 py-2.5 text-[13px] font-medium text-muted-foreground">
@@ -130,6 +132,11 @@ export function SourceCard({ group, className }: { group: DatabaseGroup; classNa
             <p className="mx-3 flex items-center gap-1.5 border-b border-blue-600/20 pt-2.5 pb-2 text-[13px] font-semibold text-blue-700 dark:border-blue-400/20 dark:text-blue-300">
               <Database className="size-3.5" />
               Interní databáze
+              {counts === undefined ? (
+                <Skeleton className="ml-auto h-4 w-28" />
+              ) : total > 0 ? (
+                <span className="ml-auto whitespace-nowrap tabular-nums">{total.toLocaleString("cs-CZ")} rozhodnutí</span>
+              ) : null}
             </p>
             <p className="px-3 pt-2 pb-1 text-[13px] leading-normal text-muted-foreground">
               Rozhodnutí českých soudů hledá Dawmain ve vlastní, pravidelně aktualizované kopii.
@@ -138,10 +145,11 @@ export function SourceCard({ group, className }: { group: DatabaseGroup; classNa
               {mirrored.map((db) => (
                 <Row key={db.canaryId} db={db}>
                   {counts === undefined ? (
-                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-4 w-14" />
                   ) : db.mirror && counts[db.mirror] !== undefined ? (
                     <span className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
-                      {counts[db.mirror]!.toLocaleString("cs-CZ")} rozhodnutí
+                      {counts[db.mirror]!.toLocaleString("cs-CZ")}
+                      <span className="sr-only"> rozhodnutí</span>
                     </span>
                   ) : (
                     <StateDot loading={answers === undefined} status={answers?.[db.canaryId] ?? null} />

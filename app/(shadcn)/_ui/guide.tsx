@@ -14,8 +14,6 @@ import { AccountNote } from "./account-note";
  * the URL hash (#claude, #chatgpt) as there.
  */
 
-const SAMPLE_QUESTION = "Najdi judikaturu Nejvyššího soudu k odpovědnosti provozovatele za škodu způsobenou psem.";
-
 function CopyField({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
@@ -77,12 +75,7 @@ const login = (app: string): Step => ({
 
 const question = (how: ReactNode): Step => ({
   title: "Zeptejte se",
-  body: (
-    <>
-      <p>{how} Pro vyzkoušení můžete použít třeba tento dotaz:</p>
-      <CopyField value={SAMPLE_QUESTION} label="Zkopírovat ukázkový dotaz" />
-    </>
-  ),
+  body: <p>{how}</p>,
 });
 
 const chatgptQuestion = question(
