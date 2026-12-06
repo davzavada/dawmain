@@ -89,76 +89,6 @@ export function StatusSummary() {
   );
 }
 
-/**
- * The decision count runs up from zero the first time this tab shows it
- * (about a second, easing out); a reload, a later visit in the same tab or
- * reduced motion shows it at once — as on app/(site)/_source-status.tsx.
- */
-const COUNTED_KEY = "dm-counted";
-const COUNT_MS = 1100;
-let countedThisLoad: boolean | undefined;
-
-function shouldCount(): boolean {
-  if (countedThisLoad !== undefined) return countedThisLoad;
-  let seen = false;
-  try {
-    seen = window.sessionStorage.getItem(COUNTED_KEY) === "1";
-    window.sessionStorage.setItem(COUNTED_KEY, "1");
-  } catch {
-    seen = true; // no storage: no animation rather than one on every reload
-  }
-  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  countedThisLoad = !seen && !reduced;
-  return countedThisLoad;
-}
-
-function CountUp({ value }: { value: number }) {
-  const [shown, setShown] = useState(() => (shouldCount() ? 0 : value));
-  useEffect(() => {
-    if (!shouldCount()) {
-      setShown(value);
-      return;
-    }
-    let frame = 0;
-    const start = performance.now();
-    const step = (now: number) => {
-      const t = Math.min(1, (now - start) / COUNT_MS);
-      setShown(Math.round(value * (1 - Math.pow(1 - t, 3))));
-      if (t < 1) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [value]);
-  return shown.toLocaleString("cs-CZ");
-}
-
-/**
- * The site in numbers, under the home page's buttons: the decisions the
- * mirror holds (where the deployment has one and it answered), the
- * databases, the jurisdictions.
- */
-export function Stats() {
-  const counts = useMirrorCounts();
-  const total = counts ? Object.values(counts).reduce((sum, n) => sum + (n ?? 0), 0) : undefined;
-  const sources = DATABASES.filter((db) => db.group !== "Pro").length;
-  const items: Array<{ value: ReactNode; label: string }> = [
-    { value: String(sources), label: "oficiálních zdrojů" },
-    { value: "ČR · SK · EU", label: "právo, které pokrývá" },
-  ];
-  if (total === undefined) items.unshift({ value: <Skeleton className="h-5 w-20" />, label: "rozhodnutí českých soudů" });
-  else if (total > 0) items.unshift({ value: <CountUp value={total} />, label: "rozhodnutí českých soudů" });
-  return (
-    <dl className="grid grid-cols-3 gap-x-3 border-t pt-4 sm:flex sm:gap-x-10">
-      {items.map((item) => (
-        <div key={item.label} className="flex min-w-0 flex-col-reverse gap-0.5">
-          <dt className="text-xs leading-snug text-muted-foreground">{item.label}</dt>
-          <dd className="flex h-6 items-center text-[15px] font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-lg">{item.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 /** Each database's icon and tint, keyed by its canary id (the site's own pairing). */
 const LOOK: Record<string, { icon: LucideIcon; tint: string }> = {
   ns: { icon: Landmark, tint: "text-indigo-700 bg-indigo-500/10 dark:text-indigo-300" },
@@ -178,7 +108,8 @@ const GROUP_LABEL: Partial<Record<DatabaseGroup, string>> = { Předpisy: "Právn
 
 /**
  * One group of databases as a card. The courts the case-law mirror holds
- * open Judikatura as "Interní databáze", with how many decisions each holds;
+ * open Judikatura as "Interní databáze" in a blue-tinted box (the site's
+ * own distinction), with how many decisions each holds;
  * the rest show their status light.
  */
 export function SourceCard({ group, className }: { group: DatabaseGroup; className?: string }) {
@@ -195,15 +126,15 @@ export function SourceCard({ group, className }: { group: DatabaseGroup; classNa
       </h3>
       <TooltipProvider delayDuration={150}>
         {mirrored.length > 0 ? (
-          <div className="border-b bg-muted/40">
-            <p className="flex items-center gap-1.5 px-4 pt-3 text-[13px] font-medium">
-              <Database className="size-3.5 text-sun-bottom" />
+          <div className="m-3 rounded-lg border border-blue-600/30 bg-blue-600/[0.04] dark:border-blue-400/30 dark:bg-blue-400/[0.07]">
+            <p className="mx-3 flex items-center gap-1.5 border-b border-blue-600/20 pt-2.5 pb-2 text-[13px] font-semibold text-blue-700 dark:border-blue-400/20 dark:text-blue-300">
+              <Database className="size-3.5" />
               Interní databáze
             </p>
-            <p className="px-4 pt-1 pb-1 text-[13px] leading-normal text-muted-foreground">
+            <p className="px-3 pt-2 pb-1 text-[13px] leading-normal text-muted-foreground">
               Rozhodnutí českých soudů hledá Dawmain ve vlastní, pravidelně aktualizované kopii.
             </p>
-            <ul className="px-4 pb-1">
+            <ul className="px-3 pb-0.5">
               {mirrored.map((db) => (
                 <Row key={db.canaryId} db={db}>
                   {counts === undefined ? (

@@ -9,7 +9,7 @@ import { Demo } from "./_ui/demo";
 import { Guide } from "./_ui/guide";
 import { SiteFooter } from "./_ui/page";
 import { ProSources } from "./_ui/pro-sources";
-import { SourceCard, Stats } from "./_ui/sources";
+import { SourceCard } from "./_ui/sources";
 
 /** The author's other project, linked at the end of the page. */
 const OWL_URL = "https://owl.davidzavada.cz/";
@@ -42,13 +42,6 @@ const FEATURES: Array<{ icon: LucideIcon; title: string; text: string }> = [
   },
 ];
 
-/** Things to ask, to show the range. */
-const QUESTIONS = [
-  "Jak soudy vykládají výpověď z nájmu bytu podle § 2288 o. z.?",
-  "Jaké znění § 52 zákoníku práce platilo 1. 3. 2020?",
-  "Najdi rozsudky Soudního dvora EU k čl. 17 GDPR.",
-];
-
 /** The title with its last two words over a stroke of the sun's light. */
 function Title({ text }: { text: string }) {
   const words = text.trim().split(/\s+/);
@@ -69,11 +62,11 @@ function Title({ text }: { text: string }) {
  * and after an admin saves them on /sprava/texty — never per visit.
  *
  * The home page from shadcn/ui components. The first screen says what the
- * site is and shows it at work — the title, the way on, three numbers and a
- * conversation with a real answer — on a phone one under another, on a wide
- * screen side by side, with the logo's sun rising over its bottom edge.
+ * site is and shows it at work — the title, the way on and a conversation
+ * with a real answer — on a phone one under another, on a wide screen side
+ * by side, with the logo's sun rising over its bottom edge.
  * Below the horizon two bands of light across the window, as on the site:
- * what the connector can do and where it reads in the dawn; how to connect,
+ * where the connector reads and what it can do in the dawn; how to connect,
  * the Pro sources and the notes in a deeper shade.
  */
 export default async function Home() {
@@ -85,10 +78,6 @@ export default async function Home() {
         <section id="uvod" className={`${WIDE} @container my-auto py-8 md:py-10`}>
           <div className="grid items-center gap-x-12 gap-y-8 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]">
             <div className="flex flex-col items-start gap-5">
-              <p className="flex items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-2 text-xs font-medium text-muted-foreground shadow-xs">
-                <span className="size-2 rounded-full bg-linear-to-b from-sun-top to-sun-bottom" aria-hidden="true" />
-                Pro Claude a ChatGPT · zdarma a nekomerčně
-              </p>
               <h1 className="text-[32px] leading-[1.12] font-semibold tracking-tight text-balance sm:text-[40px] @4xl:text-[44px]">
                 <Title text={texts["home.title"]} />
               </h1>
@@ -107,9 +96,6 @@ export default async function Home() {
                   <a href="#umi">Co umí</a>
                 </Button>
               </div>
-              <div className="w-full pt-1">
-                <Stats />
-              </div>
             </div>
             <Demo />
           </div>
@@ -124,6 +110,18 @@ export default async function Home() {
 
       <div className="home-tail">
         <div className="band-dawn flex flex-col gap-14 pt-14 pb-14">
+          <section id="zdroje" className={`${COLUMN} flex flex-col gap-4`}>
+            <h2 className="text-xl font-semibold tracking-tight">Jaké zdroje má asistent k dispozici?</h2>
+            {/* Two columns on wide screens: case law on the left, legislation and Slovakia on the right. */}
+            <div className="grid gap-4 md:grid-cols-2">
+              <SourceCard group="Judikatura" />
+              <div className="flex flex-col gap-4">
+                <SourceCard group="Předpisy" className="flex-1" />
+                <SourceCard group="Slovensko" className="flex-1" />
+              </div>
+            </div>
+          </section>
+
           <section id="umi" className={`${COLUMN} flex flex-col gap-4`}>
             <h2 className="text-xl font-semibold tracking-tight">Co umí</h2>
             <ul className="grid gap-3 sm:grid-cols-2">
@@ -139,28 +137,6 @@ export default async function Home() {
                 </li>
               ))}
             </ul>
-            <div className="flex flex-col gap-2 pt-1">
-              <p className="text-[13px] font-medium text-muted-foreground">Zeptat se můžete třeba takhle:</p>
-              <ul className="flex flex-col items-start gap-1.5">
-                {QUESTIONS.map((q) => (
-                  <li key={q} className="rounded-2xl rounded-bl-md border bg-card px-3.5 py-1.5 text-sm shadow-xs">
-                    {q}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </section>
-
-          <section id="zdroje" className={`${COLUMN} flex flex-col gap-4`}>
-            <h2 className="text-xl font-semibold tracking-tight">Jaké zdroje má asistent k dispozici?</h2>
-            {/* Two columns on wide screens: case law on the left, legislation and Slovakia on the right. */}
-            <div className="grid gap-4 md:grid-cols-2">
-              <SourceCard group="Judikatura" />
-              <div className="flex flex-col gap-4">
-                <SourceCard group="Předpisy" className="flex-1" />
-                <SourceCard group="Slovensko" className="flex-1" />
-              </div>
-            </div>
           </section>
         </div>
 
