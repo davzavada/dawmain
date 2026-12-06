@@ -10,7 +10,7 @@ import { checkText, cleanOverrides, resolveTexts, textField, type SiteTexts, typ
  *
  * The public pages stay static. They read the texts when they are built
  * and again after an admin saves (the save revalidates them,
- * app/(site)/sprava/texty/actions.ts), never per visit — a visit must not wake the
+ * app/(shadcn)/sprava/texty/actions.ts), never per visit — a visit must not wake the
  * database. Whatever goes wrong while reading (no database configured, it
  * does not answer, the value is not what was stored), the pages show the
  * defaults from the repository instead of failing.

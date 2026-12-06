@@ -3746,7 +3746,7 @@ button.zd-file-row:hover .zd-file-title {
 }
 
 /* ==========================================================================
-   Správa (app/(site)/sprava): accounts, switches and use of the tools. Prefixed adm-.
+   Správa (app/(shadcn)/sprava): accounts, switches and use of the tools. Prefixed adm-.
    ========================================================================== */
 
 .zd-menu-tag {
@@ -4451,7 +4451,7 @@ button.zd-file-row:hover .zd-file-title {
 }
 
 /* Zotero page */
-/* app/(site)/zotero: the former ?zotero=1 modal as a page — the header, then one panel of
+/* app/(shadcn)/zotero: the former ?zotero=1 modal as a page — the header, then one panel of
    sections: the connection with its numbers, the libraries with their switches (.adm-switch),
    the permission (a reconnect) and Odpojit. The panel reuses .zd-zotero's tokens and pieces
    (banner, mode cards, notices). Prefixed zp-. */

@@ -24,6 +24,8 @@
   --z-link: var(--foreground);
   --z-accent: #b4530a;
   --z-accent-bg: rgb(255 143 60 / 0.14);
+  /* Lines and bars of the admin's charts. */
+  --z-chart: var(--sun-bottom);
   /* The halo of a focused field: the theme's ring, thinned. */
   --z-focus: color-mix(in oklab, var(--ring) 35%, transparent);
 
@@ -2249,8 +2251,9 @@ button.zd-file-row:hover .zd-file-title {
    The wireframe's colours as modal-local tokens, redefined for the dark theme right below. */
 
 .zd-zotero {
-  --zt-pick: #2563eb;
-  --zt-pick-bg: #f5f8ff;
+  /* The picked mode: the theme's ring and the sun's tint. */
+  --zt-pick: var(--ring);
+  --zt-pick-bg: var(--z-accent-bg);
   --zt-ok-bg: #f0fdf4;
   --zt-ok: #166534;
   --zt-bad-bg: #fef2f2;
@@ -2267,8 +2270,6 @@ button.zd-file-row:hover .zd-file-title {
 }
 @media (prefers-color-scheme: dark) {
   .zd-zotero {
-    --zt-pick: #6ea8ff;
-    --zt-pick-bg: rgb(96 165 250 / 0.12);
     --zt-ok-bg: rgb(34 197 94 / 0.16);
     --zt-ok: hsl(142 60% 60%);
     --zt-bad-bg: rgb(248 113 113 / 0.15);
@@ -2542,7 +2543,7 @@ button.zd-file-row:hover .zd-file-title {
 }
 
 /* ==========================================================================
-   Správa (app/(site)/sprava): accounts, switches and use of the tools. Prefixed adm-.
+   Správa (app/(shadcn)/sprava): accounts, switches and use of the tools. Prefixed adm-.
    ========================================================================== */
 
 .zd-menu-tag {
@@ -2555,10 +2556,36 @@ button.zd-file-row:hover .zd-file-title {
   font-weight: 600;
 }
 .adm {
-  max-width: 1600px !important;
+  width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
+  padding: 24px 16px 48px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+@media (min-width: 768px) {
+  .adm {
+    padding: 32px 32px 64px;
+  }
+}
+/* The way back above the title, and the old site's two text helpers the admin pages use. */
+.adm .back {
+  align-self: flex-start;
+  font-size: 13px;
+  color: var(--z-muted);
+}
+.adm .muted {
+  color: var(--z-muted);
+}
+.adm .small {
+  font-size: 14px;
+}
+/* The admin pages are dense: their buttons are the theme's small ones. */
+.adm .zd-btn {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 13px;
 }
 .adm-head p {
   margin-top: 4px;
@@ -2575,8 +2602,9 @@ button.zd-file-row:hover .zd-file-title {
 .adm-stat {
   padding: 14px 16px;
   border: 1px solid var(--z-line);
-  border-radius: 12px;
+  border-radius: calc(var(--radius) + 4px);
   background: var(--z-panel);
+  box-shadow: var(--z-shadow-xs);
 }
 .adm-stat-label,
 .adm-stat-note {
@@ -2599,8 +2627,9 @@ button.zd-file-row:hover .zd-file-title {
 .adm-panel {
   min-width: 0;
   border: 1px solid var(--z-line);
-  border-radius: 12px;
+  border-radius: calc(var(--radius) + 4px);
   background: var(--z-panel);
+  box-shadow: var(--z-shadow-xs);
 }
 .adm-panel-head {
   display: flex;
@@ -2618,6 +2647,9 @@ button.zd-file-row:hover .zd-file-title {
   color: var(--z-muted);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+}
+.adm-panel-head > .adm-count {
+  font-size: 13px;
 }
 .adm-chips {
   display: flex;
@@ -2642,15 +2674,22 @@ button.zd-file-row:hover .zd-file-title {
   font-weight: 500;
 }
 .adm-search {
-  width: 200px;
+  width: 220px;
   max-width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--z-line);
-  border-radius: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--input);
+  border-radius: calc(var(--radius) - 2px);
   background: var(--z-bg);
+  box-shadow: var(--z-shadow-xs);
   color: var(--z-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
+}
+.adm-search:focus {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px var(--z-focus);
 }
 .adm-table-wrap {
   overflow-x: auto;
@@ -3030,7 +3069,7 @@ button.zd-file-row:hover .zd-file-title {
 .adm-bar i {
   display: block;
   height: 100%;
-  background: var(--z-accent);
+  background: linear-gradient(to right, var(--sun-top), var(--sun-bottom));
 }
 
 /* Správa → Týmy (/sprava/tymy) */
@@ -3133,6 +3172,8 @@ button.zd-file-row:hover .zd-file-title {
   border-bottom: 2px solid transparent;
   color: var(--z-muted);
   font-size: 14px;
+  font-weight: 400;
+  text-decoration: none;
 }
 .adm-tabs a:hover {
   color: var(--z-text);
@@ -3141,7 +3182,7 @@ button.zd-file-row:hover .zd-file-title {
 .adm-tabs a[aria-current="page"] {
   color: var(--z-text);
   font-weight: 500;
-  border-bottom-color: var(--z-text);
+  border-bottom-color: var(--sun-bottom);
 }
 .adm-texts {
   grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
@@ -3247,16 +3288,25 @@ button.zd-file-row:hover .zd-file-title {
 }
 
 /* Zotero page */
-/* app/(site)/zotero: the former ?zotero=1 modal as a page — the header, then one panel of
+/* app/(shadcn)/zotero: the former ?zotero=1 modal as a page — the header, then one panel of
    sections: the connection with its numbers, the libraries with their switches (.adm-switch),
    the permission (a reconnect) and Odpojit. The panel reuses .zd-zotero's tokens and pieces
    (banner, mode cards, notices). Prefixed zp-. */
 
 .zp {
-  max-width: 640px !important;
+  width: 100%;
+  max-width: calc(640px + 2 * 16px);
+  margin-inline: auto;
+  padding: 24px 16px 48px;
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+@media (min-width: 768px) {
+  .zp {
+    max-width: calc(640px + 2 * 32px);
+    padding: 32px 32px 64px;
+  }
 }
 .zp-head {
   display: flex;
@@ -3351,8 +3401,9 @@ button.zd-file-row:hover .zd-file-title {
   gap: 0;
   padding: 0;
   border: 1px solid var(--z-line);
-  border-radius: 12px;
-  background: var(--z-bg);
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--z-panel);
+  box-shadow: var(--z-shadow-xs);
 }
 .zp-panel > .zd-zotero-live:not(:empty),
 .zp-panel > .zd-error {

@@ -11,7 +11,7 @@ import { mirrorApiStatus, mirrorConfigured, type MirrorStatusJson } from "@/src/
 import { concurrencyLimit, minIntervalMs } from "@/src/sources/shared/limits";
 
 /**
- * What the Systém tab of the admin area shows (app/(site)/sprava/system/page.tsx):
+ * What the Systém tab of the admin area shows (app/(shadcn)/sprava/system/page.tsx):
  * this web process and its machine, the two databases and the regular jobs.
  * Every part is read on its own and comes back null when it cannot be, so
  * one missing piece (no files database, the mirror down) never blanks the

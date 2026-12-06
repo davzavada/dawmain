@@ -22,7 +22,7 @@ vi.mock("next/cache", () => ({ revalidatePath: (path: string) => void admin.reva
 const { Markdown, Inline, parseBlocks, safeHref } = await import("@/src/content/markdown");
 const { DEFAULT_TEXTS, TEXT_FIELDS, checkText, cleanOverrides, resolveTexts, textField } = await import("@/src/content/texts");
 const { SITE_TEXTS_KEY, loadSiteTexts, saveSiteText, siteTexts } = await import("@/src/content/store");
-const { saveTextAction } = await import("@/app/(site)/sprava/texty/actions");
+const { saveTextAction } = await import("@/app/(shadcn)/sprava/texty/actions");
 const { CONTACT } = await import("@/src/content/contact");
 
 const html = (source: string, props: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(Markdown as never, { source, ...props } as never));

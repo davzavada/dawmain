@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { formatDay } from "@/src/admin/model";
 import { cleanTeamName, LOGO_TYPES, logoProblem, membersLabel, type AdminTeam, type TeamChange, type TeamRole } from "@/src/admin/teams-model";
 import type { TeamResult } from "@/src/admin/teams";
-import { formatCount, formatStorageBytes as formatBytes, initials } from "../../_zdroje/format";
+import { formatCount, formatStorageBytes as formatBytes, initials } from "@/app/(site)/_zdroje/format";
 import { QuotaField } from "../quota-field";
 import { changeTeamAction, teamLogoAction } from "./actions";
 

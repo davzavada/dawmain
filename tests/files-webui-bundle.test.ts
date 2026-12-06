@@ -69,7 +69,7 @@ const CONVERSION = [
   "src/files/convert/index.ts",
 ];
 
-// Both root layouts: the shadcn one frames the home page, the legal pages and Vlastní soubory; the site's one Zotero and Správa.
+// Both root layouts: the shadcn one frames every page; the site's one only the /vlastni-zdroje redirect.
 describe.each(["app/(site)/layout.tsx", "app/(shadcn)/layout.tsx"])("first-load JS of every page under %s (review web:Z8, ops:FT-8)", (layout) => {
   const { files, packages } = graph(layout);
   const loaded = [...files].map(rel);
@@ -78,7 +78,7 @@ describe.each(["app/(site)/layout.tsx", "app/(shadcn)/layout.tsx"])("first-load 
     // The walker really walks: the header's account menu and the old-link reader are in every page.
     expect(loaded).toContain("app/(site)/_zdroje/store.ts");
     expect(loaded).toContain("app/(site)/_zdroje/modals.tsx");
-    for (const page of ["app/(shadcn)/soubory/files-page.tsx", "app/(site)/_zdroje/file-editor.tsx", "app/(site)/zotero/zotero-page.tsx", "app/(site)/_zdroje/meta-form.ts"]) {
+    for (const page of ["app/(shadcn)/soubory/files-page.tsx", "app/(site)/_zdroje/file-editor.tsx", "app/(shadcn)/zotero/zotero-page.tsx", "app/(site)/_zdroje/meta-form.ts"]) {
       expect(loaded, page).not.toContain(page);
     }
   });
