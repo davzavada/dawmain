@@ -5,19 +5,19 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { CONTACT } from "@/app/(site)/_legal";
 import type { DocumentDetail, DocumentListItem, FolderItem, LibrarySummary } from "@/src/files/web-types";
-import { api } from "../_zdroje/api";
-import { Confirm } from "../_zdroje/dialog";
-import { PENDING, useDocumentList } from "../_zdroje/file-editor";
-import { formatDate, formatStorageBytes as formatBytes, kindLabel, zBefore, plural, statusBadge } from "../_zdroje/format";
-import { ZIcon } from "../_zdroje/icons";
-import { Loading } from "../_zdroje/loading";
-import { DocViewer } from "../_zdroje/doc-viewer";
-import { FolderGlyph, LibraryMark } from "../_zdroje/library-mark";
-import { refreshSummary, requestSignIn, useZdroje } from "../_zdroje/store";
+import { api } from "@/app/(site)/_zdroje/api";
+import { Confirm } from "@/app/(site)/_zdroje/dialog";
+import { PENDING, useDocumentList } from "@/app/(site)/_zdroje/file-editor";
+import { formatDate, formatStorageBytes as formatBytes, kindLabel, zBefore, plural, statusBadge } from "@/app/(site)/_zdroje/format";
+import { ZIcon } from "@/app/(site)/_zdroje/icons";
+import { Loading } from "@/app/(site)/_zdroje/loading";
+import { DocViewer } from "@/app/(site)/_zdroje/doc-viewer";
+import { FolderGlyph, LibraryMark } from "@/app/(site)/_zdroje/library-mark";
+import { refreshSummary, requestSignIn, useZdroje } from "@/app/(site)/_zdroje/store";
 import type { TeamPanel } from "@/src/admin/team-manage";
 import { teamPanelAction } from "./team-actions";
 import { TeamDialog } from "./team-dialog";
-import { ACCEPT, useUploads } from "../_zdroje/upload";
+import { ACCEPT, useUploads } from "@/app/(site)/_zdroje/upload";
 
 /**
  * The Vlastní soubory page (/soubory for the personal library,

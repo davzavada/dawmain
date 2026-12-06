@@ -3,9 +3,9 @@
 import { useState, type FormEvent } from "react";
 import type { TeamPanel, TeamPanelMember } from "@/src/admin/team-manage";
 import type { TeamRole } from "@/src/admin/teams-model";
-import { Confirm, Dialog } from "../_zdroje/dialog";
-import { initials } from "../_zdroje/format";
-import { ZIcon } from "../_zdroje/icons";
+import { Confirm, Dialog } from "@/app/(site)/_zdroje/dialog";
+import { initials } from "@/app/(site)/_zdroje/format";
+import { ZIcon } from "@/app/(site)/_zdroje/icons";
 import { teamManageAction } from "./team-actions";
 
 const ROLE_LABEL: Record<TeamRole, string> = { "org:admin": "Správce", "org:member": "Člen" };

@@ -14,11 +14,11 @@ import { AppSidebar } from "./_ui/sidebar";
 import "./shadcn.css";
 
 /**
- * The root layout of the pages built from shadcn/ui components: the home
- * page and the two legal pages. The pages of the signed-in area (Vlastní
- * soubory, Zotero, Správa) still live under app/(site) with the site's own
- * stylesheet; the two root layouts never share one, and going from one to
- * the other is a full page load.
+ * The root layout of the pages in the shadcn/ui theme: the home page, the
+ * two legal pages and Vlastní soubory (its components keep their own classes,
+ * styled by ./app.css in the theme's colours). Zotero and Správa still live
+ * under app/(site) with the site's own stylesheet; the two root layouts never
+ * share one, and going from one to the other is a full page load.
  *
  * The frame is the same as there: the header across the whole window (with
  * the account control), under it the navigation (a shadcn Sidebar; a sheet

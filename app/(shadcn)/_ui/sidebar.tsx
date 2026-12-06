@@ -27,7 +27,7 @@ import type { LibrarySummary } from "@/src/files/web-types";
  * ones. On the home page the entry of the section in view is highlighted as
  * you scroll, and <html> is marked with the band under the header, as
  * app/(site)/_nav.tsx does. Signed in, "Moje zdroje" lists the user's
- * libraries — pages of the other root layout, so plain links.
+ * libraries (the pages under /soubory) and marks the one that is open.
  */
 
 const SECTIONS: Array<{ id: string; label: string; icon: LucideIcon }> = [
@@ -106,33 +106,36 @@ function TeamMark({ team }: { team: LibrarySummary }) {
  * a member of. Until Clerk loads, the group as the sign-in hint expects it
  * (shadcn.css shows it only to the remembered signed-in).
  */
-function OwnSources({ onGo }: { onGo: () => void }) {
+function OwnSources({ pathname, onGo }: { pathname: string; onGo: () => void }) {
   const { auth, summary } = useZdroje();
   if (auth !== "loading" && auth !== "signed_in") return null;
   const libraries = auth === "signed_in" && summary?.state === "ok" ? summary.libraries : [];
   const personal = libraries.find((l) => l.kind === "user");
   const teams = libraries.filter((l) => l.kind === "org");
+  // /soubory and /soubory/osobni are the personal library; /soubory/<handle> a team's.
+  const open = /^\/soubory(?:\/([^/]+))?/.exec(pathname);
+  const handle = open ? decodeURIComponent(open[1] ?? "osobni") : null;
   return (
     <SidebarGroup className={auth === "loading" ? "hint-in" : undefined}>
       <SidebarGroupLabel>Moje zdroje</SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip="Osobní soubory">
-              <a href="/soubory" onClick={onGo}>
+            <SidebarMenuButton asChild isActive={handle === "osobni"} tooltip="Osobní soubory">
+              <Link href="/soubory" onClick={onGo}>
                 <FolderOpen />
                 <span>Osobní soubory</span>
-              </a>
+              </Link>
             </SidebarMenuButton>
             {personal?.counts ? <SidebarMenuBadge>{personal.counts.total}</SidebarMenuBadge> : null}
           </SidebarMenuItem>
           {teams.map((team) => (
             <SidebarMenuItem key={team.id}>
-              <SidebarMenuButton asChild tooltip={team.name} className={team.pro ? undefined : "opacity-60"}>
-                <a href={`/soubory/${encodeURIComponent(team.handle)}`} onClick={onGo}>
+              <SidebarMenuButton asChild isActive={handle === team.handle} tooltip={team.name} className={team.pro ? undefined : "opacity-60"}>
+                <Link href={`/soubory/${encodeURIComponent(team.handle)}`} onClick={onGo}>
                   <TeamMark team={team} />
                   <span>{team.name}</span>
-                </a>
+                </Link>
               </SidebarMenuButton>
               {team.counts ? <SidebarMenuBadge>{team.counts.total}</SidebarMenuBadge> : null}
             </SidebarMenuItem>
@@ -180,7 +183,7 @@ export function AppSidebar({ sourceCount }: { sourceCount: number }) {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        <OwnSources onGo={close} />
+        <OwnSources pathname={pathname} onGo={close} />
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
