@@ -131,11 +131,14 @@ describe("mirror routing", () => {
     expect(out).toContain("«náhradě»");
   });
 
-  it("a hit line: no link, no court that goes without saying, the length and the citing count, and the legend once", async () => {
+  it("a hit line: no court that goes without saying, the length and the citing count, the link under it, and the legend once", async () => {
     fetchMock.mockImplementation(async () => json({ hits: [{ ...HIT, chars: 100_000, citedBy: 37 }], channel: "and", terms: [] }));
     const out = textOf(await MIRROR_TOOLS.ns_search({ query: "náhrada újmy" }));
-    expect(out).toContain("1. 7 Tdo 1517/2017 [C] (usnesení, 2017-12-13) · ~3 str. · cit. 37× → caselaw_get_decision source: ns, id: CD001AB3CD24B0BFC12582390057DA50");
-    expect(out).not.toContain("https://");
+    // The link that opens the decision rides under the hit: an answer names decisions it met only in a list, too.
+    expect(out).toContain(
+      "1. 7 Tdo 1517/2017 [C] (usnesení, 2017-12-13) · ~3 str. · cit. 37× → caselaw_get_decision source: ns, id: CD001AB3CD24B0BFC12582390057DA50\n   https://rozhodnuti.nsoud.cz/x\n   ",
+    );
+    expect(out).toContain("The address under a hit opens that decision");
     expect(out).not.toContain("— Nejvyšší soud");
     expect(out.match(/str\. = pages/g)).toHaveLength(1);
     // An API that predates the facts: the line simply has none.
@@ -179,9 +182,9 @@ describe("mirror routing", () => {
     expect(urls.map((url) => new URL(url).searchParams.get("source")).sort()).toEqual(["ns", "nss", "us"]);
     expect(out).toContain("Decisions citing § 2291 of 89/2012 (decided 2014-01-01 – …):");
     expect(out).toContain("✓ NS: 412 decisions cite it — most cited first");
-    expect(out).toContain("1. [NS] 26 Cdo 4848/2016 [B] (rozsudek, 2017-12-13) · 1 str. · cit. 37× · names the provision 3× → caselaw_get_decision source: ns, id: ABAC1831AC9B92B5C125824E0041B784");
-    expect(out).toContain("   …než je tomu u výpovědního důvodu podle § 2291");
-    expect(out).not.toContain("https://");
+    expect(out).toContain(
+      "1. [NS] 26 Cdo 4848/2016 [B] (rozsudek, 2017-12-13) · 1 str. · cit. 37× · names the provision 3× → caselaw_get_decision source: ns, id: ABAC1831AC9B92B5C125824E0041B784\n   https://rozhodnuti.nsoud.cz/y\n   …než je tomu u výpovědního důvodu podle § 2291",
+    );
     expect(out).not.toContain("NOT applied");
   });
 
@@ -620,7 +623,13 @@ describe("mirror routing", () => {
     );
     const read = textOf(await MIRROR_TOOLS.caselaw_get_decision({ source: "ns", id: "AB", page: 1 }));
     expect(read).toContain("Citováno: 5× (NS 2, obecné soudy 3) → caselaw_citations source: ns, id: AB");
-    expect(read).toContain("https://rozhodnuti.nsoud.cz/z");
+    // The link to cite is labelled and sits right under the značka it belongs on.
+    expect(read).toContain("Spisová značka: 26 Cdo 1/2020\nOdkaz: https://rozhodnuti.nsoud.cz/z\nSoud: Nejvyšší soud");
+    // With find, the NS link opens at the found passage — and only when the term is there.
+    const found = textOf(await MIRROR_TOOLS.caselaw_get_decision({ source: "ns", id: "AB", page: 1, find: "dovolání" }));
+    expect(found).toContain("Odkaz: https://rozhodnuti.nsoud.cz/z&Highlight=0,dovol%C3%A1n%C3%AD (opens at the found passage)");
+    const missed = textOf(await MIRROR_TOOLS.caselaw_get_decision({ source: "ns", id: "AB", page: 1, find: "směnka" }));
+    expect(missed).toContain("Odkaz: https://rozhodnuti.nsoud.cz/z\n");
     const outline = textOf(await MIRROR_TOOLS.caselaw_get_decision({ source: "ns", id: "AB", page: 1, outline: true }));
     expect(outline).toContain("■ výrok");
     expect(outline).toContain("I. Dovolání se zamítá.");

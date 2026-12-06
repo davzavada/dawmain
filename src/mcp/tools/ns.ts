@@ -2,6 +2,7 @@ import { z } from "zod";
 import { callDeadline } from "@/src/sources/shared/clock";
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
+  citeLink,
   READ_ONLY,
   assertDateRange,
   continuationHint,
@@ -341,7 +342,7 @@ export async function readNsDecision({ unid, find, paragraphs, outline, page }: 
     // The link to cite rides in the text: clients read nothing else.
     const meta = [
       ...Object.entries(decision.metadata).map(([key, value]) => `${key}: ${value}`),
-      opensAtPassage ? `${url} (opens at the found passage)` : url,
+      citeLink(url, opensAtPassage),
     ].join("\n");
     // Never hand back a silent metadata echo — say plainly that NS has
     // no machine-readable body for this document, and claim it only when

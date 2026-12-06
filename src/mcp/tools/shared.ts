@@ -78,6 +78,16 @@ export const FIND_DESCRIPTION =
  * number the model is told matches the number the pager actually uses. */
 export const READING_DESCRIPTION = `Long texts come in ~${Math.round(DOC_PAGE_CHARS / 1000)}k-character pages. 'find' returns excerpts around a term — for locating passages and screening. A decision you rely on (quote it, cite it as authority) you read WHOLE: page 1, then every page to the last. Continue on your own — never ask the user whether to keep reading.`;
 
+/**
+ * The link to cite, as a decision's header carries it. Labelled: as a bare
+ * address under the header it read as part of the line above, and answers
+ * came back without links. The research manual calls it by this name
+ * (skills/dawmain-reserse/SKILL.md, "Odkaz"). Pure.
+ */
+export function citeLink(url: string, opensAtPassage = false): string {
+  return `Odkaz: ${url}${opensAtPassage ? " (opens at the found passage)" : ""}`;
+}
+
 /** What a paged answer ends with when there is more — empty when there is
  * not, and in `find` (excerpt) mode: a truncated excerpt answer already says
  * how to go on, and "page 1/1 — continue: page: 2" there would contradict it. */

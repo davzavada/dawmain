@@ -2,6 +2,7 @@ import { z } from "zod";
 import { callDeadline } from "@/src/sources/shared/clock";
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
+  citeLink,
   READ_ONLY,
   assertDateRange,
   continuationHint,
@@ -431,7 +432,7 @@ export async function readUsDecision({ sz, ecli, find, paragraphs, outline, page
       // GetText prints no ECLI; rebuilt from sz + year, it is what a formal citation needs.
       decisionEcli,
       decision.popularName ? `Populární název: ${decision.popularName}` : null,
-      decision.url,
+      citeLink(decision.url),
       firstRead && legalSentence
         ? `Právní věta:\n${legalSentence
             .split("\n")

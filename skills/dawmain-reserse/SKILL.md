@@ -80,16 +80,20 @@ whether it carries the argument or is mentioned in passing:
    passage. Where the decision has no numbering, say where in it the passage sits
    (odůvodnění, s. 5) — the quotation is then what lets the reader find it.
 3. **Spisová značka** (or ECLI for SDEU), with the court, the form and the date.
-4. **Odkaz** — the `url` the tool gave you, opening the decision itself. Record it the
-   moment it appears (going back for links after the memo is written is how they get
-   invented). Never a search URL or a database homepage: the reader must land on the
-   text. For NS, `caselaw_get_decision` with `find` returns a link that opens scrolled to
-   the found passage — cite that one for the passage you quote.
+4. **Odkaz** — the link the tool gave you, opening the decision itself: the `Odkaz:`
+   line in the header of a decision you read, or the address under a hit in a search
+   list. Record it the moment it appears (going back for links after the memo is
+   written is how they get invented). Never a search URL or a database homepage: the
+   reader must land on the text. For NS, `caselaw_get_decision` with `find` returns a
+   link that opens scrolled to the found passage — cite that one for the passage you
+   quote.
    **The link sits on the spisová značka itself**: write `[23 Cdo 1240/2024](url)`
    (for SDEU on the case number or ECLI) every time the decision is named — in the
    answer up front, in the running text, in a summary line. Never a bare URL after
    the citation, never "odkaz", "zde" or "[1]" as the link text, never a list of
    links at the end: the reader clicks the case number and lands on the decision.
+   This holds for a short answer as much as for a memo, and for a decision you only
+   mention (as unread, as a lead): a spisová značka without its link is an error.
 
 A decision you could not read in full (so have no quotation from) does not go in as
 authority — at most under **Co chybí**, with its link, as unread.
