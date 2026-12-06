@@ -78,23 +78,17 @@ export default async function Home() {
       <div className="home-top">
         <section id="uvod" className={`${WIDE} @container my-auto py-8 md:py-10`}>
           <div className="grid items-center gap-x-12 gap-y-10 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]">
-            {/*
-              On a phone this column is the whole first screen (the small viewport: the browser's bars shown): the
-              title and the intro in the middle of it, the two ways on at its bottom edge, the example below the fold.
-            */}
-            <div className="flex flex-col items-start gap-5 max-sm:min-h-[calc(100svh-var(--header-height)-3.5rem)]">
-              <div className="flex flex-col items-start gap-5 max-sm:my-auto">
-                <h1 className="text-[32px] leading-[1.12] font-semibold tracking-tight text-balance sm:text-[40px] @4xl:text-[44px]">
-                  <Title text={texts["home.title"]} />
-                </h1>
-                {/* The author's own words: the site's intro (an editable text), signed. */}
-                <figure className="flex max-w-xl flex-col gap-3.5">
-                  <blockquote className="space-y-3 text-[15px] leading-relaxed text-pretty text-foreground/75 sm:text-base">
-                    <Markdown source={texts["home.lead"]} />
-                  </blockquote>
-                  <figcaption className="text-sm font-semibold">David Závada</figcaption>
-                </figure>
-              </div>
+            <div className="flex flex-col items-start gap-5">
+              <h1 className="text-[32px] leading-[1.12] font-semibold tracking-tight text-balance sm:text-[40px] @4xl:text-[44px]">
+                <Title text={texts["home.title"]} />
+              </h1>
+              {/* The author's own words: the site's intro (an editable text), signed. */}
+              <figure className="flex max-w-xl flex-col gap-3.5">
+                <blockquote className="space-y-3 text-[15px] leading-relaxed text-pretty text-foreground/75 sm:text-base">
+                  <Markdown source={texts["home.lead"]} />
+                </blockquote>
+                <figcaption className="text-sm font-semibold">David Závada</figcaption>
+              </figure>
               <div className="flex w-full flex-wrap gap-2.5 sm:w-auto">
                 <Button asChild size="lg" variant="outline" className="h-11 flex-1 rounded-full px-6 text-[15px] sm:flex-none">
                   <a href="#umi">Co umí</a>
