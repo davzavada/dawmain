@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp, BookOpenText, CalendarClock, Check, ExternalLink, Globe, type LucideIcon, ScrollText, Search } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { cn } from "cn";
 
 /**
@@ -19,8 +19,7 @@ import { cn } from "cn";
  * The answers are shortened. A count is the state on that day.
  *
  * The parts of a conversation come in one after another (tw-animate-css),
- * and at once for anyone who prefers reduced motion. On a phone the example
- * is below the first screen, so it plays when it scrolls into view.
+ * and at once for anyone who prefers reduced motion.
  */
 
 interface Source {
@@ -124,31 +123,8 @@ export function Demo() {
   const [active, setActive] = useState(SCENARIOS[0].id);
   const scenario = SCENARIOS.find((s) => s.id === active) ?? SCENARIOS[0];
   const answerAt = 800 + scenario.lookups.length * 550 + 150;
-  // Where the example starts below the fold (a phone), the conversation waits for it to scroll into view and
-  // arrives then: `waiting` hides it, `round` replays the arrival. In view from the start, it just plays.
-  const figure = useRef<HTMLElement>(null);
-  const [waiting, setWaiting] = useState(false);
-  const [round, setRound] = useState(0);
-  useEffect(() => {
-    const el = figure.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    if (el.getBoundingClientRect().top < window.innerHeight) return;
-    setWaiting(true);
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return;
-        observer.disconnect();
-        setWaiting(false);
-        setRound((n) => n + 1);
-      },
-      { threshold: 0.35 },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
   return (
-    <figure ref={figure} className="min-w-0">
+    <figure className="min-w-0">
       <div className="overflow-hidden rounded-2xl border bg-card shadow-[0_24px_60px_-28px_rgb(255_143_60/0.55),0_2px_6px_-2px_rgb(23_22_58/0.08)]">
         {/* The card's head is the choice of example: plain words, the chosen one underlined in the sun's colour. */}
         <div className="flex gap-5 border-b bg-muted/50 px-4" role="tablist" aria-label="Ukázky rešerše">
@@ -170,11 +146,7 @@ export function Demo() {
         </div>
 
         {/* Keyed by the scenario: switching replays the arrival. The height holds the tallest one, so the page does not jump. */}
-        <div
-          key={`${scenario.id}-${round}`}
-          className={cn("flex min-h-[19.5rem] flex-col gap-3.5 p-4", waiting && "invisible")}
-          role="tabpanel"
-        >
+        <div key={scenario.id} className="flex min-h-[19.5rem] flex-col gap-3.5 p-4" role="tabpanel">
           <Arrive delay={100} className="max-w-[88%] self-end rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm leading-snug text-primary-foreground">
             {scenario.question}
           </Arrive>
