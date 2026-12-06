@@ -77,7 +77,7 @@ export default async function Home() {
     <div className="home">
       <div className="home-top">
         <section id="uvod" className={`${WIDE} @container my-auto py-8 md:py-10`}>
-          <div className="grid items-center gap-x-12 gap-y-8 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]">
+          <div className="grid items-center gap-x-12 gap-y-10 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]">
             <div className="flex flex-col items-start gap-5">
               <h1 className="text-[32px] leading-[1.12] font-semibold tracking-tight text-balance sm:text-[40px] @4xl:text-[44px]">
                 <Title text={texts["home.title"]} />
