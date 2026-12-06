@@ -8,7 +8,7 @@ import { refreshSummary } from "./store";
 
 /**
  * The document list of one library with its folders, for the Vlastní
- * soubory page (app/(site)/soubory): polling while a file is processed.
+ * soubory page (app/(shadcn)/soubory): polling while a file is processed.
  */
 
 export const PENDING: ReadonlySet<DocStatus> = new Set(["queued", "processing"]);

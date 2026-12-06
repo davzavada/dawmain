@@ -3,9 +3,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * What every page loads: the root layout's static import graph. Only the
+ * What every page loads: each root layout's static import graph. Only the
  * reader of old modal links (app/(site)/_zdroje/modals.tsx) mounts in the layout;
- * the Vlastní soubory page (app/(site)/soubory) and the Zotero page are routes of
+ * the Vlastní soubory page (app/(shadcn)/soubory) and the Zotero page are routes of
  * their own, and the uploader's processing with the DMD parser, the outline
  * slicer, pdf.js and mammoth stays behind a dynamic import even on the files
  * page, so a visitor of /podminky — or of /soubory who uploads nothing —
@@ -69,15 +69,16 @@ const CONVERSION = [
   "src/files/convert/index.ts",
 ];
 
-describe("first-load JS of every page (review web:Z8, ops:FT-8)", () => {
-  const { files, packages } = graph("app/(site)/layout.tsx");
+// Both root layouts: the shadcn one frames the home page, the legal pages and Vlastní soubory; the site's one Zotero and Správa.
+describe.each(["app/(site)/layout.tsx", "app/(shadcn)/layout.tsx"])("first-load JS of every page under %s (review web:Z8, ops:FT-8)", (layout) => {
+  const { files, packages } = graph(layout);
   const loaded = [...files].map(rel);
 
   it("the layout reaches the old-link reader, not the pages", () => {
     // The walker really walks: the header's account menu and the old-link reader are in every page.
     expect(loaded).toContain("app/(site)/_zdroje/store.ts");
     expect(loaded).toContain("app/(site)/_zdroje/modals.tsx");
-    for (const page of ["app/(site)/soubory/files-page.tsx", "app/(site)/_zdroje/file-editor.tsx", "app/(site)/zotero/zotero-page.tsx", "app/(site)/_zdroje/meta-form.ts"]) {
+    for (const page of ["app/(shadcn)/soubory/files-page.tsx", "app/(site)/_zdroje/file-editor.tsx", "app/(site)/zotero/zotero-page.tsx", "app/(site)/_zdroje/meta-form.ts"]) {
       expect(loaded, page).not.toContain(page);
     }
   });
@@ -91,9 +92,9 @@ describe("first-load JS of every page (review web:Z8, ops:FT-8)", () => {
   });
 
   it("the files page loads the upload queue, but the processing only through a dynamic import", () => {
-    const page = graph("app/(site)/soubory/[[...knihovna]]/page.tsx");
+    const page = graph("app/(shadcn)/soubory/[[...knihovna]]/page.tsx");
     const onPage = [...page.files].map(rel);
-    expect(onPage).toContain("app/(site)/soubory/files-page.tsx");
+    expect(onPage).toContain("app/(shadcn)/soubory/files-page.tsx");
     expect(onPage).toContain("app/(site)/_zdroje/upload.tsx");
     for (const lazy of CONVERSION) expect(onPage, lazy).not.toContain(lazy);
     expect(onPage.filter((f) => f.startsWith("src/files/convert/"))).toEqual([]);

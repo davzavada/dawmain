@@ -38,7 +38,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const store = await import("@/app/(site)/_zdroje/store");
-const { FilesPage } = await import("@/app/(site)/soubory/files-page");
+const { FilesPage } = await import("@/app/(shadcn)/soubory/files-page");
 
 const DOC = "11111111-1111-4111-8111-111111111111";
 const FOLDER = "22222222-2222-4222-8222-222222222222";

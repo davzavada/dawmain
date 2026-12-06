@@ -377,7 +377,7 @@ describe("Czech cases and downloads (review web:Z4, export)", () => {
   it("the UI source has no fixed plural after a variable count", async () => {
     const { readFileSync } = await import("node:fs");
     // "3 stran", "1 dokumentů": the plural must follow the number.
-    for (const file of ["app/(site)/soubory/files-page.tsx", "app/(site)/_zdroje/file-editor.tsx", "app/(site)/_zdroje/upload.tsx", "app/(site)/_zdroje/upload-process.ts"]) {
+    for (const file of ["app/(shadcn)/soubory/files-page.tsx", "app/(site)/_zdroje/file-editor.tsx", "app/(site)/_zdroje/upload.tsx", "app/(site)/_zdroje/upload-process.ts"]) {
       const src = readFileSync(file, "utf8");
       expect(src, file).not.toMatch(/\} (stran|stránek|strany|dokumentů|dokumenty|položek|položky|souborů|soubory|složek|složky)\b/);
       expect(src, file).not.toMatch(/linkedPercent\}%/);

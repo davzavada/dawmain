@@ -9,7 +9,7 @@ export const metadata = {
 /**
  * /soubory (the personal library) and /soubory/<handle> (a team's). The
  * page is a static shell: which library, its folders and documents are
- * loaded by the browser for the signed-in user (app/(site)/soubory/files-page.tsx).
+ * loaded by the browser for the signed-in user (app/(shadcn)/soubory/files-page.tsx).
  */
 export default function Soubory() {
   return (

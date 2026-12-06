@@ -2,10 +2,12 @@
    Tailwind, a theme in the site's own colours (zinc by day, the logo's night sky for the primary, its sun for the
    focus ring) and the home page's sunrise — the sun and the two bands of
    light — carried over from app/(site)/globals.css, which the pages under
-   app/(site) keep. */
+   app/(site) keep. The app's pages moved here bring ./app.css. */
 
 @import "tailwindcss";
 @import "tw-animate-css";
+/* The app's pages (Vlastní soubory, …): their own classes, in this theme. */
+@import "./app.css";
 
 /* Dark follows the system, as on the site. */
 @custom-variant dark (@media (prefers-color-scheme: dark));

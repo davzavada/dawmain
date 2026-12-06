@@ -2144,7 +2144,7 @@ span.source-title:has(> svg) {
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
-/* ---- Vlastní soubory page (app/(site)/soubory/files-page.tsx) ---- */
+/* ---- Vlastní soubory page (app/(shadcn)/soubory/files-page.tsx) ---- */
 :root {
   --folder-back: #3d8fe8;
   --folder-front: #6fb1f7;
@@ -4715,7 +4715,7 @@ button.zd-file-row:hover .zd-file-title {
   }
 }
 
-/* "Spravovat tým" (app/(site)/soubory/team-dialog.tsx) */
+/* "Spravovat tým" (app/(shadcn)/soubory/team-dialog.tsx) */
 .tm {
   display: grid;
   align-content: start;
