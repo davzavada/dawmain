@@ -69,7 +69,7 @@ const CONVERSION = [
   "src/files/convert/index.ts",
 ];
 
-// Both root layouts: the shadcn one frames the home page, the legal pages, Vlastní soubory and Zotero; the site's one Správa.
+// Both root layouts: the shadcn one frames every page; the site's one only the /vlastni-zdroje redirect.
 describe.each(["app/(site)/layout.tsx", "app/(shadcn)/layout.tsx"])("first-load JS of every page under %s (review web:Z8, ops:FT-8)", (layout) => {
   const { files, packages } = graph(layout);
   const loaded = [...files].map(rel);

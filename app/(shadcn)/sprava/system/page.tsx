@@ -5,7 +5,7 @@ import { requireAdmin } from "@/src/admin/server";
 import { UPSTREAM_DAYS, systemSnapshot, type SystemSnapshot, type UpstreamRow } from "@/src/admin/system";
 import { loadDailyLimit, type LoadedDailyLimit } from "@/src/admin/daily-limit";
 import { DEFAULT_DAILY_CALL_LIMIT } from "@/src/mcp/daily-limit";
-import { formatCount, plural } from "../../_zdroje/format";
+import { formatCount, plural } from "@/app/(site)/_zdroje/format";
 import { AdminTabs } from "../_tabs";
 import { DailyLimitField } from "./limit-field";
 

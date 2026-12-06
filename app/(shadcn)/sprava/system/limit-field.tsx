@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { MAX_DAILY_CALL_LIMIT, MIN_DAILY_CALL_LIMIT, validDailyLimit } from "@/src/mcp/daily-limit-config";
-import { formatCount } from "../../_zdroje/format";
+import { formatCount } from "@/app/(site)/_zdroje/format";
 import { setDailyLimitAction } from "../actions";
 
 /**
