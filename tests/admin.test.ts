@@ -21,7 +21,7 @@ import { dayBefore, formatDay, metadataPatch, roleFrom, toAdminUser } from "@/sr
 import { applyChange, isEnvAdmin, listAdminUsers, requireAdmin } from "@/src/admin/server";
 import { __setAccessLoaderForTests, buildAccess, emptyAccess, ukazOn } from "@/src/files/access";
 import { doctrineRefusal } from "@/src/mcp/doctrine-gate";
-import { changeUserAction } from "@/app/(shadcn)/sprava/actions";
+import { changeUserAction } from "@/app/sprava/actions";
 
 const ME = "user_admin1";
 const OTHER = "user_other2";

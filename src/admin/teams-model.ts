@@ -1,5 +1,5 @@
 /**
- * Teams on the admin page (app/(shadcn)/sprava/tymy): what a team looks like to an
+ * Teams on the admin page (app/sprava/tymy): what a team looks like to an
  * admin and how one change becomes a Clerk call. Pure, no server-only
  * imports, so client components can use the types and the validators.
  *

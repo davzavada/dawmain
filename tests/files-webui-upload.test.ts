@@ -6,7 +6,7 @@ import type { LibrarySummary } from "@/src/files/web-types";
 
 /**
  * The upload queue of the Vlastní soubory page (useUploads,
- * app/(site)/_zdroje/upload.tsx, with app/(site)/_zdroje/upload-process.ts loaded for the
+ * app/_zdroje/upload.tsx, with app/_zdroje/upload-process.ts loaded for the
  * first file) in a DOM (happy-dom) with Markdown files — the real browser
  * conversion; fetch is a fake. Covers: a file goes up by itself (only the
  * converted text, rights "jine", no type hint, into the open folder, with
@@ -24,8 +24,8 @@ import type { LibrarySummary } from "@/src/files/web-types";
 const PART = 64;
 vi.mock("@/src/files/config", async (importOriginal) => ({ ...(await importOriginal<object>()), ORIGINAL_PART_BYTES: 64 }));
 
-const store = await import("@/app/(site)/_zdroje/store");
-const { useUploads } = await import("@/app/(site)/_zdroje/upload");
+const store = await import("@/app/_zdroje/store");
+const { useUploads } = await import("@/app/_zdroje/upload");
 
 const LIBRARY: LibrarySummary = {
   id: "user_a",
@@ -231,7 +231,7 @@ describe("upload queue (useUploads)", () => {
   });
 
   it("sendWithRetry: 5xx and network errors are retried with the waits; the last 5xx speaks with the server's message", async () => {
-    const { sendWithRetry } = await import("@/app/(site)/_zdroje/upload-process");
+    const { sendWithRetry } = await import("@/app/_zdroje/upload-process");
     const slept: number[] = [];
     const sleep = async (ms: number) => void slept.push(ms);
     const answers: Array<() => Promise<Response>> = [

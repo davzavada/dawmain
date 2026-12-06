@@ -2,7 +2,7 @@
  * JSON shapes of the Vlastní soubory web API (GET /api/files/summary,
  * /api/files/documents, /api/files/documents/[id]) —
  * produced on the server (src/files/web.ts), read by the client components
- * in app/(site)/_zdroje. Types only: safe to import from client code.
+ * in app/_zdroje. Types only: safe to import from client code.
  */
 
 import type { FilesMode } from "./config";

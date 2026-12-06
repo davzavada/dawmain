@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 /**
  * The public texts make promises that hang on code: who processes what, how
@@ -10,21 +10,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
  * fails here instead of on the live site.
  */
 
-// Next's Link and router hooks need the framework; a plain anchor and a
-// settable pathname are all these pages use of them.
-let pathname = "/";
+// Next's Link needs the framework; a plain anchor is all these pages use of it.
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children?: ReactNode }) =>
     createElement("a", { href, ...rest }, children),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
 // The pages as they render the repository's own wording (the defaults of the
 // editable texts) — what an admin stores on /sprava/texty is theirs to keep true.
-const { PrivacyPage, TermsPage } = await import("@/app/(site)/_legal-pages");
+const { LegalPage } = await import("@/app/_ui/legal");
 const { DEFAULT_TEXTS } = await import("@/src/content/texts");
-const { SiteNav } = await import("@/app/(site)/_nav");
-const { CONTACT, EFFECTIVE } = await import("@/app/(site)/_legal");
+const { CONTACT } = await import("@/src/content/contact");
+/** Both documents state the same effective date (an editable text); this is its default. */
+const EFFECTIVE = DEFAULT_TEXTS["legal.effective"];
 const { LIMITS } = await import("@/src/files/config");
 const { USAGE_KEEP_DAYS } = await import("@/src/files/db/usage");
 
@@ -38,8 +36,9 @@ function text(element: ReturnType<typeof createElement>): string {
     .replace(/\s+/g, " ");
 }
 
-const privacy = text(createElement(PrivacyPage, { texts: DEFAULT_TEXTS }));
-const terms = text(createElement(TermsPage, { texts: DEFAULT_TEXTS }));
+// As app/soukromi/page.tsx and app/podminky/page.tsx hand them to the page.
+const privacy = text(createElement(LegalPage, { title: "Zásady ochrany osobních údajů", effective: EFFECTIVE, source: DEFAULT_TEXTS["legal.privacy"] }));
+const terms = text(createElement(LegalPage, { title: "Podmínky užití", effective: EFFECTIVE, source: DEFAULT_TEXTS["legal.terms"] }));
 
 describe("privacy policy (/soukromi)", () => {
   it("names the operator as controller, with no processing contract for uploads", () => {
@@ -174,21 +173,5 @@ describe("terms of use (/podminky)", () => {
     expect(terms).toContain("Server ukládá nahraný soubor i jeho převedený text");
     expect(terms).toContain("Originál i text si můžete kdykoli stáhnout na stránce souborů");
     expect(privacy).toContain("soubory, které nahrajete (originál i převedený text)");
-  });
-});
-
-describe("site navigation", () => {
-  afterEach(() => {
-    pathname = "/";
-  });
-
-  it("has no Vlastní zdroje item any more: the home page's group opens the modal", () => {
-    for (const at of ["/", "/sprava", "/soukromi"]) {
-      pathname = at;
-      const html = renderToStaticMarkup(createElement(SiteNav, { sourceCount: 8 }));
-      expect(html).not.toContain('href="/vlastni-zdroje"');
-      expect(html).not.toContain("zd-nav-locked");
-      expect(html).not.toContain("placené verzi");
-    }
   });
 });

@@ -34,8 +34,8 @@ vi.mock("@/src/mcp/tools/ping", () => ({
 const { registerAllTools } = await import("@/src/mcp/tools");
 const limit = await import("@/src/mcp/daily-limit");
 const { loadDailyLimit, saveDailyLimit } = await import("@/src/admin/daily-limit");
-const { setDailyLimitAction } = await import("@/app/(shadcn)/sprava/actions");
-const { limitTextToValue } = await import("@/app/(shadcn)/sprava/system/limit-field");
+const { setDailyLimitAction } = await import("@/app/sprava/actions");
+const { limitTextToValue } = await import("@/app/sprava/system/limit-field");
 
 const { admitToolCall, DAILY_LIMIT_MESSAGE, DAILY_CALL_LIMIT_KEY, DEFAULT_DAILY_CALL_LIMIT } = limit;
 

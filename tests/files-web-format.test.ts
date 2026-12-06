@@ -16,7 +16,7 @@ import {
   remainingLine,
   statusBadge,
   typeLabel,
-} from "@/app/(site)/_zdroje/format";
+} from "@/app/_zdroje/format";
 import {
   actInput,
   compactFields,
@@ -29,8 +29,8 @@ import {
   payloadFromForm,
   proposalBadge,
   splitFields,
-} from "@/app/(site)/_zdroje/meta-form";
-import { buildUploadMeta, gzipText, missingBrowserFeatures, sha256Text, uploadCost, uploadForm, uploadOutcome } from "@/app/(site)/_zdroje/upload-core";
+} from "@/app/_zdroje/meta-form";
+import { buildUploadMeta, gzipText, missingBrowserFeatures, sha256Text, uploadCost, uploadForm, uploadOutcome } from "@/app/_zdroje/upload-core";
 import { parseDmd } from "@/src/files/dmd/parse";
 import { bibMetaBaseSchema, bibMetaSchema } from "@/src/files/meta/schema";
 import { DOC_TYPES, type BibMeta } from "@/src/files/types";
@@ -377,13 +377,13 @@ describe("Czech cases and downloads (review web:Z4, export)", () => {
   it("the UI source has no fixed plural after a variable count", async () => {
     const { readFileSync } = await import("node:fs");
     // "3 stran", "1 dokumentů": the plural must follow the number.
-    for (const file of ["app/(shadcn)/soubory/files-page.tsx", "app/(site)/_zdroje/file-editor.tsx", "app/(site)/_zdroje/upload.tsx", "app/(site)/_zdroje/upload-process.ts"]) {
+    for (const file of ["app/soubory/files-page.tsx", "app/_zdroje/file-editor.tsx", "app/_zdroje/upload.tsx", "app/_zdroje/upload-process.ts"]) {
       const src = readFileSync(file, "utf8");
       expect(src, file).not.toMatch(/\} (stran|stránek|strany|dokumentů|dokumenty|položek|položky|souborů|soubory|složek|složky)\b/);
       expect(src, file).not.toMatch(/linkedPercent\}%/);
     }
     // The storage check speaks in bytes, formatted.
-    const process = readFileSync("app/(site)/_zdroje/upload-process.ts", "utf8");
+    const process = readFileSync("app/_zdroje/upload-process.ts", "utf8");
     expect(process).toContain("Soubor má ${formatBytes(file.size)}");
   });
 
@@ -422,7 +422,7 @@ describe("upload guards (review web:Z2)", () => {
 describe("no document-derived HTML", () => {
   it("the Vlastní zdroje UI never uses dangerouslySetInnerHTML", async () => {
     const { readdirSync, readFileSync } = await import("node:fs");
-    const dirs = ["app/(site)/_zdroje", "app/(site)/vlastni-zdroje"];
+    const dirs = ["app/_zdroje", "app/vlastni-zdroje"];
     for (const dir of dirs) {
       for (const name of readdirSync(dir).filter((f) => /\.(tsx?|mts)$/.test(f))) {
         expect(readFileSync(`${dir}/${name}`, "utf8"), `${dir}/${name}`).not.toContain("dangerouslySetInnerHTML");
