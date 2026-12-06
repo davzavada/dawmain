@@ -89,6 +89,33 @@ export function StatusSummary() {
   );
 }
 
+/**
+ * The key to the cards, under the section's heading: the Czech courts are
+ * searched in Dawmain's own copy, everything else is read live from the
+ * official site at the time of the question.
+ */
+export function SourceLegend() {
+  return (
+    <ul className="flex flex-col gap-1.5 text-sm leading-relaxed text-foreground/75">
+      <li className="flex gap-2.5">
+        <Database className="mt-[5px] size-3.5 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+        <span>
+          <strong className="font-semibold text-blue-700 dark:text-blue-300">Interní databáze.</strong> Rozhodnutí českých
+          soudů má Dawmain ve vlastní kopii, kterou pravidelně aktualizuje. Šetří to weby soudů a hledání nezávisí na jejich
+          výpadcích.
+        </span>
+      </li>
+      <li className="flex gap-2.5">
+        <span className="mx-[3px] mt-2 size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+        <span>
+          <strong className="font-semibold text-foreground">Živě.</strong> Ostatní zdroje čte při každém dotazu přímo z
+          jejich oficiálních databází. Tečka ukazuje, jestli jsou právě dostupné.
+        </span>
+      </li>
+    </ul>
+  );
+}
+
 /** Each database's icon and tint, keyed by its canary id (the site's own pairing). */
 const LOOK: Record<string, { icon: LucideIcon; tint: string }> = {
   ns: { icon: Landmark, tint: "text-indigo-700 bg-indigo-500/10 dark:text-indigo-300" },
@@ -111,6 +138,7 @@ const GROUP_LABEL: Partial<Record<DatabaseGroup, string>> = { Předpisy: "Právn
  * open Judikatura as "Interní databáze" in a blue-tinted box (the site's
  * own distinction), with how many decisions it holds — the total in the
  * heading, each court's count in its row; the rest show their status light.
+ * What the two mean is said once, above the cards (SourceLegend).
  */
 export function SourceCard({ group, className }: { group: DatabaseGroup; className?: string }) {
   const answers = useStatuses();
@@ -138,10 +166,7 @@ export function SourceCard({ group, className }: { group: DatabaseGroup; classNa
                 <span className="ml-auto whitespace-nowrap tabular-nums">{total.toLocaleString("cs-CZ")} rozhodnutí</span>
               ) : null}
             </p>
-            <p className="px-3 pt-2 pb-1 text-[13px] leading-normal text-muted-foreground">
-              Rozhodnutí českých soudů hledá Dawmain ve vlastní, pravidelně aktualizované kopii.
-            </p>
-            <ul className="px-3 pb-0.5">
+            <ul className="px-3 py-0.5">
               {mirrored.map((db) => (
                 <Row key={db.canaryId} db={db}>
                   {counts === undefined ? (
@@ -181,12 +206,9 @@ function Row({ db, children }: { db: (typeof DATABASES)[number]; children: React
       <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", look.tint)}>
         <Icon className="size-4" />
       </span>
-      <div className="grid min-w-0 flex-1 leading-tight">
-        <a href={db.href} className="truncate text-sm font-medium underline-offset-4 hover:underline">
-          {db.label}
-        </a>
-        <span className="truncate text-xs text-muted-foreground">{new URL(db.href).host}</span>
-      </div>
+      <a href={db.href} className="min-w-0 flex-1 truncate text-sm font-medium underline-offset-4 hover:underline">
+        {db.label}
+      </a>
       {children}
     </li>
   );

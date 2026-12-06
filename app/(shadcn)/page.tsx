@@ -9,7 +9,7 @@ import { Demo } from "./_ui/demo";
 import { Guide } from "./_ui/guide";
 import { SiteFooter } from "./_ui/page";
 import { ProSources } from "./_ui/pro-sources";
-import { SourceCard } from "./_ui/sources";
+import { SourceCard, SourceLegend } from "./_ui/sources";
 
 /** The author's other project, linked at the end of the page. */
 const OWL_URL = "https://owl.davidzavada.cz/";
@@ -112,6 +112,7 @@ export default async function Home() {
         <div className="band-dawn flex flex-col gap-14 pt-14 pb-14">
           <section id="zdroje" className={`${COLUMN} flex flex-col gap-4`}>
             <h2 className="text-xl font-semibold tracking-tight">Jaké zdroje má asistent k dispozici?</h2>
+            <SourceLegend />
             {/* Two columns on wide screens: case law on the left, legislation and Slovakia on the right. */}
             <div className="grid gap-4 md:grid-cols-2">
               <SourceCard group="Judikatura" />
