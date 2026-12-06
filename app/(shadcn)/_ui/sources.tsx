@@ -155,7 +155,8 @@ export function SourceCard({ group, className }: { group: DatabaseGroup; classNa
       <TooltipProvider delayDuration={150}>
         {mirrored.length > 0 ? (
           <div className="m-3 rounded-lg border border-blue-600/30 bg-blue-600/[0.04] dark:border-blue-400/30 dark:bg-blue-400/[0.07]">
-            <p className="mx-3 flex items-center gap-1.5 border-b border-blue-600/20 pt-2.5 pb-2 text-[13px] font-semibold text-blue-700 dark:border-blue-400/20 dark:text-blue-300">
+            {/* A div: the loading bar inside is one too, and a <p> cannot hold it. */}
+            <div className="mx-3 flex items-center gap-1.5 border-b border-blue-600/20 pt-2.5 pb-2 text-[13px] font-semibold text-blue-700 dark:border-blue-400/20 dark:text-blue-300">
               <Database className="size-3.5" />
               Interní databáze
               {counts === undefined ? (
@@ -163,7 +164,7 @@ export function SourceCard({ group, className }: { group: DatabaseGroup; classNa
               ) : total > 0 ? (
                 <span className="ml-auto whitespace-nowrap tabular-nums">{total.toLocaleString("cs-CZ")} rozhodnutí</span>
               ) : null}
-            </p>
+            </div>
             <ul className="px-3 py-0.5">
               {mirrored.map((db) => (
                 <Row key={db.canaryId} db={db}>
