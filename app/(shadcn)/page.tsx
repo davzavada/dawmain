@@ -87,7 +87,7 @@ export default async function Home() {
                 <blockquote className="space-y-3 text-[15px] leading-relaxed text-pretty text-foreground/75 sm:text-base">
                   <Markdown source={texts["home.lead"]} />
                 </blockquote>
-                <figcaption className="text-sm font-semibold">David Závada</figcaption>
+                <figcaption className="self-end text-sm font-semibold">David Závada</figcaption>
               </figure>
               <div className="flex w-full flex-wrap gap-2.5 sm:w-auto">
                 <Button asChild size="lg" variant="outline" className="h-11 flex-1 rounded-full px-6 text-[15px] sm:flex-none">

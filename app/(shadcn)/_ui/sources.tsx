@@ -1,7 +1,7 @@
 "use client";
 
 import { Database, Globe, Landmark, type LucideIcon, Scale, ScrollText, Shield } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "cn";
@@ -90,6 +90,47 @@ export function StatusSummary() {
 }
 
 /**
+ * A count that runs up from zero (about a second, easing out) when it
+ * scrolls into view, once per page load. Shown at once for anyone who
+ * prefers reduced motion, and where the browser cannot watch for it.
+ */
+const COUNT_MS = 1100;
+
+function CountUp({ value }: { value: number }) {
+  const el = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const node = el.current;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (!node || still || typeof IntersectionObserver === "undefined") {
+      setShown(value);
+      return;
+    }
+    let frame = 0;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        observer.disconnect();
+        const start = performance.now();
+        const step = (now: number) => {
+          const t = Math.min(1, (now - start) / COUNT_MS);
+          setShown(Math.round(value * (1 - Math.pow(1 - t, 3))));
+          if (t < 1) frame = requestAnimationFrame(step);
+        };
+        frame = requestAnimationFrame(step);
+      },
+      { threshold: 0.6 },
+    );
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [value]);
+  return <span ref={el}>{shown.toLocaleString("cs-CZ")}</span>;
+}
+
+/**
  * The key to the cards, under the section's heading, a few words each (the
  * intro above says it in full): the Czech courts are searched in Dawmain's
  * own copy, everything else is read live at the time of the question.
@@ -162,7 +203,9 @@ export function SourceCard({ group, className }: { group: DatabaseGroup; classNa
               {counts === undefined ? (
                 <Skeleton className="ml-auto h-4 w-28" />
               ) : total > 0 ? (
-                <span className="ml-auto whitespace-nowrap tabular-nums">{total.toLocaleString("cs-CZ")} rozhodnutí</span>
+                <span className="ml-auto whitespace-nowrap tabular-nums">
+                  <CountUp value={total} /> rozhodnutí
+                </span>
               ) : null}
             </div>
             <ul className="px-3 py-0.5">
@@ -172,7 +215,7 @@ export function SourceCard({ group, className }: { group: DatabaseGroup; classNa
                     <Skeleton className="h-4 w-14" />
                   ) : db.mirror && counts[db.mirror] !== undefined ? (
                     <span className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
-                      {counts[db.mirror]!.toLocaleString("cs-CZ")}
+                      <CountUp value={counts[db.mirror]!} />
                       <span className="sr-only"> rozhodnutí</span>
                     </span>
                   ) : (
