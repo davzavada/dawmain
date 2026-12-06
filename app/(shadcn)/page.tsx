@@ -164,6 +164,12 @@ export default async function Home() {
           </section>
 
           <section className={`${COLUMN} flex flex-col gap-4 pb-10`}>
+            {/* A line with the sun on it, between the product and the author's notes. */}
+            <div className="flex items-center gap-3 pb-6" aria-hidden="true">
+              <span className="h-px flex-1 bg-border" />
+              <span className="size-2 rounded-full bg-linear-to-b from-sun-top to-sun-bottom" />
+              <span className="h-px flex-1 bg-border" />
+            </div>
             {/* The author's own words: the site's intro (an editable text), signed. */}
             <figure className="flex flex-col gap-3 rounded-xl border bg-card p-5 shadow-xs">
               <blockquote className="space-y-3 text-[15px] leading-relaxed text-pretty text-foreground/80">
