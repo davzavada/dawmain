@@ -62,9 +62,10 @@ function Title({ text }: { text: string }) {
  * and after an admin saves them on /sprava/texty — never per visit.
  *
  * The home page from shadcn/ui components. The first screen says what the
- * site is and shows it at work — the title, the way on and a conversation
- * with a real answer — on a phone one under another, on a wide screen side
- * by side, with the logo's sun rising over its bottom edge.
+ * site is and shows it at work — the title, the author's intro, the way on
+ * and a conversation with a real answer — on a phone one under another, on
+ * a wide screen side by side, with the logo's sun rising over its bottom
+ * edge.
  * Below the horizon two bands of light across the window, as on the site:
  * where the connector reads and what it can do in the dawn; how to connect,
  * the Pro sources and the notes in a deeper shade.
@@ -81,10 +82,19 @@ export default async function Home() {
               <h1 className="text-[32px] leading-[1.12] font-semibold tracking-tight text-balance sm:text-[40px] @4xl:text-[44px]">
                 <Title text={texts["home.title"]} />
               </h1>
-              <p className="max-w-xl text-base leading-relaxed text-pretty text-foreground/75 sm:text-[17px]">
-                Připojte si Dawmain k asistentovi, kterého už používáte. Začne hledat v rozhodnutích soudů a v předpisech
-                přímo v oficiálních databázích a k nalezeným rozhodnutím přidá odkaz, kde si je ověříte.
-              </p>
+              {/* The author's own words: the site's intro (an editable text), signed. */}
+              <figure className="flex max-w-xl flex-col gap-3.5">
+                <blockquote className="space-y-3 text-[15px] leading-relaxed text-pretty text-foreground/75 sm:text-base">
+                  <Markdown source={texts["home.lead"]} />
+                </blockquote>
+                <figcaption className="flex items-center gap-2.5 text-sm">
+                  <img src="/logo.svg" alt="" width={24} height={24} className="rounded-md" />
+                  <span>
+                    <span className="font-semibold">David Závada</span>
+                    <span className="text-muted-foreground"> · autor Dawmainu</span>
+                  </span>
+                </figcaption>
+              </figure>
               <div className="flex w-full flex-wrap gap-2.5 sm:w-auto">
                 <Button asChild size="lg" className="h-11 flex-1 rounded-full px-6 text-[15px] shadow-sm sm:flex-none">
                   <a href="#pripojeni">
@@ -165,25 +175,12 @@ export default async function Home() {
           </section>
 
           <section className={`${COLUMN} flex flex-col gap-4 pb-10`}>
-            {/* A line with the sun on it, between the product and the author's notes. */}
+            {/* A line with the sun on it, between the product and the closing notes. */}
             <div className="flex items-center gap-3 pb-6" aria-hidden="true">
               <span className="h-px flex-1 bg-border" />
               <span className="size-2 rounded-full bg-linear-to-b from-sun-top to-sun-bottom" />
               <span className="h-px flex-1 bg-border" />
             </div>
-            {/* The author's own words: the site's intro (an editable text), signed. */}
-            <figure className="flex flex-col gap-3 rounded-xl border bg-card p-5 shadow-xs">
-              <blockquote className="space-y-3 text-[15px] leading-relaxed text-pretty text-foreground/80">
-                <Markdown source={texts["home.lead"]} />
-              </blockquote>
-              <figcaption className="flex items-center gap-2.5 text-sm">
-                <img src="/logo.svg" alt="" width={28} height={28} className="rounded-md" />
-                <span>
-                  <span className="font-semibold">David Závada</span>
-                  <span className="text-muted-foreground"> · autor Dawmainu</span>
-                </span>
-              </figcaption>
-            </figure>
             <a
               href={OWL_URL}
               className="group flex items-center gap-4 rounded-xl border bg-card px-5 py-4 shadow-xs transition-colors hover:border-input"
