@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { migrate } from "./db-migrate.mjs";
 import { closeMirrorPools, loadMirrorEnv, mirrorPool, mirrorUrl, poolDb, type Db } from "../src/mirror/db/client";
-import { finishRun, startRun, updateRun, type RunCounts, type RunMode } from "../src/mirror/db/store";
+import { finishRun, startRun, updateRun, type CoverageGap, type RunCounts, type RunMode } from "../src/mirror/db/store";
 import { reindexSource } from "../src/mirror/reindex";
 import { backfillCitations } from "../src/mirror/citations";
 import { backfillStructure } from "../src/mirror/structure-db";
@@ -274,10 +274,11 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 async function runTracked(
   source: MirrorSource,
   mode: RunMode,
-  work: (ctx: { db: Db; log: (line: string) => void; progress: (c: RunCounts) => Promise<void>; shouldStop: () => boolean }, counts: RunCounts) => Promise<void>,
+  work: (ctx: { db: Db; log: (line: string) => void; progress: (c: RunCounts) => Promise<void>; shouldStop: () => boolean; gaps: CoverageGap[] }, counts: RunCounts) => Promise<void>,
 ): Promise<number> {
   const db = poolDb(mirrorPool("writer"));
-  const counts: RunCounts = { fetched: 0, changed: 0, failed: 0 };
+  const gaps: CoverageGap[] = [];
+  const counts: RunCounts = { fetched: 0, changed: 0, failed: 0, gaps };
   const runId = await startRun(db, source, mode);
   const log = (line: string) => console.log(`${new Date().toISOString().slice(11, 19)} ${line}`);
   const stopRequested = () => stopSignal;
@@ -292,7 +293,7 @@ async function runTracked(
   let error: string | null = null;
   let stopped = false;
   try {
-    if (!stopRequested()) await work({ db, log, progress, shouldStop: () => stopRequested() !== null }, counts);
+    if (!stopRequested()) await work({ db, log, progress, shouldStop: () => stopRequested() !== null, gaps }, counts);
     if (stopRequested()) error = `zastaveno (${stopRequested()})`;
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
@@ -301,7 +302,7 @@ async function runTracked(
   } finally {
     await finishRun(db, runId, counts, error);
   }
-  log(`${source}: ${mode} konec — zpracováno ${counts.fetched}, nových/změněných ${counts.changed}, chyb ${counts.failed}`);
+  log(`${source}: ${mode} konec — zpracováno ${counts.fetched}, nových/změněných ${counts.changed}, chyb ${counts.failed}${gaps.length ? `, mezer ve výčtu ${gaps.length}` : ""}`);
   if (stopped) return EXIT_SOURCE_STOPPED;
   return error && !stopRequested() ? 1 : 0;
 }
