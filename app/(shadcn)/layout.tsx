@@ -46,7 +46,8 @@ export default function ShadcnLayout({ children }: { children: ReactNode }) {
     <>
       {clerk ? <ClerkBridge /> : <NoClerk />}
       {/* clip, not hidden: the header stays sticky; the sun's glow and the bands' left ends are cut at the window's edges. */}
-      <SidebarProvider className="flex-col overflow-x-clip">
+      {/* Starts as a strip of icons on wide screens: the page is one column and its first screen says it all. The header's button opens it. */}
+      <SidebarProvider defaultOpen={false} className="flex-col overflow-x-clip">
         <SiteHeader />
         <div className="flex flex-1">
           <AppSidebar sourceCount={DATABASES.filter((db) => db.group !== "Pro").length} />
