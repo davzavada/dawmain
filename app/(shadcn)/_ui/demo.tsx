@@ -124,33 +124,25 @@ export function Demo() {
   const scenario = SCENARIOS.find((s) => s.id === active) ?? SCENARIOS[0];
   const answerAt = 800 + scenario.lookups.length * 550 + 150;
   return (
-    <figure className="flex min-w-0 flex-col gap-2.5">
-      <div className="flex gap-1 self-start rounded-full bg-muted p-1" role="tablist" aria-label="Ukázky rešerše">
-        {SCENARIOS.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            role="tab"
-            aria-selected={s.id === active}
-            onClick={() => setActive(s.id)}
-            className={cn(
-              "rounded-full px-3 py-1 text-[13px] font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50",
-              s.id === active && "bg-card text-foreground shadow-sm",
-            )}
-          >
-            {s.tab}
-          </button>
-        ))}
-      </div>
-
+    <figure className="min-w-0">
       <div className="overflow-hidden rounded-2xl border bg-card shadow-[0_24px_60px_-28px_rgb(255_143_60/0.55),0_2px_6px_-2px_rgb(23_22_58/0.08)]">
-        <div className="flex items-center gap-2 border-b bg-muted/50 px-4 py-2.5 text-[13px]">
-          <span className="font-medium">Váš AI asistent</span>
-          <span className="ml-auto flex items-center gap-1.5 rounded-full border bg-background py-0.5 pr-2.5 pl-1 text-xs font-medium">
-            <img src="/logo.svg" alt="" width={16} height={16} className="rounded-[4px]" />
-            Dawmain
-            <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-          </span>
+        {/* The card's head is the choice of example: plain words, the chosen one underlined in the sun's colour. */}
+        <div className="flex gap-5 border-b bg-muted/50 px-4" role="tablist" aria-label="Ukázky rešerše">
+          {SCENARIOS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={s.id === active}
+              onClick={() => setActive(s.id)}
+              className={cn(
+                "-mb-px border-b-2 border-transparent py-2.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:underline",
+                s.id === active && "border-sun-bottom text-foreground",
+              )}
+            >
+              {s.tab}
+            </button>
+          ))}
         </div>
 
         {/* Keyed by the scenario: switching replays the arrival. The height holds the tallest one, so the page does not jump. */}
