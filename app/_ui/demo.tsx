@@ -147,7 +147,7 @@ export function Demo() {
 
         {/* Keyed by the scenario: switching replays the arrival. The height holds the tallest one, so the page does not jump. */}
         <div key={scenario.id} className="flex min-h-[19.5rem] flex-col gap-3.5 p-4" role="tabpanel">
-          <Arrive delay={100} className="max-w-[88%] self-end rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm leading-snug text-primary-foreground">
+          <Arrive delay={100} className="max-w-[88%] self-end rounded-2xl rounded-br-md bg-muted px-3.5 py-2 text-sm leading-snug text-foreground">
             {scenario.question}
           </Arrive>
 
