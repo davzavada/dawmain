@@ -105,7 +105,7 @@ Identita: `year` (int 1918–2100), `number` (int ≥ 1); sbírka vždy `ZZ`.
 - `src/mcp/tools/index.ts`: tři registrátory za `registerPsp`.
 - `src/mcp/tools/probe.ts`: canary a `ALLOWED_FETCH_HOSTS`.
 - `src/mcp/databases.ts`, `src/mcp/server.ts`, `skills/dawmain-reserse/SKILL.md`.
-- `app/(site)/_source-status.tsx`, `app/(site)/globals.css`, nový `public/flag-sk.svg`, `app/(site)/_header.tsx`, `app/(site)/layout.tsx`.
+- `app/_source-status.tsx`, `app/globals.css`, nový `public/flag-sk.svg`, `app/_header.tsx`, `app/layout.tsx`.
 - `docs/development.md`, `README.md`, `scripts/smoke.mjs`.
 - testy: `tests/skill.test.ts`, `tests/guide-hint.test.ts`, `tests/source-status.test.ts`, nový `tests/slovlex-integration.test.ts`.
 
@@ -123,7 +123,7 @@ Identita: `year` (int 1918–2100), `number` (int ≥ 1); sbírka vždy `ZZ`.
 
 ## 4. Web
 
-Třetí skupinu vykreslí `SourceList` sám (iteruje `DATABASE_GROUPS`). Vlajka: statický `public/flag-sk.svg` (bílá, modrá, červená + štít), ne emoji. V `app/(site)/_source-status.tsx` `GROUP_FLAG: Partial<Record<DatabaseGroup, string>> = { Slovensko: "/flag-sk.svg" }`, `<img className="source-group-flag" src=… alt="" width={18} height={12} />` před `<h3>` v `.source-group-head`; `LOOK` záznamy `slovlex-zbierka` (list, green), `slovlex-lp` (list, soft), `slovlex-sudy` (court, indigo). `app/(site)/globals.css`: `.source-group-flag { border-radius: 2px; box-shadow: 0 0 0 1px var(--line); }`. Volitelně podtitul v `app/(site)/_header.tsx` → „české, slovenské a unijní právo“ a `description` v `app/(site)/layout.tsx`.
+Třetí skupinu vykreslí `SourceList` sám (iteruje `DATABASE_GROUPS`). Vlajka: statický `public/flag-sk.svg` (bílá, modrá, červená + štít), ne emoji. V `app/_source-status.tsx` `GROUP_FLAG: Partial<Record<DatabaseGroup, string>> = { Slovensko: "/flag-sk.svg" }`, `<img className="source-group-flag" src=… alt="" width={18} height={12} />` před `<h3>` v `.source-group-head`; `LOOK` záznamy `slovlex-zbierka` (list, green), `slovlex-lp` (list, soft), `slovlex-sudy` (court, indigo). `app/globals.css`: `.source-group-flag { border-radius: 2px; box-shadow: 0 0 0 1px var(--line); }`. Volitelně podtitul v `app/_header.tsx` → „české, slovenské a unijní právo“ a `description` v `app/layout.tsx`.
 
 ## 5. Testy
 

@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * The parts of the shadcn/ui pages (app/(shadcn)) that depend on who is
+ * The parts of the site's frame and home page (app/_ui) that depend on who is
  * looking: the account control in the header, the note above the setup
  * guide and the Pro cards of the home page — each for a deployment without
  * Clerk, a visitor, the moment before Clerk loads and a signed-in account —
@@ -23,11 +23,11 @@ vi.mock("@clerk/nextjs", () => ({
   }),
 }));
 
-const store = await import("@/app/(site)/_zdroje/store");
-const { AccountControl } = await import("@/app/(shadcn)/_ui/account");
-const { AccountNote } = await import("@/app/(shadcn)/_ui/account-note");
-const { ProSources } = await import("@/app/(shadcn)/_ui/pro-sources");
-const { Demo } = await import("@/app/(shadcn)/_ui/demo");
+const store = await import("@/app/_zdroje/store");
+const { AccountControl } = await import("@/app/_ui/account");
+const { AccountNote } = await import("@/app/_ui/account-note");
+const { ProSources } = await import("@/app/_ui/pro-sources");
+const { Demo } = await import("@/app/_ui/demo");
 
 const library = (pro: boolean) => ({
   id: "user_jana",
@@ -118,6 +118,26 @@ describe("the account control", () => {
     const trigger = host.querySelector("button")!;
     expect(trigger.getAttribute("aria-label")).toBe("Účet (Pro)");
     expect(trigger.textContent).toBe("JN");
+  });
+
+  /** The open menu's items (Radix draws the menu in a portal, outside the host). */
+  async function menuItems(zotero: boolean): Promise<HTMLElement[]> {
+    await render("signed_in", createElement(AccountControl, { zotero }));
+    await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    return [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  }
+
+  it("the menu leads to Vlastní soubory and Zotero, before Spravovat účet, as links", async () => {
+    const items = await menuItems(true);
+    expect(items.slice(0, 3).map((e) => e.textContent?.trim())).toEqual(["Vlastní soubory", "Zotero", "Spravovat účet"]);
+    expect(items[0].getAttribute("href")).toBe("/soubory");
+    expect(items[1].getAttribute("href")).toBe("/zotero");
+  });
+
+  it("the menu offers no Zotero item where the deployment cannot connect one", async () => {
+    const labels = (await menuItems(false)).map((e) => e.textContent?.trim());
+    expect(labels).toContain("Spravovat účet");
+    expect(labels).not.toContain("Zotero");
   });
 });
 

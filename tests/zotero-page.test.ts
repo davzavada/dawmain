@@ -7,8 +7,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ZOTERO_STAV, type ZoteroLibrariesAnswer, type ZoteroStatus } from "@/src/zotero/web-types";
 
 /**
- * The /zotero page (app/(shadcn)/zotero/zotero-page.tsx), which replaced the Zotero
- * modal: the old deep link ?zotero=1 leads to it (app/(site)/_zdroje/modals.tsx),
+ * The /zotero page (app/zotero/zotero-page.tsx), which replaced the Zotero
+ * modal: the old deep link ?zotero=1 leads to it (app/_zdroje/modals.tsx),
  * the account menu links to it, and the dropped &stav reaches the router
  * (Next's history patch installed as in tests/files-webui-history.test.ts).
  * Then each state the status route can answer (src/zotero/web-types.ts),
@@ -40,10 +40,9 @@ vi.mock("@clerk/nextjs", () => ({
   useUser: () => ({ isLoaded: true, user: { fullName: "Jana Nováková", primaryEmailAddress: { emailAddress: "jana@example.cz" } } }),
 }));
 
-const store = await import("@/app/(site)/_zdroje/store");
-const { ZdrojeModals } = await import("@/app/(site)/_zdroje/modals");
-const { AccountControl } = await import("@/app/(site)/_zdroje/account");
-const { ZoteroPanel, STAV_BANNER, PRIPOJENO_READ, bannerText } = await import("@/app/(shadcn)/zotero/zotero-page");
+const store = await import("@/app/_zdroje/store");
+const { ZdrojeModals } = await import("@/app/_zdroje/modals");
+const { ZoteroPanel, STAV_BANNER, PRIPOJENO_READ, bannerText } = await import("@/app/zotero/zotero-page");
 
 /** URLs the router saw (Next's applyUrlFromHistoryPushReplace), with the call that carried them. */
 let routed: { kind: "push" | "replace"; url: string }[] = [];
@@ -239,7 +238,7 @@ describe("?zotero=1 leads to the /zotero page", () => {
   });
 
   it("the root layout's reader no longer pulls in any Zotero UI", () => {
-    const src = readFileSync(path.resolve(import.meta.dirname, "../app/(site)/_zdroje/modals.tsx"), "utf8");
+    const src = readFileSync(path.resolve(import.meta.dirname, "../app/_zdroje/modals.tsx"), "utf8");
     expect(src).not.toMatch(/zotero-modal|zotero-page/);
   });
 
@@ -249,34 +248,6 @@ describe("?zotero=1 leads to the /zotero page", () => {
     expect(routed).toEqual([{ kind: "replace", url: "/zotero" }]);
     store.dropZoteroStav();
     expect(routed).toHaveLength(1);
-  });
-
-  it("the account menu leads to Vlastní soubory and Zotero, before Spravovat účet, as links", async () => {
-    store.setAuth("signed_in");
-    await act(async () => root.render(createElement(AccountControl, { zotero: true })));
-    await act(async () => host.querySelector<HTMLButtonElement>(".zd-avatar-button")!.click());
-    const items = [...host.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim());
-    expect(items.slice(0, 3)).toEqual(["Vlastní soubory", "Zotero", "Spravovat účet"]);
-    const files = [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent?.trim() === "Vlastní soubory")!;
-    expect(files.getAttribute("href")).toBe("/soubory");
-    const zotero = [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent?.trim() === "Zotero")!;
-    expect(zotero.getAttribute("href")).toBe("/zotero");
-    await act(async () => zotero.click());
-    // The menu closed behind it.
-    expect(host.querySelector('[role="menu"]')).toBeNull();
-    store.setAuth("loading");
-  });
-});
-
-describe("account menu without Zotero configured", () => {
-  it("offers no Zotero item (the deployment cannot connect one)", async () => {
-    store.setAuth("signed_in");
-    await act(async () => root.render(createElement(AccountControl)));
-    await act(async () => host.querySelector<HTMLButtonElement>(".zd-avatar-button")!.click());
-    const items = [...host.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim());
-    expect(items).toContain("Spravovat účet");
-    expect(items).not.toContain("Zotero");
-    store.setAuth("loading");
   });
 });
 

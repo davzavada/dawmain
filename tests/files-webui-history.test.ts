@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Old links to what used to be the Vlastní soubory modal (app/(site)/_zdroje/modals.tsx,
+ * Old links to what used to be the Vlastní soubory modal (app/_zdroje/modals.tsx,
  * mounted in the root layout): ?soubory=1 (and the older ?zdroje=…) now lead
  * to the /soubory page — replacing the entry, so Back does not bounce — with
  * &dokument kept only when it is a document id; ?zotero=1 leads to /zotero,
@@ -23,8 +23,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: routerReplace, push: routerPush }),
 }));
 
-const store = await import("@/app/(site)/_zdroje/store");
-const { ZdrojeModals, filesPageHref, zoteroPageHref } = await import("@/app/(site)/_zdroje/modals");
+const store = await import("@/app/_zdroje/store");
+const { ZdrojeModals, filesPageHref, zoteroPageHref } = await import("@/app/_zdroje/modals");
 
 const DOC = "11111111-1111-4111-8111-111111111111";
 

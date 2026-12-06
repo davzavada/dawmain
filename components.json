@@ -5,7 +5,7 @@
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "app/(shadcn)/shadcn.css",
+    "css": "app/shadcn.css",
     "baseColor": "zinc",
     "cssVariables": true,
     "prefix": ""
