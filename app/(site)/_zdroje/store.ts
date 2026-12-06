@@ -269,7 +269,7 @@ export function mayDiscardWork(): boolean {
 }
 
 /**
- * The Zotero page (app/(site)/zotero/zotero-page.tsx) took the connect outcome into its banner: drop
+ * The Zotero page (app/(shadcn)/zotero/zotero-page.tsx) took the connect outcome into its banner: drop
  * &stav from the URL (replacing the entry), so a reload or a copied link does not announce it again.
  */
 export function dropZoteroStav(): void {

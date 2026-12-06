@@ -2249,8 +2249,9 @@ button.zd-file-row:hover .zd-file-title {
    The wireframe's colours as modal-local tokens, redefined for the dark theme right below. */
 
 .zd-zotero {
-  --zt-pick: #2563eb;
-  --zt-pick-bg: #f5f8ff;
+  /* The picked mode: the theme's ring and the sun's tint. */
+  --zt-pick: var(--ring);
+  --zt-pick-bg: var(--z-accent-bg);
   --zt-ok-bg: #f0fdf4;
   --zt-ok: #166534;
   --zt-bad-bg: #fef2f2;
@@ -2267,8 +2268,6 @@ button.zd-file-row:hover .zd-file-title {
 }
 @media (prefers-color-scheme: dark) {
   .zd-zotero {
-    --zt-pick: #6ea8ff;
-    --zt-pick-bg: rgb(96 165 250 / 0.12);
     --zt-ok-bg: rgb(34 197 94 / 0.16);
     --zt-ok: hsl(142 60% 60%);
     --zt-bad-bg: rgb(248 113 113 / 0.15);
@@ -3247,16 +3246,25 @@ button.zd-file-row:hover .zd-file-title {
 }
 
 /* Zotero page */
-/* app/(site)/zotero: the former ?zotero=1 modal as a page — the header, then one panel of
+/* app/(shadcn)/zotero: the former ?zotero=1 modal as a page — the header, then one panel of
    sections: the connection with its numbers, the libraries with their switches (.adm-switch),
    the permission (a reconnect) and Odpojit. The panel reuses .zd-zotero's tokens and pieces
    (banner, mode cards, notices). Prefixed zp-. */
 
 .zp {
-  max-width: 640px !important;
+  width: 100%;
+  max-width: calc(640px + 2 * 16px);
+  margin-inline: auto;
+  padding: 24px 16px 48px;
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+@media (min-width: 768px) {
+  .zp {
+    max-width: calc(640px + 2 * 32px);
+    padding: 32px 32px 64px;
+  }
 }
 .zp-head {
   display: flex;
@@ -3351,8 +3359,9 @@ button.zd-file-row:hover .zd-file-title {
   gap: 0;
   padding: 0;
   border: 1px solid var(--z-line);
-  border-radius: 12px;
-  background: var(--z-bg);
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--z-panel);
+  box-shadow: var(--z-shadow-xs);
 }
 .zp-panel > .zd-zotero-live:not(:empty),
 .zp-panel > .zd-error {

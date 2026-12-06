@@ -21,7 +21,7 @@ import {
 } from "@/src/zotero/web-types";
 
 /**
- * The /zotero page (app/(site)/zotero/page.tsx): connect the user's zotero.org
+ * The /zotero page (app/(shadcn)/zotero/page.tsx): connect the user's zotero.org
  * library — choosing first what Dawmain may do there ("Jen číst" or "Číst a
  * ukládat") — or see the connection, switch its libraries on and off for
  * the assistant, change the permission (a reconnect) and remove it. It was

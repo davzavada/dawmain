@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ZOTERO_STAV, type ZoteroLibrariesAnswer, type ZoteroStatus } from "@/src/zotero/web-types";
 
 /**
- * The /zotero page (app/(site)/zotero/zotero-page.tsx), which replaced the Zotero
+ * The /zotero page (app/(shadcn)/zotero/zotero-page.tsx), which replaced the Zotero
  * modal: the old deep link ?zotero=1 leads to it (app/(site)/_zdroje/modals.tsx),
  * the account menu links to it, and the dropped &stav reaches the router
  * (Next's history patch installed as in tests/files-webui-history.test.ts).
@@ -43,7 +43,7 @@ vi.mock("@clerk/nextjs", () => ({
 const store = await import("@/app/(site)/_zdroje/store");
 const { ZdrojeModals } = await import("@/app/(site)/_zdroje/modals");
 const { AccountControl } = await import("@/app/(site)/_zdroje/account");
-const { ZoteroPanel, STAV_BANNER, PRIPOJENO_READ, bannerText } = await import("@/app/(site)/zotero/zotero-page");
+const { ZoteroPanel, STAV_BANNER, PRIPOJENO_READ, bannerText } = await import("@/app/(shadcn)/zotero/zotero-page");
 
 /** URLs the router saw (Next's applyUrlFromHistoryPushReplace), with the call that carried them. */
 let routed: { kind: "push" | "replace"; url: string }[] = [];
