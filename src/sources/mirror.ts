@@ -196,6 +196,9 @@ export interface MirrorSearchParams {
   ownCase?: string;
   /** ÚS: published in a Sbírka only. */
   inCollection?: boolean;
+  /** A judge who decided it ("Šimáčková", "Kateřina Šimáčková"), and optionally in what role. */
+  judge?: string;
+  judgeRole?: "predseda" | "zpravodaj" | "samosoudce";
   /** A cited provision: the act ("89/2012", "32016R0679") with an optional provision ("§ 2291"), or one citation the mirror reads ("čl. 6 GDPR"). */
   act?: string;
   provision?: string;
@@ -255,6 +258,10 @@ function searchQuery(params: MirrorSearchParams): URLSearchParams {
   if (params.publishedTo) qs.set("published_to", params.publishedTo);
   if (params.ownCase?.trim()) qs.set("own_case", params.ownCase.trim());
   if (params.inCollection) qs.set("collection", "1");
+  if (params.judge?.trim()) {
+    qs.set("judge", params.judge.trim());
+    if (params.judgeRole) qs.set("judge_role", params.judgeRole);
+  }
   if (params.cite?.trim()) qs.set("cite", params.cite.trim());
   if (params.act?.trim()) qs.set("act", params.act.trim());
   if (params.provision?.trim()) qs.set("provision", params.provision.trim());
@@ -282,8 +289,33 @@ export interface MirrorDecision {
   goneAt: string | null;
   /** Who cites it, by court (page 1 of the API's answer; absent from an API that predates it). */
   citedBy?: MirrorCitedBySummary;
+  /** Who decided it, the presiding judge first (absent from an API that predates it). */
+  judges?: MirrorJudge[];
   /** The whole text, every page joined; null = the mirror has no text. */
   text: string | null;
+}
+
+export interface MirrorJudge {
+  /** "Jan Novák"; with resolved false the záhlaví's declined form as written. */
+  name: string;
+  role: "predseda" | "samosoudce" | "clen";
+  rapporteur: boolean;
+  resolved: boolean;
+}
+
+/** "Jan Novák (předseda); Eva Malá (zpravodajka); Petr Svoboda" — the bench on one line. */
+export function judgesLine(judges: MirrorJudge[]): string {
+  return judges
+    .map((j) => {
+      // "Nováková", and the declined "Novákové" / "Novákovou" of a name kept as the záhlaví wrote it.
+      const woman = /(?:á|é|ou)$/u.test(j.name);
+      const roles = [
+        j.role === "predseda" ? (woman ? "předsedkyně" : "předseda") : j.role === "samosoudce" ? (woman ? "samosoudkyně" : "samosoudce") : null,
+        j.rapporteur ? (woman ? "zpravodajka" : "zpravodaj") : null,
+      ].filter(Boolean);
+      return `${j.name}${j.resolved ? "" : " [tvar ze záhlaví]"}${roles.length ? ` (${roles.join(", ")})` : ""}`;
+    })
+    .join("; ");
 }
 
 export interface MirrorCitedBySummary {
