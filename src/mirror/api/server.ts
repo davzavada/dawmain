@@ -20,6 +20,7 @@ import { judgeQuery } from "../judges";
 import { OUTCOME_CODES, type OutcomeCode } from "../outcome";
 import { renderDecisionHtml } from "./render";
 import { CITED_BY_MAX_LIMIT, citedBySummary, decisionsByCaseNumber, factsOfDecisions, linksOfDecision } from "./citations";
+import { instancesOf } from "./instances";
 import { originalOf } from "./original";
 import {
   ACT_GROUPS,
@@ -403,7 +404,10 @@ export function createMirrorApi(options: {
       throw new BadRequest("page must be a positive integer");
     // Page 1 says who cites the decision (a line of the reader's header); a failure costs the line, not the text.
     const citedBy = page === 1 ? await citedBySummary(db, source, id).catch(() => null) : null;
-    return c.json({ ...decisionPage(decision, page), ...(citedBy ? { citedBy } : {}) });
+    // And the chain of instances: what it reviews and who reviewed it (given only when there is something to say).
+    const chain = page === 1 ? await instancesOf(db, source, id).catch(() => null) : null;
+    const instances = chain && (chain.contested.length || chain.reviewedBy.length) ? chain : null;
+    return c.json({ ...decisionPage(decision, page), ...(citedBy ? { citedBy } : {}), ...(instances ? { instances } : {}) });
   });
 
   app.get("/v1/decisions/:source/:id/images/:ord", async (c) => {

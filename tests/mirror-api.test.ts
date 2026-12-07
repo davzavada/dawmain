@@ -620,6 +620,30 @@ describe("GET /v1/decisions/:source/:id/citations", () => {
     expect((await get("/v1/decisions/us/4-296-24_1/citations?order=oldest")).status).toBe(400);
   });
 
+  it("the decision gives its chain of instances (page 1) once it has one", async () => {
+    expect((await (await get("/v1/decisions/us/1-10-25_1")).json()).instances).toBeUndefined();
+    const { rows } = await pg.query<{ id: number; court: string | null; decided_on: string }>(
+      "SELECT id, court, decided_on::text FROM mirror.decision WHERE source = 'us' AND source_id = '4-296-24_1'",
+    );
+    const reviewer = (await pg.query<{ id: number }>("SELECT id FROM mirror.decision WHERE source = 'us' AND source_id = '1-10-25_1'")).rows[0].id;
+    await pg.query(
+      `INSERT INTO mirror.decision_contested (decision_id, ord, keys, reference, court, decided_on, kind, relation, via)
+       VALUES ($1, 1, '{sz:4us296-2024}', 'IV. ÚS 296/24', 'Ústavní soud', $2::date, 'nalez', 'prezkum', 'zahlavi')`,
+      [reviewer, rows[0].decided_on],
+    );
+    try {
+      const down = await (await get("/v1/decisions/us/1-10-25_1")).json();
+      expect(down.instances.contested).toHaveLength(1);
+      expect(down.instances.contested[0]).toMatchObject({ reference: "IV. ÚS 296/24", court: "Ústavní soud", relation: "prezkum" });
+      expect(down.instances.contested[0].decisions.map((d: { id: string }) => d.id)).toEqual(["4-296-24_1"]);
+      const up = await (await get("/v1/decisions/us/4-296-24_1")).json();
+      expect(up.instances.reviewedBy.map((d: { id: string }) => d.id)).toEqual(["1-10-25_1"]);
+      expect((await (await get("/v1/decisions/us/4-296-24_1?page=2")).json()).instances).toBeUndefined();
+    } finally {
+      await pg.query("DELETE FROM mirror.decision_contested WHERE decision_id = $1", [reviewer]);
+    }
+  });
+
   it("the decision itself says who cites it (page 1), and a hit list its length and citing count", async () => {
     const cited = await (await get("/v1/decisions/us/4-296-24_1")).json();
     expect(cited.citedBy).toMatchObject({ total: 1, bySource: { us: 1 } });
