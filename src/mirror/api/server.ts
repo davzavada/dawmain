@@ -17,6 +17,7 @@ import {
 } from "./queries";
 import { REGISTRY_RE, hasMeta, type CourtClass, type JudgeRoleFilter, type MetaFilters } from "./filters";
 import { judgeQuery } from "../judges";
+import { OUTCOME_CODES, type OutcomeCode } from "../outcome";
 import { renderDecisionHtml } from "./render";
 import { CITED_BY_MAX_LIMIT, citedBySummary, decisionsByCaseNumber, factsOfDecisions, linksOfDecision } from "./citations";
 import { originalOf } from "./original";
@@ -270,6 +271,12 @@ export function createMirrorApi(options: {
     if (q.judge?.trim()) {
       if (!judgeQuery(q.judge)) throw new BadRequest("judge must be a name: Šimáčková, or Kateřina Šimáčková");
       meta.judge = q.judge.trim().slice(0, 100);
+    }
+    if (q.outcome?.trim()) {
+      const asked = q.outcome.split(",").map((v) => v.trim()).filter(Boolean);
+      if (!asked.length || !asked.every((v) => (OUTCOME_CODES as readonly string[]).includes(v)))
+        throw new BadRequest(`outcome must be any of ${OUTCOME_CODES.join(", ")} (several: zruseno,zmeneno)`);
+      meta.outcomes = asked as OutcomeCode[];
     }
     if (q.judge_role) {
       if (!["predseda", "zpravodaj", "samosoudce"].includes(q.judge_role)) throw new BadRequest("judge_role must be predseda, zpravodaj or samosoudce");

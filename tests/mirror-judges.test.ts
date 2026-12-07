@@ -10,7 +10,8 @@ import {
   nameWords,
   signatureJudges,
 } from "@/src/mirror/judges";
-import { judgeMeta, judgeSpans } from "@/src/mirror/judges-db";
+import { courtRecord } from "@/src/mirror/court-record";
+import { judgeSpans } from "@/src/mirror/judges-db";
 import { judgesLine } from "@/src/sources/mirror";
 
 const signed = (tail: string) => signatureJudges(`Odůvodnění … ${tail}`).map((m) => `${m.raw}/${m.role}${m.rapporteur ? "+z" : ""}`);
@@ -292,9 +293,9 @@ describe("what the backfill reads", () => {
 
   it("reads the justice.cz solver from the kept document", () => {
     const raw = Buffer.from(JSON.stringify({ header: "…", metadata: { solver: { firstName: "Jiří", lastName: "Křivanec" } } }));
-    expect(judgeMeta("justice", null, raw)).toEqual({ document: { solver: { firstName: "Jiří", lastName: "Křivanec" } } });
-    expect(judgeMeta("justice", { item: {} }, Buffer.from("<html>"))).toEqual({ item: {} });
-    expect(judgeMeta("nss", { "Soudce zpravodaj": "HAVELEC Radovan" }, null)).toEqual({ "Soudce zpravodaj": "HAVELEC Radovan" });
+    expect(courtRecord("justice", null, raw)).toEqual({ document: { solver: { firstName: "Jiří", lastName: "Křivanec" } } });
+    expect(courtRecord("justice", { item: {} }, Buffer.from("<html>"))).toEqual({ item: {} });
+    expect(courtRecord("nss", { "Soudce zpravodaj": "HAVELEC Radovan" }, null)).toEqual({ "Soudce zpravodaj": "HAVELEC Radovan" });
   });
 });
 

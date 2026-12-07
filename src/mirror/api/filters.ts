@@ -1,6 +1,7 @@
 import { queryIdentKeys } from "@/src/files/index/identifiers";
 import type { Queryable } from "../db/client";
 import { judgeQuery } from "../judges";
+import type { OutcomeCode } from "../outcome";
 import type { DecisionType, MirrorSource } from "../types";
 
 /**
@@ -8,9 +9,9 @@ import type { DecisionType, MirrorSource } from "../types";
  * carry (it holds the text, the court's source, the decision date, the form
  * and the NS category): the senate or kind of court, the docket registry, the
  * NSS subject area, the day a decision was put on the web, a provision it
- * cites, its own spisová značka, a judge who decided it. All of them are in
+ * cites, its own spisová značka, a judge who decided it, how it came out. All of them are in
  * `mirror.decision` (and its source_meta, verbatim from the court) or in
- * decision_provision / decision_key / decision_judge.
+ * decision_provision / decision_key / decision_judge / decision_outcome.
  *
  * The mirror used to hand every call with one of these to the live court.
  * Here they become predicates over `mirror.decision`, and a search applies
@@ -50,6 +51,8 @@ export interface MetaFilters {
   judge?: string;
   /** With judge: only where they presided, were the soudce zpravodaj, or sat alone. */
   judgeRole?: JudgeRoleFilter;
+  /** How it came out, any of: "zruseno", "zmeneno" (src/mirror/outcome.ts). */
+  outcomes?: OutcomeCode[];
 }
 
 export type JudgeRoleFilter = "predseda" | "zpravodaj" | "samosoudce";
@@ -61,7 +64,7 @@ export const META_EXACT_MAX = 20_000;
 export const REGISTRY_RE = /^\p{L}{1,10}$/u;
 
 export function hasMeta(f: MetaFilters): boolean {
-  return Boolean(f.courtClass || f.registry || f.area || f.publishedFrom || f.publishedTo || f.act || f.ownCase || f.inCollection || f.judge);
+  return Boolean(f.courtClass || f.registry || f.area || f.publishedFrom || f.publishedTo || f.act || f.ownCase || f.inCollection || f.judge || f.outcomes?.length);
 }
 
 const nssOwn = (d: string): string => `${d}.court ILIKE 'Nejvyšší správní soud%'`;
@@ -115,6 +118,8 @@ export function metaPredicates(f: MetaFilters, d: string, params: unknown[]): st
       out.push(`EXISTS (SELECT 1 FROM mirror.decision_judge j WHERE j.decision_id = ${d}.id AND ${named}${role})`);
     }
   }
+  if (f.outcomes?.length)
+    out.push(`EXISTS (SELECT 1 FROM mirror.decision_outcome o WHERE o.decision_id = ${d}.id AND o.codes && ${bind(f.outcomes)}::text[])`);
   if (f.ownCase) {
     const keys = queryIdentKeys(f.ownCase).keys.filter((key) => key.startsWith("sz:") || key.startsWith("ecli:"));
     // A značka that yields no key matches nothing — never "no filter".

@@ -5,6 +5,7 @@ import { DOC_PAGE_CHARS, interleave, uniqueQueries } from "@/src/sources/shared/
 import {
   getMirrorDecision,
   judgesLine,
+  outcomeLine,
   markedExcerpt,
   MIRROR_COURTS,
   MirrorRefusal,
@@ -955,6 +956,7 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
     decision.judges?.length ? `Soudci: ${judgesLine(decision.judges)}` : null,
     decision.date ? `Datum rozhodnutí: ${decision.date}` : null,
     decision.form ? `Druh: ${FORM[decision.form] ?? decision.form}` : null,
+    decision.outcome?.codes.length ? `Výsledek: ${outcomeLine(decision.outcome)}` : null,
     decision.category ? `Kategorie: ${decision.category}` : null,
     decision.ecli ? `ECLI: ${decision.ecli}` : null,
     decision.published ? `Zveřejněno: ${decision.published}` : null,

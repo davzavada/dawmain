@@ -76,6 +76,7 @@ describe("mirror schema", () => {
       "decision_image",
       "decision_judge",
       "decision_key",
+      "decision_outcome",
       "decision_provision",
       "decision_raw",
       "decision_structure",
