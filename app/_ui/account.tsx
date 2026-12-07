@@ -144,7 +144,7 @@ function AccountMenu({ zotero }: { zotero: boolean }) {
       <DropdownMenuTrigger
         className="rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         aria-label={`Účet${pro ? " (Pro)" : ""}`}
-        title={pro ? "Účet · Pro" : "Účet"}
+        title={pro ? "Účet (Pro)" : "Účet"}
       >
         <Face image={image} initials={shown} pro={pro} size="sm" />
       </DropdownMenuTrigger>

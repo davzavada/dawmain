@@ -60,7 +60,7 @@ export function QuotaField({
             `Výchozí: ${defaultLabel}`
           ) : (
             <>
-              Vlastní (výchozí je {defaultLabel}) ·{" "}
+              Vlastní (výchozí je {defaultLabel}),{" "}
               <button type="button" className="adm-reset" disabled={pending} onClick={() => onSave(null)}>
                 vrátit výchozí
               </button>

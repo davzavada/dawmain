@@ -71,7 +71,7 @@ export function DailyLimitField({ own, defaultLimit, available }: { own: number 
                 ? `Výchozí: ${formatCount(defaultLimit)} volání za den`
                 : (
                   <>
-                    Vlastní (výchozí je {formatCount(defaultLimit)}) ·{" "}
+                    Vlastní (výchozí je {formatCount(defaultLimit)}),{" "}
                     <button type="button" className="adm-reset" disabled={disabled} onClick={() => save(null)}>
                       vrátit výchozí
                     </button>

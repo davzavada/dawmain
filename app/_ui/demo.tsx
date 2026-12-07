@@ -27,11 +27,19 @@ interface Source {
   href?: string;
 }
 
+/** What a lookup reads: case law in green, legislation in blue (as in the source cards, sources.tsx). */
+type Kind = "caselaw" | "law";
+
+const TINT: Record<Kind, string> = {
+  caselaw: "text-emerald-700 dark:text-emerald-300",
+  law: "text-blue-700 dark:text-blue-300",
+};
+
 interface Scenario {
   id: string;
   tab: string;
   question: string;
-  lookups: Array<{ icon: LucideIcon; source: string; text: string }>;
+  lookups: Array<{ icon: LucideIcon; kind: Kind; source: string; text: string }>;
   answer: ReactNode;
   sources: Source[];
 }
@@ -44,9 +52,9 @@ const SCENARIOS: Scenario[] = [
     tab: "Judikatura",
     question: "Odpovídá majitel psa za škodu, i když mu pes utekl?",
     lookups: [
-      { icon: ScrollText, source: "e-Sbírka", text: "§ 2933 občanského zákoníku, znění účinné dnes" },
-      { icon: Search, source: "Judikatura", text: "11 rozhodnutí Nejvyššího soudu cituje § 2933" },
-      { icon: BookOpenText, source: "Nejvyšší soud", text: "čtu celý rozsudek 25 Cdo 972/2018" },
+      { icon: ScrollText, kind: "law", source: "e-Sbírka", text: "§ 2933 občanského zákoníku, znění účinné dnes" },
+      { icon: Search, kind: "caselaw", source: "Judikatura", text: "11 rozhodnutí Nejvyššího soudu cituje § 2933" },
+      { icon: BookOpenText, kind: "caselaw", source: "Nejvyšší soud", text: "čtu celý rozsudek 25 Cdo 972/2018" },
     ],
     answer: (
       <>
@@ -68,8 +76,8 @@ const SCENARIOS: Scenario[] = [
     tab: "Předpisy v čase",
     question: "Jak dlouhá mohla být zkušební doba v březnu 2020 a jak dlouhá je dnes?",
     lookups: [
-      { icon: CalendarClock, source: "e-Sbírka", text: "§ 35 zákoníku práce, znění účinné 1. 3. 2020" },
-      { icon: ScrollText, source: "e-Sbírka", text: "§ 35 zákoníku práce, znění účinné dnes" },
+      { icon: CalendarClock, kind: "law", source: "e-Sbírka", text: "§ 35 zákoníku práce, znění účinné 1. 3. 2020" },
+      { icon: ScrollText, kind: "law", source: "e-Sbírka", text: "§ 35 zákoníku práce, znění účinné dnes" },
     ],
     answer: (
       <>
@@ -78,15 +86,15 @@ const SCENARIOS: Scenario[] = [
         ji lze písemnou dohodou dodatečně prodloužit.
       </>
     ),
-    sources: [{ label: "§ 35 zák. práce · znění k 1. 3. 2020" }, { label: "§ 35 zák. práce · znění dnes" }],
+    sources: [{ label: "§ 35 zák. práce, znění k 1. 3. 2020" }, { label: "§ 35 zák. práce, znění dnes" }],
   },
   {
     id: "eu",
     tab: "Právo EU",
     question: "Najdi rozsudky Soudního dvora EU, které citují čl. 17 GDPR.",
     lookups: [
-      { icon: Globe, source: "Soudní dvůr EU", text: "rozsudky citující čl. 17 nařízení 2016/679" },
-      { icon: Search, source: "InfoCuria", text: "nalezeno 26 věcí" },
+      { icon: Globe, kind: "caselaw", source: "Soudní dvůr EU", text: "rozsudky citující čl. 17 nařízení 2016/679" },
+      { icon: Search, kind: "caselaw", source: "InfoCuria", text: "nalezeno 26 věcí" },
     ],
     answer: (
       <>
@@ -102,15 +110,16 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-/** One part of the conversation, arriving `delay` ms after it is shown. */
-function Arrive({ delay, className, children }: { delay: number; className?: string; children: ReactNode }) {
+/** One part of the conversation, arriving `delay` ms after it is shown (`still`: there at once). */
+function Arrive({ delay, still, className, children }: { delay: number; still?: boolean; className?: string; children: ReactNode }) {
   return (
     <div
       className={cn(
-        "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-500 motion-safe:fill-mode-both",
+        !still &&
+          "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-500 motion-safe:fill-mode-both",
         className,
       )}
-      style={{ animationDelay: `${delay}ms` }}
+      style={still ? undefined : { animationDelay: `${delay}ms` }}
     >
       {children}
     </div>
@@ -121,8 +130,6 @@ const CHIP = "rounded-md border bg-muted/60 px-2 py-0.5 text-xs font-medium";
 
 export function Demo() {
   const [active, setActive] = useState(SCENARIOS[0].id);
-  const scenario = SCENARIOS.find((s) => s.id === active) ?? SCENARIOS[0];
-  const answerAt = 800 + scenario.lookups.length * 550 + 150;
   return (
     <figure className="min-w-0">
       <div className="overflow-hidden rounded-2xl border bg-card shadow-[0_24px_60px_-28px_rgb(255_143_60/0.55),0_2px_6px_-2px_rgb(23_22_58/0.08)]">
@@ -145,50 +152,15 @@ export function Demo() {
           ))}
         </div>
 
-        {/* Keyed by the scenario: switching replays the arrival. The height holds the tallest one, so the page does not jump. */}
-        <div key={scenario.id} className="flex min-h-[19.5rem] flex-col gap-3.5 p-4" role="tabpanel">
-          <Arrive delay={100} className="max-w-[88%] self-end rounded-2xl rounded-br-md bg-muted px-3.5 py-2 text-sm leading-snug text-foreground">
-            {scenario.question}
-          </Arrive>
-
-          <ul className="flex flex-col gap-1.5">
-            {scenario.lookups.map(({ icon: Icon, source, text }, i) => (
-              <li key={text}>
-                <Arrive delay={800 + i * 550} className="flex items-center gap-2.5 rounded-lg border bg-background px-2.5 py-1.5 text-[13px] leading-snug">
-                  <Icon className="size-3.5 shrink-0 text-sun-bottom" />
-                  <span className="min-w-0 flex-1">
-                    <span className="font-medium">{source}</span>
-                    <span className="text-muted-foreground"> · {text}</span>
-                  </span>
-                  <Check className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                </Arrive>
-              </li>
-            ))}
-          </ul>
-
-          <Arrive delay={answerAt} className="flex flex-col gap-2.5 text-sm leading-relaxed">
-            <p>{scenario.answer}</p>
-            <p className="flex flex-wrap gap-1.5">
-              {scenario.sources.map((source) =>
-                source.href ? (
-                  <a
-                    key={source.label}
-                    href={source.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cn(CHIP, "flex items-center gap-1 hover:border-input hover:bg-muted")}
-                  >
-                    {source.label}
-                    <ExternalLink className="size-3 text-muted-foreground" />
-                  </a>
-                ) : (
-                  <span key={source.label} className={CHIP}>
-                    {source.label}
-                  </span>
-                ),
-              )}
-            </p>
-          </Arrive>
+        {/*
+          All the examples share one cell of a grid, the ones not chosen invisible: the card is as tall as the
+          tallest of them whichever is shown, so it neither jumps nor resizes. The chosen one is keyed apart
+          from its invisible copy, so choosing it replays the arrival.
+        */}
+        <div className="grid">
+          {SCENARIOS.map((s) =>
+            s.id === active ? <Panel key={`${s.id}:shown`} scenario={s} /> : <Panel key={`${s.id}:sizer`} scenario={s} sizer />,
+          )}
         </div>
 
         <div className="border-t p-3" aria-hidden="true">
@@ -201,5 +173,61 @@ export function Demo() {
         </div>
       </div>
     </figure>
+  );
+}
+
+/** One example; as a `sizer`, invisible and still, only holding the card's height. */
+function Panel({ scenario, sizer = false }: { scenario: Scenario; sizer?: boolean }) {
+  const answerAt = 800 + scenario.lookups.length * 550 + 150;
+  return (
+  <div
+className={cn("col-start-1 row-start-1 flex flex-col gap-3.5 p-4", sizer && "invisible")}
+role={sizer ? undefined : "tabpanel"}
+aria-hidden={sizer || undefined}
+inert={sizer || undefined}
+    >
+    <Arrive still={sizer} delay={100} className="max-w-[88%] self-end rounded-2xl rounded-br-md bg-muted px-3.5 py-2 text-sm leading-snug text-foreground">
+      {scenario.question}
+    </Arrive>
+
+    <ul className="flex flex-col gap-1.5">
+      {scenario.lookups.map(({ icon: Icon, kind, source, text }, i) => (
+        <li key={text}>
+          <Arrive still={sizer} delay={800 + i * 550} className="flex items-center gap-2.5 rounded-lg border bg-background px-2.5 py-1.5 text-[13px] leading-snug">
+            <Icon className={cn("size-3.5 shrink-0", TINT[kind])} />
+            <span className="min-w-0 flex-1">
+              <span className="me-1.5 font-medium">{source}</span>
+              <span className="text-muted-foreground">{text}</span>
+            </span>
+            <Check className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          </Arrive>
+        </li>
+      ))}
+    </ul>
+
+    <Arrive still={sizer} delay={answerAt} className="flex flex-col gap-2.5 text-sm leading-relaxed">
+      <p>{scenario.answer}</p>
+      <p className="flex flex-wrap gap-1.5">
+        {scenario.sources.map((source) =>
+          source.href ? (
+            <a
+              key={source.label}
+              href={source.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(CHIP, "flex items-center gap-1 hover:border-input hover:bg-muted")}
+            >
+              {source.label}
+              <ExternalLink className="size-3 text-muted-foreground" />
+            </a>
+          ) : (
+            <span key={source.label} className={CHIP}>
+              {source.label}
+            </span>
+          ),
+        )}
+      </p>
+    </Arrive>
+  </div>
   );
 }

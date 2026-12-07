@@ -10,7 +10,7 @@ import { TeamsConsole, type TeamPerson } from "./console";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Týmy · Správa · Dawmain", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Týmy – Správa – Dawmain", robots: { index: false, follow: false } };
 
 /**
  * The Týmy tab of the admin area: every team (a Clerk organization) with its

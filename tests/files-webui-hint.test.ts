@@ -130,7 +130,7 @@ function cssVar(doc: Document, name: string): string {
 
 describe("the cookie keeps what the hint shows", () => {
   it("the view: crown with Pro, the files line, the lock without Pro", () => {
-    expect(hintView(SUMMARY)).toEqual({ pro: true, files: { desc: "2 dokumenty · 12 MB", locked: false } });
+    expect(hintView(SUMMARY)).toEqual({ pro: true, files: { desc: "2 dokumenty, 12 MB", locked: false } });
     const noPro = { ...SUMMARY, libraries: [{ ...LIB, pro: false }] };
     expect(hintView(noPro)).toEqual({ pro: false, files: { desc: FILES_DESC, locked: true } });
     expect(filesRowView(null)).toEqual({ desc: "Načítám…", locked: false });
@@ -141,9 +141,9 @@ describe("the cookie keeps what the hint shows", () => {
 
   it("the files line counts the user's teams too; a team unlocks the row without personal Pro", () => {
     const team: LibrarySummary = { ...LIB, id: "org_t", kind: "org", name: "Spory", role: "org:member", canManageAll: false, bytesUsed: 30 * 1024 * 1024, counts: { ...LIB.counts!, total: 3 } };
-    expect(filesRowView({ ...SUMMARY, libraries: [LIB, team] })).toEqual({ desc: "5 dokumentů · 42 MB · včetně týmu", locked: false });
+    expect(filesRowView({ ...SUMMARY, libraries: [LIB, team] })).toEqual({ desc: "5 dokumentů, 42 MB, včetně týmu", locked: false });
     const teamOnly = { ...SUMMARY, libraries: [{ ...LIB, pro: false, canUpload: false, counts: null, bytesUsed: null }, team] };
-    expect(filesRowView(teamOnly)).toEqual({ desc: "3 dokumenty · 30 MB · včetně týmu", locked: false });
+    expect(filesRowView(teamOnly)).toEqual({ desc: "3 dokumenty, 30 MB, včetně týmu", locked: false });
     expect(filesRowView({ ...SUMMARY, libraries: [{ ...LIB, pro: false }, { ...team, pro: false }] }).locked).toBe(true);
   });
 
@@ -164,7 +164,7 @@ describe("before the first paint (applyHint, HINT_SCRIPT)", () => {
     expect(root.hasAttribute("data-hint-pro")).toBe(true);
     expect(root.hasAttribute("data-hint-files-locked")).toBe(false);
     expect(cssVar(doc, "--hint-initials")).toBe('"DZ"');
-    expect(cssVar(doc, "--hint-files")).toBe('"2 dokumenty · 12 MB"');
+    expect(cssVar(doc, "--hint-files")).toBe('"2 dokumenty, 12 MB"');
   });
 
   it("without Pro: no crown, the lock and its line", () => {

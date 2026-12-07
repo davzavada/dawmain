@@ -3,12 +3,10 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { clerkConfigured } from "@/src/mcp/config";
 import { zoteroConfigured } from "@/src/zotero/config";
 import { AccountControl } from "./account";
-import { StatusSummary } from "./sources";
 
 /**
- * The sticky bar across the top of every page: the name, on wide screens the
- * one-line summary of the source checks, and the account control at the
- * right end (nothing when Clerk is not configured; Zotero only where the
+ * The sticky bar across the top of every page: the name, and the account
+ * control at the right end (nothing when Clerk is not configured; Zotero only where the
  * deployment can connect it). Over the home page's bands it takes their
  * colour (--chrome, set by the sidebar's scroll watcher through
  * <html data-band>).
@@ -27,7 +25,6 @@ export function SiteHeader() {
         </span>
       </Link>
       <div className="ml-auto flex items-center gap-4">
-        <StatusSummary />
         {clerkConfigured() ? <AccountControl zotero={zoteroConfigured()} /> : null}
       </div>
     </header>

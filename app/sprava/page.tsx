@@ -12,7 +12,7 @@ import { AdminTabs } from "./_tabs";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Správa · Dawmain", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Správa – Dawmain", robots: { index: false, follow: false } };
 
 /** The window of the usage numbers, in UTC days including today. */
 const WINDOW_DAYS = 30;

@@ -14,7 +14,7 @@ import {
 } from "@/src/mcp/databases";
 
 /**
- * The source list and the header's summary. The data: DATABASES,
+ * The source list. The data: DATABASES,
  * GET /api/status and GET /api/status/mirror, read by the browser after the
  * page is up.
  */
@@ -64,30 +64,6 @@ const DOT = {
   down: "bg-rose-500",
   idle: "bg-zinc-300 dark:bg-zinc-600",
 } as const;
-
-/** The one-line summary of the checks, in the header on wide screens. */
-export function StatusSummary() {
-  const answers = useStatuses();
-  let dot: keyof typeof DOT = "idle";
-  let text = "Ověřuji zdroje…";
-  if (answers) {
-    const known = Object.values(answers).filter((s): s is DatabaseStatus => !!s && s.ok !== null && s.at !== null);
-    if (known.length === 0) text = "Stav zdrojů neověřen";
-    else {
-      const up = known.filter((s) => s.ok).length;
-      const total = DATABASES.length;
-      const at = formatTime(Math.max(...known.map((s) => s.at!)));
-      dot = up === total ? "ok" : "down";
-      text = up === total ? `Všechny zdroje dostupné · ${at}` : `${up} z ${total} zdrojů dostupných · ${at}`;
-    }
-  }
-  return (
-    <span className="hidden items-center gap-2 text-[13px] whitespace-nowrap text-muted-foreground lg:flex">
-      <span className={cn("size-[7px] rounded-full", DOT[dot])} aria-hidden="true" />
-      {text}
-    </span>
-  );
-}
 
 /**
  * A count that runs up from zero (about a second, easing out) when it
@@ -155,19 +131,21 @@ export function SourceLegend() {
   );
 }
 
-/** Each database's icon and tint, keyed by its canary id (the site's own pairing). */
+/** Each database's icon and tint, keyed by its canary id: courts in green, legislation in blue. */
+const CASELAW = "text-emerald-700 bg-emerald-500/10 dark:text-emerald-300";
+const LAW = "text-blue-700 bg-blue-500/10 dark:text-blue-300";
 const LOOK: Record<string, { icon: LucideIcon; tint: string }> = {
-  ns: { icon: Landmark, tint: "text-indigo-700 bg-indigo-500/10 dark:text-indigo-300" },
-  nss: { icon: Scale, tint: "text-teal-700 bg-teal-500/10 dark:text-teal-300" },
-  nalus: { icon: Shield, tint: "text-rose-700 bg-rose-500/10 dark:text-rose-300" },
-  justice: { icon: Landmark, tint: "text-zinc-600 bg-zinc-500/10 dark:text-zinc-300" },
-  curia: { icon: Globe, tint: "text-blue-700 bg-blue-500/10 dark:text-blue-300" },
-  "esbirka-api": { icon: ScrollText, tint: "text-green-700 bg-green-500/10 dark:text-green-300" },
-  psp: { icon: Landmark, tint: "text-amber-700 bg-amber-500/10 dark:text-amber-300" },
-  "cellar-sparql": { icon: Globe, tint: "text-blue-700 bg-blue-500/10 dark:text-blue-300" },
-  "slovlex-zbierka": { icon: ScrollText, tint: "text-green-700 bg-green-500/10 dark:text-green-300" },
-  "slovlex-lp": { icon: ScrollText, tint: "text-zinc-600 bg-zinc-500/10 dark:text-zinc-300" },
-  "slovlex-sudy": { icon: Landmark, tint: "text-indigo-700 bg-indigo-500/10 dark:text-indigo-300" },
+  ns: { icon: Landmark, tint: CASELAW },
+  nss: { icon: Scale, tint: CASELAW },
+  nalus: { icon: Shield, tint: CASELAW },
+  justice: { icon: Landmark, tint: CASELAW },
+  curia: { icon: Globe, tint: CASELAW },
+  "esbirka-api": { icon: ScrollText, tint: LAW },
+  psp: { icon: Landmark, tint: LAW },
+  "cellar-sparql": { icon: Globe, tint: LAW },
+  "slovlex-zbierka": { icon: ScrollText, tint: LAW },
+  "slovlex-lp": { icon: ScrollText, tint: LAW },
+  "slovlex-sudy": { icon: Landmark, tint: CASELAW },
 };
 
 const GROUP_LABEL: Partial<Record<DatabaseGroup, string>> = { Předpisy: "Právní předpisy" };
@@ -261,7 +239,7 @@ function StateDot({ loading, status }: { loading: boolean; status: DatabaseStatu
   if (loading) return <span className={cn("mr-1 size-2 animate-pulse rounded-full", DOT.idle)} aria-hidden="true" />;
   const known = status !== null && status.ok !== null && status.at !== null;
   const label = !known ? "neověřeno" : status.ok ? "dostupné" : (status.detail ?? "nedostupné");
-  const text = known ? `${label} · ${formatTime(status.at!)}` : label;
+  const text = known ? `${label}, ověřeno ${formatTime(status.at!)}` : label;
   return (
     <Tooltip>
       <TooltipTrigger asChild>

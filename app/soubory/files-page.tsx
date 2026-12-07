@@ -731,7 +731,7 @@ function LibraryPage({ lib, mode, maxFileBytes }: { lib: LibrarySummary; mode: s
               <span className="zd-spinner" aria-hidden="true" />
               <strong className="zd-ellipsis">{uploads.current.file.name}</strong>
               <span>{uploads.current.progress}</span>
-              {uploads.queue.length > 0 ? <span className="zd-muted">· ve frontě {uploads.queue.length}</span> : null}
+              {uploads.queue.length > 0 ? <span className="zd-muted">ve frontě {uploads.queue.length}</span> : null}
             </p>
           ) : null}
           {uploads.log.map((entry, i) => (
@@ -849,7 +849,7 @@ function LibraryPage({ lib, mode, maxFileBytes }: { lib: LibrarySummary; mode: s
                     ) : (
                       <span className="fp-name-text">
                         <b title={nameOf(item)}>{nameOf(item)}</b>
-                        {sub.length ? <span>{sub.join(" · ")}</span> : null}
+                        {sub.length ? <span>{sub.join(", ")}</span> : null}
                       </span>
                     )}
                     {pending ? <span className="zd-spinner" aria-label="Zpracovávám" /> : null}
