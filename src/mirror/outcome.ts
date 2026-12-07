@@ -23,7 +23,7 @@
 import type { MirrorSource } from "./types";
 
 /** Raised when the rules change: `mirror outcomes` then reads every decision again. */
-export const OUTCOME_VERSION = 1;
+export const OUTCOME_VERSION = 2;
 
 export const OUTCOME_CODES = ["vyhoveno", "zamitnuto", "odmitnuto", "zastaveno", "potvrzeno", "zmeneno", "zruseno", "vina", "zprosteni", "jine"] as const;
 /**
@@ -107,13 +107,54 @@ function foldSpacing(text: string): string {
   return text.replace(/\s+/g, " ").replace(/(?<![\p{L}])\p{L}(?: \p{L}(?![\p{L}])){2,}/gu, (run) => run.replace(/ /g, ""));
 }
 
-/** A heading under which the reasoning starts, where the stored výrok runs on into it. */
-const REASONING = /^(?:o\s*d\s*ů\s*v\s*o\s*d\s*n\s*ě\s*n\s*í|poučení|vymezení věci|podání účastníků|shrnutí|předmět (?:řízení|sporu)|skutkov[ýáé])[^.]{0,80}$/iu;
+/** A heading under which the reasoning starts, where the stored výrok runs on into it ("Odůvodnění", "I. Vymezení věci"). */
+const REASONING =
+  /^(?:[IVX]{1,5}\.|\d{1,2}\.|[A-Z]\))?\s*(?:o\s*d\s*ů\s*v\s*o\s*d\s*n\s*ě\s*n\s*í|poučení|vymezení (?:věci|sporu)|podání účastníků|shrnutí|rekapitulace|předmět (?:řízení|sporu|věci)|obsah žaloby|skutkov[ýáé])[^.]{0,80}$/iu;
+/**
+ * A title numbered "I.": the reasoning's first heading ("I. Dosavadní průběh
+ * řízení"), or the first article of a settlement the výrok approves. A point
+ * of a výrok is a sentence — it has its "se", "je", "nemá" and a full stop,
+ * or goes on in the next line.
+ */
+const TITLE = /^I\.\s+\p{Lu}[^.;:!?]{2,90}$/u;
+const SENTENCE_WORD = /(?<![\p{L}])(?:se|je|jsou|není|nejsou|má|nemá|mají|nemají|soud)(?![\p{L}])/iu;
+const NEXT_STARTS = /^(?:\p{Lu}|\d{1,3}\.\s|\[\d)/u;
 
-function withoutReasoning(verdict: string): string {
-  const lines = verdict.split(/\r?\n/);
-  const at = lines.findIndex((line, i) => i > 0 && REASONING.test(line.trim()));
-  return at < 0 ? verdict : lines.slice(0, at).join("\n");
+function isTitle(line: string, next: string | undefined): boolean {
+  return TITLE.test(line) && !/[,\-–]$/.test(line) && !SENTENCE_WORD.test(line) && next !== undefined && NEXT_STARTS.test(next);
+}
+
+/**
+ * justice.cz gives the výrok as a part of its own, so nothing runs on into
+ * it — a title there is an article of a contract the výrok words ("I.
+ * Předmět smlouvy"), and the výrok goes on after it.
+ */
+function withoutReasoning(verdict: string, source?: MirrorSource): string {
+  const lines = verdict.split(/\r?\n/).map((line) => line.trim());
+  const filled = lines.map((line, i) => ({ line, i })).filter((l) => l.line);
+  const at = filled.find((l, n) => n > 0 && (REASONING.test(l.line) || (source !== "justice" && isTitle(l.line, filled[n + 1]?.line))));
+  return at ? lines.slice(0, at.i).join("\n") : verdict;
+}
+
+/** The clerk's certificate a page of the copy ends with: its "potvrzuje" is no outcome. */
+const CERTIFICATE = /shodu\s+s\s+prvopisem\s+potvrzuj[eí]/giu;
+
+/**
+ * What a výrok quotes — the words of a statute it sets aside, the wording of
+ * the decision before it, the new wording it gives — is not what it decides:
+ * „…“ is left out (from the innermost), and "…" where the marks pair up. A
+ * comma the quotation ends with stays, it closes the clause around it
+ * ("…, jíž se domáhala „…,“ se mění tak, že …").
+ */
+function withoutQuotations(verdict: string): string {
+  const left = (quoted: string) => (/[,;]\s*.$/su.test(quoted) ? " …," : " … ");
+  let text = verdict;
+  for (let pass = 0; pass < 4; pass++) {
+    const next = text.replace(/„[^„“”"]*[“”"]/gu, left);
+    if (next === text) break;
+    text = next;
+  }
+  return (text.match(/"/g)?.length ?? 0) % 2 === 0 ? text.replace(/"[^"]*"/g, left) : text;
 }
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"];
@@ -125,8 +166,8 @@ const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"
  * co do částky … zamítá." / the costs), a line that starts in lower case
  * belonging to the one before. Pure.
  */
-export function verdictPoints(stored: string): string[] {
-  const verdict = withoutReasoning(stored);
+export function verdictPoints(stored: string, source?: MirrorSource): string[] {
+  const verdict = withoutQuotations(withoutReasoning(stored, source).replace(CERTIFICATE, " "));
   const text = foldSpacing(verdict).trim();
   if (!text) return [];
   const starts: number[] = [];
@@ -174,16 +215,25 @@ const SIDE_REACH = 160;
  * there are no word boundaries to lean on.
  */
 const VERBS: Array<[RegExp, OutcomeCode]> = [
-  [/odmít(?:á|ají)/u, "odmitnuto"],
-  [/zamít(?:á|ají)/u, "zamitnuto"],
-  [/zrušuj[eí]|seruší|(?<!po|pře|z|na|vy|od)ruší(?:se|avěc|vč|vrozsahu|vevýro|[.,;:]|$)|jenicotn|jsounicotn|vyslovujenicotnost/u, "zruseno"],
-  [/(?<!po)zastavuj[eí]/u, "zastaveno"],
-  [/potvrzuj[eí]/u, "potvrzeno"],
-  [/(?<!tím)semění|mění(?:jen)?(?:tak|vtom|následovně|potud)/u, "zmeneno"],
+  [/(?<!ne)odmít(?:á|ají(?!cí))/u, "odmitnuto"],
+  [/(?<!ne)zamít(?:á|ají(?!cí))/u, "zamitnuto"],
+  [/(?<!ne)zrušuj(?:e|í(?!cí))|seruší|(?<!po|pře|z|na|vy|od|ne)ruší(?:se|avěc|vč|vrozsahu|vevýro|[.,;:]|$)|jenicotn|jsounicotn|vyslovujenicotnost/u, "zruseno"],
+  [/(?<!po|ne)zastavuj(?:e|í(?!cí))/u, "zastaveno"],
+  [/(?<!ne)potvrzuj(?:e|í(?!cí))/u, "potvrzeno"],
+  // "jmění tak", "se nemění", "tím se mění" are no change of a decision.
+  [/(?<!tím)semění|(?<!ne|j|z|rozu)mění(?:jen)?(?:tak|vtom|následovně|potud)/u, "zmeneno"],
   [/(?<!ne)vyhovuje|(?<!ne)byl[ao]?porušen|(?<!ne)bylyporušen|(?<!ne)porušil[aoy]?(?:ústav|základ|právo|čl)/u, "vyhoveno"],
   [/jevin(?:en|na)|jsouvinn?i|uznávávinn|uznávajívinn|schvalujedohod\p{L}*ovině/u, "vina"],
-  [/zprošťuj[eí]/u, "zprosteni"],
+  [/zprošťuj(?:e|í(?!cí))/u, "zprosteni"],
 ];
+/** An acquittal names what it acquits of; a guardian or an advocate "se zprošťuje" of an office. */
+const ACQUITTAL = /obžalob|napotrestání|kárn|obvinění|trestníhooznámení|§226|§19odst\.2|zavinu|zprošťuj[eí](?:se)?(?:včásti)?návrhu/u;
+/**
+ * The ÚS grants, dismisses, rejects, discontinues and sets aside. It upholds
+ * and changes nothing and tries nobody: such words in its výrok describe the
+ * decisions and statutes brought before it ("zákon, kterým se mění …").
+ */
+const NOT_OF_US: ReadonlySet<OutcomeCode> = new Set(["potvrzeno", "zmeneno", "vina", "zprosteni"]);
 /** What a court does with a decision brought before it. */
 const REVIEW: ReadonlySet<OutcomeCode> = new Set(["potvrzeno", "zmeneno", "zruseno"]);
 /** After "se mění tak, že" comes the new wording of the changed výrok; of the verbs there only these still speak of the contested decision ("jinak se potvrzuje"). */
@@ -196,14 +246,14 @@ const AFTER_CHANGE: ReadonlySet<OutcomeCode> = new Set(["potvrzeno", "zruseno"])
  * the administrative ones.
  */
 const GRANTED =
-  /(?<!není|nejsou|nebyl|nebyla|nebyli)povin(?:en|na|ni|ny|no)(?!ost)|seukládá|ukládásepovinnost|určujese,?že(?!věc)|seurčuje,?že(?!věc)|serozvádí|rozvádíse|senařizuje|nařizujese|soudnařizuje|právněneúčinn|se(?:zvyšuje|snižuje)|(?:zvyšuje|snižuje)se|senahrazuje|nahrazujese|sezřizuje|zřizujese|sevypořádává|vypořádáváse|sezakazuje|zakazujese|přikazuj[eí]\p{L}{0,400}do(?:výlučného|podílového)?(?:spolu)?vlastnictví|do(?:výlučného|podílového)?(?:spolu)?vlastnictví\p{L}{0,400}přikazuj[eí]/u;
+  /(?<!není|nejsou|nebyl|nebyla|nebyli)povin(?:en|na|ni|ny|no)(?!ost)|seukládá|ukládásepovinnost|určujese,?že(?!věc)|seurčuje,?že(?!věc)|serozvádí|rozvádíse|senařizuje|nařizujese|soudnařizuje|právněneúčinn|se(?:zvyšuje|snižuje)|(?:zvyšuje|snižuje)se|senahrazuje|nahrazujese|soudnahrazuje|nahrazuje(?:projev|souhlas)|uzavírá(?:se)?(?:následující|tato|kupní|darovací|smlouva)|sezřizuje|zřizujese|sevypořádává|vypořádáváse|sezakazuje|zakazujese|přikazuj[eí]\p{L}{0,400}do(?:výlučného|podílového)?(?:spolu)?vlastnictví|do(?:výlučného|podílového)?(?:spolu)?vlastnictví\p{L}{0,400}přikazuj[eí]/u;
 /**
  * An administrative court grants the action: the authority is ordered to
  * decide or to stop, its interference is declared unlawful. Money it orders
  * to be paid is costs, however they are named.
  */
 const GRANTED_ADMIN =
-  /seukládá|ukládásepovinnost|určujese,?že(?!věc)|seurčuje,?že(?!věc)|(?<!ne)(?:byl[ao]?|je)nezákonn|sezakazuje|zakazujese|(?<!není|nejsou)povin(?:en|na|ni|ny|no)[\p{L}\d,.]{0,80}?(?:vydat|rozhodnout|obnovit|zdržet|upustit|ukončit|poskytnout|umožnit)/u;
+  /seukládá|ukládásepovinnost|ukládážalované(?:mu)?,?aby|určujese,?že(?!věc)|seurčuje,?že(?!věc)|(?<!ne)(?:byl[ao]?|je)nezákonn|sezakazuje|zakazujese|(?<!není|nejsou)povin(?:en|na|ni|ny|no)[\p{L}\d,.]{0,80}?(?:vydat|rozhodnout|obnovit|zdržet|upustit|ukončit|poskytnout|umožnit)/u;
 /** A point about costs names them at its start; further on they follow what the point decides. */
 const COSTS_REACH = 200;
 /** The petition quoted before it is dismissed: "Žaloba, aby žalovaný byl povinen zaplatit …, se zamítá". */
@@ -228,14 +278,80 @@ function compact(text: string): string {
   return text.toLowerCase().replace(/\s+/g, "");
 }
 
+/** A relative clause describes the decision or the statute the point is about: "…, kterým se mění zákon …", "v části, v níž potvrzuje …". */
+const RELATIVE = /(?<![\p{L}])(?:kter(?:ý|á|é|ého|ému|ém|ým|ou|ých|ými)|jenž|jež|jímž|jíž|jimiž|jemuž|jehož|jejíž|jejichž|němž|níž|nichž|nímž|nimiž|pokud\s+(?:jím|jí|jimi)|což)(?![\p{L}])/giu;
+/** Before a full stop these do not end a sentence. */
+const ABBREVIATION = /(?:(?:^|[^\p{L}])(?:\p{L}|č|čl|sp|zn|čj|ul|nám|tř|sv|pí|nar|ust|tzv|resp|např|popř|spol|odst|písm|bod|tr|obč|JUDr|Mgr|Ing|Bc|MUDr|PhDr|RNDr|PaedDr|Dr|Ph|prof|doc|kat|parc|poz|st|úz)|(?:^|[^\p{L}\d])\d{1,2})$/u;
+
+/** Where the clause that opens at `from` ends: its comma, a colon, the bracket it stands in, or the full stop of its sentence. */
+function clauseEnd(point: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < point.length; i++) {
+    const ch = point[i];
+    if (ch === "(") depth++;
+    else if (ch === ")" && --depth < 0) return i;
+    else if (ch === ";" || ch === ":") return i;
+    // "7.500.000,- Kč" and "2 049,76 Kč" are sums.
+    else if (ch === "," && !(/\d/.test(point[i - 1] ?? "") && /[\d\-–]/.test(point[i + 1] ?? ""))) return i;
+    else if (ch === "." && /^(?:\s|$)/.test(point.slice(i + 1, i + 2)) && !ABBREVIATION.test(point.slice(Math.max(0, i - 8), i))) return i;
+  }
+  return point.length;
+}
+
+/** What the clause says was decided: "…, že se žaloba zamítá". */
+const GOVERNED = /^,\s*(?:a\s+)?(?:že|aby)(?![\p{L}])/iu;
+/**
+ * A predicate of its own — a participle ("kterou se žalobce domáhal", "jímž
+ * byla žaloba zamítnuta"), a verb of asking: what the clause says is said by
+ * then, and a verb of the výrok that still follows without a comma is the
+ * výrok's own ("Žaloba, kterou se žalobce domáhal zaplacení 500 Kč se zamítá.").
+ */
+const NO_PARTICIPLE = "čísl[oa]|sídl[oa]|díl[oa]?|podíly?|úkoly?|cíl|sál|úhel|kol[ao]|účel|titul|smysl|úmysl|průmysl|materiál|kapitál|originál|protokol|areál|manžel|kostel|hotel|\\p{Ll}+tel";
+const PREDICATE = new RegExp(
+  `(?<![\\p{L}])(?:byl[aoyi]?|(?!(?:${NO_PARTICIPLE})(?![\\p{L}]))\\p{Ll}{2,}l[aoiy]?|domáh\\p{Ll}+|požaduj\\p{Ll}+|žád(?:á|ají)|navrhuj\\p{Ll}+)(?![\\p{L}])`,
+  "u",
+);
+
+/**
+ * The point with the verbs of its relative clauses blanked, letter for
+ * letter (the positions in the compacted text stay): a clause up to its
+ * comma or to its own predicate, and likewise the "že …" it governs
+ * ("výrok, kterým bylo rozhodnuto tak, že se žaloba zamítá, se zrušuje").
+ */
+function withoutClauses(point: string): string {
+  const chars = [...point];
+  if (chars.length !== point.length) return point;
+  RELATIVE.lastIndex = 0;
+  for (let m = RELATIVE.exec(point); m; m = RELATIVE.exec(point)) {
+    let from = m.index;
+    let opener = m[0].length;
+    let end = clauseEnd(point, from);
+    for (;;) {
+      const own = PREDICATE.exec(point.slice(from + opener, end));
+      const until = own ? from + opener + own.index : end;
+      for (let i = from; i < until; i++) if (!/\s/.test(chars[i])) chars[i] = "·";
+      const governed = GOVERNED.exec(point.slice(end, end + 12));
+      if (!governed) break;
+      from = end;
+      opener = governed[0].length;
+      end = clauseEnd(point, end + 1);
+    }
+    RELATIVE.lastIndex = Math.max(end, m.index + 1);
+  }
+  return chars.join("");
+}
+
 /** What one point of a výrok says: its outcomes, or that it is about costs, a side request, or nothing the rules read. */
 function readPoint(point: string, source: MirrorSource): OutcomeCode[] | "costs" | "side" | "unread" {
   const opening = point.slice(0, SIDE_REACH);
   if (CORRECTION.test(opening)) return "side";
   const text = compact(point);
+  const stated = compact(withoutClauses(point));
   const hits: Array<{ code: OutcomeCode; at: number }> = [];
   for (const [verb, code] of VERBS) {
-    const m = verb.exec(text);
+    if (source === "us" && NOT_OF_US.has(code)) continue;
+    if (code === "zprosteni" && !ACQUITTAL.test(text)) continue;
+    const m = verb.exec(stated);
     if (m) hits.push({ code, at: m.index });
   }
   hits.sort((a, b) => a.at - b.at);
@@ -277,7 +393,7 @@ export interface VerdictReading {
 
 /** A výrok read point by point; null for an empty one or a whole decision stored as its výrok. Pure. */
 export function readVerdict(verdict: string, source: MirrorSource): VerdictReading | null {
-  const points = verdictPoints(verdict);
+  const points = verdictPoints(verdict, source);
   if (!points.length || NOT_A_VERDICT.test(compact(points[0].slice(0, 900)))) return null;
   // An unnumbered correcting ruling goes on to quote what it corrects, paragraph after paragraph.
   if (CORRECTION.test(points[0].slice(0, SIDE_REACH)) && !points.some((point) => /^II\.\)?\s/u.test(point))) return { codes: [], unread: 0 };
