@@ -17,6 +17,12 @@
  * outcome is recognised, with no word of the court either, is "jine" too —
  * never a guess.
  *
+ * Only what the výrok itself decides counts. What it quotes („…“), what a
+ * relative clause says of the contested decision or of a statute ("…, kterým
+ * se mění zákon …", "v části, v níž bylo rozhodnuto, že se žaloba zamítá"),
+ * a participle ("v potvrzujícím výroku"), a verb denied ("se neodmítá") and
+ * the reasoning a stored výrok runs on into are left out.
+ *
  * Pure — unit-tested (tests/mirror-outcome.test.ts).
  */
 
@@ -112,9 +118,8 @@ const REASONING =
   /^(?:[IVX]{1,5}\.|\d{1,2}\.|[A-Z]\))?\s*(?:o\s*d\s*ů\s*v\s*o\s*d\s*n\s*ě\s*n\s*í|poučení|vymezení (?:věci|sporu)|podání účastníků|shrnutí|rekapitulace|předmět (?:řízení|sporu|věci)|obsah žaloby|skutkov[ýáé])[^.]{0,80}$/iu;
 /**
  * A title numbered "I.": the reasoning's first heading ("I. Dosavadní průběh
- * řízení"), or the first article of a settlement the výrok approves. A point
- * of a výrok is a sentence — it has its "se", "je", "nemá" and a full stop,
- * or goes on in the next line.
+ * řízení"), whatever it is called. A point of a výrok is a sentence — it has
+ * its "se", "je", "nemá" and a full stop, or goes on in the next line.
  */
 const TITLE = /^I\.\s+\p{Lu}[^.;:!?]{2,90}$/u;
 const SENTENCE_WORD = /(?<![\p{L}])(?:se|je|jsou|není|nejsou|má|nemá|mají|nemají|soud)(?![\p{L}])/iu;
