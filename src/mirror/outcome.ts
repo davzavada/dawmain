@@ -121,11 +121,12 @@ const REASONING =
  * řízení"), whatever it is called. A point of a výrok is a sentence — it has
  * its "se", "je", "nemá" and a full stop, or goes on in the next line.
  */
-const TITLE = /^I\.\s+\p{Lu}[^.;:!?]{2,90}$/u;
+const TITLE = /^I\.\s+\p{Lu}\p{Ll}[^.;:!?\d]{1,90}$/u;
 const SENTENCE_WORD = /(?<![\p{L}])(?:se|je|jsou|není|nejsou|má|nemá|mají|nemají|soud)(?![\p{L}])/iu;
 const NEXT_STARTS = /^(?:\p{Lu}|\d{1,3}\.\s|\[\d)/u;
 
-function isTitle(line: string, next: string | undefined): boolean {
+/** Is `line` (trimmed) such a title, `next` being the line with text after it? Also where the výrok's own end is looked for (structure.ts). */
+export function isReasonsTitle(line: string, next: string | undefined): boolean {
   return TITLE.test(line) && !/[,\-–]$/.test(line) && !SENTENCE_WORD.test(line) && next !== undefined && NEXT_STARTS.test(next);
 }
 
@@ -137,7 +138,7 @@ function isTitle(line: string, next: string | undefined): boolean {
 function withoutReasoning(verdict: string, source?: MirrorSource): string {
   const lines = verdict.split(/\r?\n/).map((line) => line.trim());
   const filled = lines.map((line, i) => ({ line, i })).filter((l) => l.line);
-  const at = filled.find((l, n) => n > 0 && (REASONING.test(l.line) || (source !== "justice" && isTitle(l.line, filled[n + 1]?.line))));
+  const at = filled.find((l, n) => n > 0 && (REASONING.test(l.line) || (source !== "justice" && isReasonsTitle(l.line, filled[n + 1]?.line))));
   return at ? lines.slice(0, at.i).join("\n") : verdict;
 }
 

@@ -55,6 +55,40 @@ describe("sections by their opening lines", () => {
     expect(verdictText(nd, s)).toBe("Věc se přikazuje Okresnímu soudu v Liberci.");
   });
 
+  it("ends the výrok where a krajský soud opens its reasons with a title numbered like the points", () => {
+    const ks = [
+      "Krajský soud v Hradci Králové rozhodl samosoudkyní JUDr. A. B. ve věci žalobce C. D., proti žalovanému Ministerstvu vnitra, o žalobě proti rozhodnutí žalovaného, takto:",
+      "I. Žaloba se zamítá.",
+      "II. Žádný z účastníků nemá právo na náhradu nákladů řízení.",
+      "I. Vymezení věci",
+      "",
+      "1. Žalobce se žalobou domáhal zrušení rozhodnutí žalovaného.",
+      "",
+      "II. Posouzení věci soudem",
+      "",
+      "2. Žaloba není důvodná.",
+      "",
+      "Poučení: Proti tomuto rozsudku lze podat kasační stížnost.",
+      "",
+      "Opravné usnesení: v záhlaví se opravuje příjmení samosoudkyně.",
+      "Odůvodnění:",
+      "Soud rozhodl o žalobě výše uvedeným rozsudkem.",
+    ].join("\n");
+    const s = deriveStructure(ks);
+    expect(verdictText(ks, s)).toBe("I. Žaloba se zamítá.\nII. Žádný z účastníků nemá právo na náhradu nákladů řízení.");
+    const reasons = s.sections.find((x) => x.kind === "oduvodneni");
+    expect(reasons && part(ks, reasons).startsWith("I. Vymezení věci")).toBe(true);
+    expect(s.headings.map((h) => h.text)).toEqual(["I. Vymezení věci", "II. Posouzení věci soudem"]);
+    expect(s.paragraphs.map((p) => p.num)).toEqual(["1", "2"]);
+  });
+
+  it("keeps a výrok whose points only restart, or which a page's header interrupts", () => {
+    const restart = "Krajský soud rozhodl takto:\nI. Rozhodnutí žalovaného se zrušuje.\nI. Věc se vrací žalovanému k dalšímu řízení.\nII. Žalovaný je povinen zaplatit žalobci náklady řízení.\nOdůvodnění:\nŽalobce napadl rozhodnutí.";
+    expect(verdictText(restart, deriveStructure(restart))?.endsWith("náklady řízení.")).toBe(true);
+    const header = "Ústavní soud rozhodl takto:\nI. Rozsudek Městského soudu v Praze se zrušuje.\nI. ÚS 199/97\nII. Ve zbytku se ústavní stížnost odmítá.\nOdůvodnění:\nStěžovatelka napadla rozsudek.";
+    expect(verdictText(header, deriveStructure(header))?.endsWith("II. Ve zbytku se ústavní stížnost odmítá.")).toBe(true);
+  });
+
   it("leaves out what it cannot find, and puts a dissent apart", () => {
     // A Sbírka excerpt: the reasons without the výrok.
     expect(kinds("Z odůvodnění:\nSoud prvního stupně rozhodl.")).toEqual(["oduvodneni"]);
