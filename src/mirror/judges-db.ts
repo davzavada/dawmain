@@ -9,8 +9,8 @@ import type { MirrorSource } from "./types";
 /**
  * `mirror judges`: decision_judge of every decision of a source whose
  * judge_state is missing, from another text or an older extractor
- * (migration 0023). No request leaves the server. One transaction per
- * decision, so it can stop and run again.
+ * (migration 0023). No request leaves the server. One transaction per batch
+ * of decisions, so it can stop and run again.
  *
  * The záhlaví names the bench in the genitive; the names in the nominative
  * come from signatures and the courts' records. So the first run over a
@@ -52,30 +52,34 @@ export function judgeMeta(source: MirrorSource, sourceMeta: Record<string, unkno
   }
 }
 
-/** Replace a decision's judges and record what they came from. */
-export async function writeJudges(tx: Queryable, decisionId: number, textSha: string | null, judges: Judge[]): Promise<void> {
-  await tx.query("DELETE FROM mirror.decision_judge WHERE decision_id = $1", [decisionId]);
-  if (judges.length) {
+/** Replace the judges of the given decisions and record what they came from — one statement each for a whole batch. */
+export async function writeJudges(tx: Queryable, decisions: Array<{ id: number; textSha: string | null; judges: Judge[] }>): Promise<void> {
+  if (!decisions.length) return;
+  const ids = decisions.map((d) => d.id);
+  await tx.query("DELETE FROM mirror.decision_judge WHERE decision_id = ANY($1::bigint[])", [ids]);
+  const rows = decisions.flatMap((d) => d.judges.map((judge, i) => ({ id: d.id, ord: i + 1, judge })));
+  if (rows.length) {
     await tx.query(
       `INSERT INTO mirror.decision_judge (decision_id, ord, name, name_key, surname_key, role, rapporteur, via, resolved)
-       SELECT $1, * FROM unnest($2::smallint[], $3::text[], $4::text[], $5::text[], $6::text[], $7::boolean[], $8::text[], $9::boolean[])`,
+       SELECT * FROM unnest($1::bigint[], $2::smallint[], $3::text[], $4::text[], $5::text[], $6::text[], $7::boolean[], $8::text[], $9::boolean[])`,
       [
-        decisionId,
-        judges.map((_, i) => i + 1),
-        judges.map((j) => j.name),
-        judges.map((j) => j.key),
-        judges.map((j) => j.key.split(" ")[0]),
-        judges.map((j) => j.role),
-        judges.map((j) => j.rapporteur),
-        judges.map((j) => j.via),
-        judges.map((j) => j.resolved),
+        rows.map((r) => r.id),
+        rows.map((r) => r.ord),
+        rows.map((r) => r.judge.name),
+        rows.map((r) => r.judge.key),
+        rows.map((r) => r.judge.key.split(" ")[0]),
+        rows.map((r) => r.judge.role),
+        rows.map((r) => r.judge.rapporteur),
+        rows.map((r) => r.judge.via),
+        rows.map((r) => r.judge.resolved),
       ],
     );
   }
   await tx.query(
-    `INSERT INTO mirror.judge_state (decision_id, text_sha256, version) VALUES ($1, $2, $3)
+    `INSERT INTO mirror.judge_state (decision_id, text_sha256, version)
+     SELECT *, $3::int FROM unnest($1::bigint[], $2::text[])
      ON CONFLICT (decision_id) DO UPDATE SET text_sha256 = EXCLUDED.text_sha256, version = EXCLUDED.version, done_at = now()`,
-    [decisionId, textSha, JUDGES_VERSION],
+    [ids, decisions.map((d) => d.textSha), JUDGES_VERSION],
   );
 }
 
@@ -137,23 +141,28 @@ export async function judgesSource(ctx: ReindexContext, source: MirrorSource, di
       [source, lastId, JUDGES_VERSION, BATCH],
     );
     if (rows.length === 0) return;
-    for (const r of rows) {
-      if (ctx.shouldStop?.() || counts.fetched + counts.failed - start >= limit) return;
+    const room = limit - (counts.fetched + counts.failed - start);
+    if (room <= 0) return;
+    const read: Array<{ id: number; textSha: string | null; judges: Judge[] }> = [];
+    let failed = 0;
+    for (const r of rows.slice(0, room)) {
       const id = Number(r.id);
       lastId = id;
       try {
         const sections = typeof r.sections === "string" ? (JSON.parse(r.sections) as Section[]) : r.sections;
         const raw = r.gz?.length ? gunzipSync(r.gz) : null;
         const { judges } = judgesOf({ source, body: r.body, ...judgeSpans(r.body, sections), meta: judgeMeta(source, r.source_meta, raw), dictionary });
-        await ctx.db.transaction((tx) => writeJudges(tx, id, r.text_sha256, judges));
-        counts.fetched++;
-        if (judges.length) counts.changed++;
+        read.push({ id, textSha: r.text_sha256, judges });
       } catch (error) {
-        counts.failed++;
+        failed++;
         ctx.log(`${source}: soudci ${id}: ${error instanceof Error ? error.message : String(error)}`);
       }
-      await ctx.progress?.(counts);
     }
+    await ctx.db.transaction((tx) => writeJudges(tx, read));
+    counts.fetched += read.length;
+    counts.changed += read.filter((d) => d.judges.length).length;
+    counts.failed += failed;
+    await ctx.progress?.(counts);
     ctx.log(`${source}: soudci — ${counts.fetched} rozhodnutí`);
   }
 }
