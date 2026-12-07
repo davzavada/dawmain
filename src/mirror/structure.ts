@@ -1,5 +1,6 @@
 import { justiceSectionTexts } from "@/src/sources/justice";
 import { findDissents } from "./index";
+import { isReasonsTitle } from "./outcome";
 
 /**
  * The parts of a decision's text: záhlaví, výrok, odůvodnění, poučení,
@@ -127,8 +128,13 @@ export function deriveStructure(body: string, given?: Section[]): Structure {
       ? null
       : all.find((l) => within(l) && takto && l.start > takto.start && l.text.length < 300 && /odůvodnění:$/.test(l.folded) && !ODUVODNENI.test(l.folded));
     const inlineAt = inline ? inline.start + inline.text.search(/O\s*d\s*ů\s*v\s*o\s*d\s*n\s*ě\s*n\s*í\s*:\s*$/i) : -1;
-    const oduvStart = oduv ? oduv.start : inline && inlineAt >= inline.start ? inlineAt : null;
+    const announced = oduv ? oduv.start : inline && inlineAt >= inline.start ? inlineAt : null;
     const poucStart = pouc ? pouc.start : null;
+    // The krajské soudy write no "Odůvodnění" over their reasons: they open with a heading numbered like
+    // the výrok's points ("I. Žaloba se zamítá. II. … I. Vymezení věci"), and the reasons start there.
+    const untitled = vyrokStart !== null ? skipBlank(body, vyrokStart) : null;
+    const titled = untitled !== null ? reasonsTitleAt(body, untitled, Math.min(mainEnd, ...[announced, poucStart].filter((e): e is number => e !== null && e > untitled))) : null;
+    const oduvStart = titled ?? announced;
     const cut = (from: number, ...ends: Array<number | null>) => trimEnd(Math.min(mainEnd, ...ends.filter((e): e is number => e !== null && e > from)));
     sections = [];
     const firstPart = [vyrokStart !== null ? takto!.start : null, oduvStart, poucStart].filter((x): x is number => x !== null);
@@ -167,6 +173,20 @@ function vyrokBlocksEnd(body: string, start: number): number {
     end = start + block.index + block[0].length;
   }
   return end;
+}
+
+/** The first line in [start, end) that is a title numbered "I." (isReasonsTitle), the výrok's first line apart; null when there is none. */
+function reasonsTitleAt(body: string, start: number, end: number): number | null {
+  const found: Array<{ at: number; text: string }> = [];
+  let at = start;
+  for (const line of body.slice(start, end).split("\n")) {
+    if (line.trim()) found.push({ at, text: line.trim() });
+    at += line.length + 1;
+  }
+  // The line after the last one of the range decides too.
+  const after = body.slice(end).split("\n").find((line) => line.trim())?.trim();
+  const title = found.find((line, i) => i > 0 && isReasonsTitle(line.text, found[i + 1]?.text ?? after));
+  return title ? title.at : null;
 }
 
 function skipBlank(body: string, at: number): number {

@@ -116,6 +116,80 @@ describe("the outcomes a výrok states", () => {
   });
 });
 
+describe("what a výrok only describes", () => {
+  it("does not take a participle for the verb", () => {
+    expect(codes("Rozsudek Vrchního soudu v Praze ze dne 30. října 2008, č. j. 11 Cmo 161/2008-115, se v potvrzující části týkající se zaplacení 7.500.000,- Kč zrušuje a věc se vrací tomuto soudu k dalšímu řízení.")).toEqual(["zruseno"]);
+    expect(codes("I. Dovolání proti měnícímu výroku rozsudku Krajského soudu v Ostravě ze dne 6. srpna 2007, č. j. 8 Co 276/2007-76, se zamítá; dovolání proti potvrzujícímu výroku téhož rozsudku se odmítá.")).toEqual(["zamitnuto", "odmitnuto"]);
+    expect(codes("Podle § 265k odst. 1, 2 tr. ř. se zrušuje ve zprošťující části usnesení Městského soudu v Praze ze dne 8. 7. 2008, sp. zn. 5 To 251/2008.")).toEqual(["zruseno"]);
+    expect(codes("I. Rozsudek okresního soudu se v části výroku II zamítající žalobu v požadavku na zaplacení 525,45 Kč potvrzuje.", "justice")).toEqual(["potvrzeno"]);
+  });
+
+  it("does not take a verb denied for the verb", () => {
+    expect(codes("Usnesení okresního soudu se mění takto: Odvolání žalovaného doručené soudu dne 17. 4. 2013 se neodmítá.")).toEqual(["zmeneno"]);
+    expect(codes("I. Volba kandidáta J. N. je neplatná.\nII. Počet mandátů volebních stran získaných ve volbách se nemění.", "nss")).toEqual([]);
+  });
+
+  it("leaves out the clause that says what the contested decision or the statute did", () => {
+    expect(codes("I. Ústavní stížnost se odmítá.\nII. Návrh na zrušení zákona č. 420/2010 Sb., kterým se mění zákon č. 180/2005 Sb., o podpoře výroby elektřiny z obnovitelných zdrojů energie, se odmítá.", "us")).toEqual(["odmitnuto"]);
+    expect(
+      codes("I. Rozhodnutí žalovaného ze dne 26. 5. 2020, č. j. 1234/2020, se v rozsahu, v němž zamítá odvolání žalobce a potvrzuje část rozhodnutí Celního úřadu pro Liberecký kraj ze dne 2. 3. 2020, zrušuje a věc se vrací žalovanému k dalšímu řízení.", "nss"),
+    ).toEqual(["zruseno"]);
+    expect(
+      codes(
+        "Rozsudek Vrchního soudu v Praze ze dne 18. listopadu 1998, č. j. 1 Cmo 573/97-49, se v části, v níž bylo vysloveno, že rozsudek soudu prvního stupně se mění tak, že žaloba na zaplacení 467.775,- Kč a smluvní pokuty ve výši 1,000.000,- Kč se zamítá, a ve výrocích o náhradě nákladů řízení, zrušuje a věc se vrací tomuto soudu k dalšímu řízení.",
+      ),
+    ).toEqual(["zruseno"]);
+    expect(codes("I. Dovolání proti výroku I. usnesení Krajského soudu v Praze ze dne 23. 1. 2003, č. j. 20 Co 23/2003-77, jímž se mění usnesení Okresního soudu Praha - západ tak, že se výkon nařizuje pro 1.000,- Kč, se zamítá; jinak se dovolání odmítá.")).toEqual(["zamitnuto", "odmitnuto"]);
+  });
+
+  it("keeps the verb of the výrok that follows a clause without its comma", () => {
+    expect(codes("I. Žalovaná je povinna zaplatit žalobkyni částku 5 000 Kč.\nII. Žaloba se v části, ve které žalobkyně požadovala po žalované zaplacení částky 1 573 Kč zamítá.", "justice")).toEqual(["vyhoveno", "zamitnuto"]);
+    expect(codes("I. Žaloba, kterou se žalobkyně domáhala po žalovaném úhrady částky 18 005 Kč s příslušenstvím se zamítá.\nII. Žalobkyně je povinna uhradit žalovanému na náhradě nákladů řízení částku 5 120 Kč.", "justice")).toEqual(["zamitnuto"]);
+    expect(
+      codes(
+        "I. Rozsudek Městského soudu v Praze ze dne 27. 4. 2023, č. j. 36 Co 165/2021-198, se ve výroku II, pokud jím byla žaloba ohledně zaplacení částky 18 000 Kč s příslušenstvím zamítnuta mění takto: Rozsudek soudu prvního stupně se mění tak, že žalovaná je povinna zaplatit žalobci 72 000 Kč.\nII. Ve zbývajícím rozsahu se dovolání žalobce zamítá.",
+      ),
+    ).toEqual(["zamitnuto", "zmeneno"]);
+    expect(codes("Rozsudek odvolacího soudu (s výjimkou výroků, jimiž byla určena odměna advokátů JUDr. Petra Topinky a JUDr. Kláry Mottlové) se mění takto: Rozsudek Obvodního soudu pro Prahu 1 ze dne 2. prosince 2013 č. j. 23 C 170/2012-66 se potvrzuje.")).toEqual(["potvrzeno", "zmeneno"]);
+  });
+
+  it("leaves out what the výrok quotes", () => {
+    expect(codes("Návrh na zrušení § 5 odst. 2 zákona č. 1/2000 Sb., ve slovech „a rozhodnutí se zrušuje“, se zamítá.", "us")).toEqual(["zamitnuto"]);
+    expect(codes('Návrh na zrušení části ustanovení § 16 odst. 1 zákona č. 117/1995 Sb., ve slovech "na období kalendářního pololetí", se zamítá.', "us")).toEqual(["zamitnuto"]);
+    expect(codes("Usnesení soudu prvního stupně se potvrzuje v tomto správném znění: „Námitka nedostatku pravomoci českých soudů se zamítá.“", "justice")).toEqual(["potvrzeno"]);
+    expect(codes("I. Žaloba, aby soud rozhodl takto: „Vyživovací povinnost otce k synovi se s účinností ke dni 1. 9. 2025 zrušuje.“, se zamítá.\nII. Žalovaný nemá právo na náhradu nákladů řízení.", "justice")).toEqual(["zamitnuto"]);
+    // The comma inside the marks closes the clause before them.
+    expect(codes("I. Rozsudek ze dne 12. 9. 2017, jímž Obvodní soud pro Prahu 4 zamítl žalobu, jíž se žalobkyně domáhala „zrušení nálezu finančního arbitra,“ se mění tak, že návrh žalovaného se zamítá.")).toEqual(["zmeneno"]);
+  });
+
+  it("knows that the ÚS changes and upholds nothing", () => {
+    expect(codes("Datum vyhotovení usnesení 10. ledna 2017 se mění na datum 10. ledna 2018.", "us")).toEqual([]);
+    expect(codes("I. Městský úřad Černošice se zprošťuje funkce opatrovníka vedlejšího účastníka řízení.\nII. Ústavní stížnost se odmítá.", "us")).toEqual(["odmitnuto"]);
+  });
+
+  it("takes an acquittal for one only where it names what it acquits of", () => {
+    expect(codes("Obžalovaný J. N. se podle § 226 písm. b) trestního řádu zprošťuje obžaloby státního zástupce.", "justice")).toEqual(["zprosteni"]);
+    expect(codes("Mgr. L. N., soudní exekutor Exekutorského úřadu Karlovy Vary, se zprošťuje návrhu ministra spravedlnosti ze dne 9. 12. 2011, kterým mu bylo kladeno za vinu, že doručoval osobně.", "nss")).toEqual(["zprosteni"]);
+    expect(codes("I. JUDr. Jana Balounová, advokátka se sídlem náměstí Republiky 2/2, Plzeň, se zprošťuje zastupování žalobce v řízení o žalobě.\nII. Řízení se zastavuje.", "nss")).toEqual(["zastaveno"]);
+  });
+
+  it("stops at the reasoning's first heading and passes the clerk's certificate", () => {
+    const ranOn =
+      "I. Žaloba se zamítá.\nII. Žádný z účastníků nemá právo na náhradu nákladů řízení.\nI. Vymezení věci\n1. Žalobce napadl rozhodnutí, kterým žalovaný zamítl jeho odvolání. Doklad podle něj potvrzuje jeho verzi, a soud proto rozhodnutí zrušuje.";
+    expect(codes(ranOn, "nss")).toEqual(["zamitnuto"]);
+    expect(verdictPoints(ranOn, "nss")).toHaveLength(2);
+    expect(codes("I. Žalovaný je povinen zaplatit žalobkyni částku 48 687 Kč.\nII. Žalovaný je povinen zaplatit žalobkyni náhradu nákladů řízení ve výši 11 853,30 Kč.\nShodu s prvopisem potvrzuje J. N.", "justice")).toEqual(["vyhoveno"]);
+    // justice.cz gives the výrok whole: a title in it is an article of the contract it words, and the výrok goes on.
+    expect(codes("I. Žaloba na nahrazení projevu vůle žalované s uzavřením kupní smlouvy tohoto obsahu:\nI. Předmět smlouvy\nProdávající prodává kupujícímu pozemek.\nse zamítá.", "justice")).toEqual(["zamitnuto"]);
+  });
+
+  it("reads a declaration of will replaced, an order to decide, and no change in a 'jmění tak'", () => {
+    expect(codes("I. Soud nahrazuje projev vůle žalovaného uzavřít s žalobcem tuto smlouvu o převodu pozemků: Převodce převádí na nabyvatele pozemek.\nII. Žádný z účastníků nemá právo na náhradu nákladů řízení.", "justice")).toEqual(["vyhoveno"]);
+    expect(codes("I. Městský soud v Praze ukládá žalovanému, aby v řízení vedeném s žalobcem vydal rozhodnutí ve lhůtě 30 dní od právní moci tohoto rozsudku.", "nss")).toEqual(["vyhoveno"]);
+    expect(codes("I. Soud vypořádává zaniklé společné jmění tak, že do výlučného vlastnictví žalobkyně přikazuje pozemek parc. č. 12.", "justice")).toEqual(["vyhoveno"]);
+  });
+});
+
 describe("the court's own word", () => {
   it("maps justice.cz and the NSS labels to the one vocabulary", () => {
     expect(outcomeFromMeta("justice", { document: { caseResultType: ["ZAMITNUTI", "VYHOVENI"] } })).toEqual({ codes: ["vyhoveno", "zamitnuto"], label: "ZAMITNUTI, VYHOVENI" });
