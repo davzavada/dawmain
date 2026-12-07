@@ -1,5 +1,6 @@
 import { queryIdentKeys } from "@/src/files/index/identifiers";
 import type { Queryable } from "../db/client";
+import { judgeQuery } from "../judges";
 import type { DecisionType, MirrorSource } from "../types";
 
 /**
@@ -7,9 +8,9 @@ import type { DecisionType, MirrorSource } from "../types";
  * carry (it holds the text, the court's source, the decision date, the form
  * and the NS category): the senate or kind of court, the docket registry, the
  * NSS subject area, the day a decision was put on the web, a provision it
- * cites, its own spisová značka. All of them are in `mirror.decision` (and
- * its source_meta, verbatim from the court) or in decision_provision /
- * decision_key.
+ * cites, its own spisová značka, a judge who decided it. All of them are in
+ * `mirror.decision` (and its source_meta, verbatim from the court) or in
+ * decision_provision / decision_key / decision_judge.
  *
  * The mirror used to hand every call with one of these to the live court.
  * Here they become predicates over `mirror.decision`, and a search applies
@@ -45,7 +46,13 @@ export interface MetaFilters {
   ownCase?: string;
   /** ÚS: only decisions published in the Sbírka nálezů a usnesení or the Sbírka zákonů (NALUS names the reference in its citation). */
   inCollection?: boolean;
+  /** A judge who decided it: "Šimáčková", "Kateřina Šimáčková" (either order, titles ignored). */
+  judge?: string;
+  /** With judge: only where they presided, were the soudce zpravodaj, or sat alone. */
+  judgeRole?: JudgeRoleFilter;
 }
+
+export type JudgeRoleFilter = "predseda" | "zpravodaj" | "samosoudce";
 
 /** Most decisions a filter may pass for their ids to go into the BM25 query. */
 export const META_EXACT_MAX = 20_000;
@@ -54,7 +61,7 @@ export const META_EXACT_MAX = 20_000;
 export const REGISTRY_RE = /^\p{L}{1,10}$/u;
 
 export function hasMeta(f: MetaFilters): boolean {
-  return Boolean(f.courtClass || f.registry || f.area || f.publishedFrom || f.publishedTo || f.act || f.ownCase || f.inCollection);
+  return Boolean(f.courtClass || f.registry || f.area || f.publishedFrom || f.publishedTo || f.act || f.ownCase || f.inCollection || f.judge);
 }
 
 const nssOwn = (d: string): string => `${d}.court ILIKE 'Nejvyšší správní soud%'`;
@@ -97,6 +104,17 @@ export function metaPredicates(f: MetaFilters, d: string, params: unknown[]): st
   }
   // "nález sp. zn. Pl. ÚS 24/10 ze dne … (N 52/60 SbNU 625; 94/2011 Sb.)" — the bracket is the collection reference.
   if (f.inCollection) out.push(`(${d}.source = 'us' AND ${d}.source_meta->>'citation' ~ ${bind("[(][^()]*(SbNU|Sb[.])[^()]*[)]")}::text)`);
+  if (f.judge) {
+    const asked = judgeQuery(f.judge);
+    if (!asked) out.push("false");
+    else {
+      // A bench member the mirror could not put into the nominative is stored declined: found by the declined forms.
+      const column = asked.surnameOnly ? "j.surname_key" : "j.name_key";
+      const named = `(${column} = ANY(${bind(asked.keys)}::text[]) OR (NOT j.resolved AND ${column} = ANY(${bind(asked.declined)}::text[])))`;
+      const role = f.judgeRole === "zpravodaj" ? " AND j.rapporteur" : f.judgeRole ? ` AND j.role = ${bind(f.judgeRole)}::text` : "";
+      out.push(`EXISTS (SELECT 1 FROM mirror.decision_judge j WHERE j.decision_id = ${d}.id AND ${named}${role})`);
+    }
+  }
   if (f.ownCase) {
     const keys = queryIdentKeys(f.ownCase).keys.filter((key) => key.startsWith("sz:") || key.startsWith("ecli:"));
     // A značka that yields no key matches nothing — never "no filter".

@@ -4,6 +4,7 @@ import { withHighlight } from "@/src/sources/ns";
 import { DOC_PAGE_CHARS, interleave, uniqueQueries } from "@/src/sources/shared/text";
 import {
   getMirrorDecision,
+  judgesLine,
   markedExcerpt,
   MIRROR_COURTS,
   MirrorRefusal,
@@ -951,6 +952,7 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
     // Right under the značka it belongs on, not below a long právní věta.
     citeLink(link, link !== decision.url),
     decision.court ? `Soud: ${decision.court}` : null,
+    decision.judges?.length ? `Soudci: ${judgesLine(decision.judges)}` : null,
     decision.date ? `Datum rozhodnutí: ${decision.date}` : null,
     decision.form ? `Druh: ${FORM[decision.form] ?? decision.form}` : null,
     decision.category ? `Kategorie: ${decision.category}` : null,

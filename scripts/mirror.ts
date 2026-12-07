@@ -16,6 +16,8 @@
  *   npx tsx scripts/mirror.ts ns-categories [--from 1990-01-01] [--to YYYY-MM-DD] [--days 30]
  *                                                   NS "Kategorie rozhodnutí" of stored decisions from search rows
  *   npx tsx scripts/mirror.ts provisions [--source us] [--limit N]  cited § / články of new, changed or stale decisions
+ *   npx tsx scripts/mirror.ts judges [--source us] [--limit N] [--pending]  the judges of new, changed or stale decisions (no network);
+ *                                                      --pending: again those a fuller dictionary of names may read better
  *                                                   (no network; sync runs it after each source)
  *   npx tsx scripts/mirror.ts status                per-source counts, last run, queue
  *   npx tsx scripts/mirror.ts api                   HTTP API on MIRROR_API_HOST:MIRROR_API_PORT (MIRROR_API_WORKERS processes, default 1)
@@ -35,6 +37,7 @@ import { reindexSource } from "../src/mirror/reindex";
 import { backfillCitations } from "../src/mirror/citations";
 import { backfillStructure } from "../src/mirror/structure-db";
 import { provisionsSource } from "../src/mirror/provisions";
+import { judgesSource, refreshJudgeNames, type JudgesOptions } from "../src/mirror/judges-db";
 import { loadActLookup } from "../src/mirror/legal/lookup";
 import type { ActLookup } from "../src/mirror/legal/provisions";
 import { retrySource, syncSource } from "../src/mirror/sync";
@@ -174,10 +177,23 @@ async function runSync(args: string[]): Promise<number> {
       worst = Math.max(worst, code);
       if (code === EXIT_SOURCE_STOPPED) break; // the source refused us: no retry after a stopped sync
     }
-    // What the sync brought, read for cited provisions (no network).
+    // What the sync brought, read for cited provisions and for its judges (no network).
     worst = Math.max(worst, await runProvisions(source));
+    worst = Math.max(worst, await runJudges(source));
   }
   return worst;
+}
+
+/**
+ * `mirror judges`: decision_judge of new, changed or stale decisions of one
+ * source, read against the names counted so far (judge_name, recounted first).
+ */
+async function runJudges(source: MirrorSource, options: JudgesOptions = {}): Promise<number> {
+  return runTracked(source, "reindex", async (ctx, counts) => {
+    const { dictionary, names } = await refreshJudgeNames(ctx.db);
+    ctx.log(`${source}: soudci — ve slovníku ${names} jmen`);
+    await judgesSource(ctx, source, dictionary, counts, options);
+  });
 }
 
 let actLookup: Promise<ActLookup> | null = null;
@@ -376,6 +392,17 @@ async function main(argv: string[]): Promise<number> {
       for (const source of (only ? [only] : SYNCED_SOURCES) as MirrorSource[]) worst = Math.max(worst, await runProvisions(source, limit));
       return worst;
     }
+    if (command === "judges") {
+      const only = option(args, "--source");
+      if (only && !(MIRROR_SOURCES as readonly string[]).includes(only)) throw new Error(`unknown source ${only}`);
+      const limitArg = option(args, "--limit");
+      const limit = limitArg ? Number(limitArg) : undefined;
+      if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1)) throw new Error("--limit must be a positive integer");
+      let worst = 0;
+      for (const source of (only ? [only] : SYNCED_SOURCES) as MirrorSource[])
+        worst = Math.max(worst, await runJudges(source, { limit, pending: args.includes("--pending") }));
+      return worst;
+    }
     if (command === "sync") return await runSync(args);
     if (command === "acts" && args[0] === "import") return await runActsImport(args.slice(1));
     if (command === "status") {
@@ -385,7 +412,7 @@ async function main(argv: string[]): Promise<number> {
   } finally {
     await closeMirrorPools();
   }
-  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | raw --source us|ns|nss|justice [--limit N] | sync [--source …] [--days N] | acts import | status | api");
+  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | judges [--source …] [--limit N] [--pending] | raw --source us|ns|nss|justice [--limit N] | sync [--source …] [--days N] | acts import | status | api");
   return 2;
 }
 
