@@ -212,8 +212,8 @@ export function filesRowView(summary: SummaryResponse | null): FilesRowView {
   const total = pro.reduce((n, l) => n + (l.counts?.total ?? 0), 0);
   const bytes = pro.reduce((n, l) => n + (l.bytesUsed ?? 0), 0);
   const teams = pro.filter((l) => l.kind === "org").length;
-  const teamNote = teams === 0 ? "" : teams === 1 ? " · včetně týmu" : ` · včetně ${teams} týmů`;
-  if (total > 0) return { desc: bytes > 0 ? `${countDocuments(total)} · ${formatStorageBytes(bytes)}${teamNote}` : `${countDocuments(total)}${teamNote}`, locked: false };
+  const teamNote = teams === 0 ? "" : teams === 1 ? ", včetně týmu" : `, včetně ${teams} týmů`;
+  if (total > 0) return { desc: bytes > 0 ? `${countDocuments(total)}, ${formatStorageBytes(bytes)}${teamNote}` : `${countDocuments(total)}${teamNote}`, locked: false };
   return { desc: "Zatím žádné dokumenty", locked: false };
 }
 
