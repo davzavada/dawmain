@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { decidedParams } from "./decided";
 import { callDeadline } from "@/src/sources/shared/clock";
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
@@ -134,7 +135,7 @@ export function registerNalus(server: McpServer): void {
     {
       title: "Ústavní soud: search NALUS",
       description:
-        "FULL-TEXT search of Czech Constitutional Court decisions (nálezy, usnesení, stanoviska pléna) in NALUS — plus citace (sp. zn. like 'Pl. ÚS 24/10'), ECLI, populární název, contested act (číslo/název/ustanovení — e.g. every decision reviewing zákon č. 106/1999), contested organ, decision/publication dates, only-published filter, relevance sort, and dissent-scope full text. NALUS's číselník filters (judge, dissenting_judge, outcome, petitioner, contested_organ_type, contested_act_kind) do NOT work — NALUS ignores them — and a call that sets one is refused; each hit line names its soudce zpravodaj instead. Czech queries ('§' in a query is dropped — NALUS finds nothing with it). 'queries' searches up to 3 variants IN PARALLEL and merges them round-robin, so every variant is represented ('variant_totals' says what each found; a failed variant is named in 'failed_variants'). Each hit carries an 'sz' identifier for caselaw_get_decision (source: us). read_top: N also returns previews of the N best hits (excerpts around the query; without a query their právní věta). Costs 3 upstream requests per variant; the next page of a single-query search usually 1. The query also reads AND / OR / NOT (capitals), brackets, a prefix* and NEAR (within ten words).",
+        "FULL-TEXT search of Czech Constitutional Court decisions (nálezy, usnesení, stanoviska pléna) in NALUS — plus citace (sp. zn. like 'Pl. ÚS 24/10'), ECLI, populární název, contested act (číslo/název/ustanovení — e.g. every decision reviewing zákon č. 106/1999), contested organ, decision/publication dates, only-published filter, relevance sort, and dissent-scope full text. judge (with judge_role) and outcome are answered from the Dawmain mirror — a judge's decisions, also without a query. NALUS's other číselník filters (dissenting_judge, petitioner, contested_organ_type, contested_act_kind) do NOT work — NALUS ignores them — and a call that sets one is refused. Czech queries ('§' in a query is dropped — NALUS finds nothing with it). 'queries' searches up to 3 variants IN PARALLEL and merges them round-robin, so every variant is represented ('variant_totals' says what each found; a failed variant is named in 'failed_variants'). Each hit carries an 'sz' identifier for caselaw_get_decision (source: us). read_top: N also returns previews of the N best hits (excerpts around the query; without a query their právní věta). Costs 3 upstream requests per variant; the next page of a single-query search usually 1. The query also reads AND / OR / NOT (capitals), brackets, a prefix* and NEAR (within ten words).",
       inputSchema: z.object({
         query: z.string().optional().describe("Czech full-text query (právní věta, výrok, odůvodnění…)."),
         queries: z
@@ -144,7 +145,7 @@ export function registerNalus(server: McpServer): void {
           .describe("Up to 3 query variants searched in parallel and merged round-robin (inflections, synonyms)."),
         case_number: z.string().optional().describe("Citace / sp. zn., e.g. 'Pl. ÚS 24/10' or 'I. ÚS 1169/26'."),
         ecli: z.string().optional().describe("ECLI, e.g. 'ECLI:CZ:US:2026:1.US.1169.26.1'."),
-        judge: z.string().optional().describe(UNSUPPORTED),
+        ...decidedParams,
         dissenting_judge: z.string().optional().describe(UNSUPPORTED),
         popular_name: z.string().optional().describe("Populární název, e.g. 'Data retention'."),
         date_from: isoDate.optional().describe("Decision date from (ISO)."),
@@ -165,7 +166,6 @@ export function registerNalus(server: McpServer): void {
           .boolean()
           .default(false)
           .describe("Extend the full-text query into odlišná stanoviska — e.g. a judge's name plus the topic finds what was argued in dissent."),
-        outcome: z.array(z.string()).max(6).optional().describe(UNSUPPORTED),
         petitioner: z.array(z.string()).max(6).optional().describe(UNSUPPORTED),
         contested_organ_type: z.array(z.string()).max(6).optional().describe(UNSUPPORTED),
         contested_organ: z
