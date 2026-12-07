@@ -9,7 +9,8 @@
  *                                                   without --quarters: from the cursor to today
  *   npx tsx scripts/mirror.ts reindex --source us   rebuild chunks and dissents from the stored text (no network)
  *   npx tsx scripts/mirror.ts citations [--source us]  own keys and cited decisions from the stored chunks (no network)
- *   npx tsx scripts/mirror.ts structure [--source us]  sections, numbered paragraphs, headings and výroky from the stored text (no network)
+ *   npx tsx scripts/mirror.ts structure [--source us]  sections, numbered paragraphs, headings and výroky from the stored text (no network);
+ *                                                      decisions whose sections came out otherwise are stale for outcomes, judges and contested
  *   npx tsx scripts/mirror.ts sync [--source us] [--days 7] [--no-retry]
  *                                                   fetch_queue retry + the last days' publications
  *   npx tsx scripts/mirror.ts acts import [--skip-eu]  act registry from e-Sbírka and Cellar

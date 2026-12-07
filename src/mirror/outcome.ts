@@ -26,6 +26,7 @@
  * Pure — unit-tested (tests/mirror-outcome.test.ts).
  */
 
+import { isReasonsTitle } from "./structure";
 import type { MirrorSource } from "./types";
 
 /** Raised when the rules change: `mirror outcomes` then reads every decision again. */
@@ -117,23 +118,12 @@ function foldSpacing(text: string): string {
 const REASONING =
   /^(?:[IVX]{1,5}\.|\d{1,2}\.|[A-Z]\))?\s*(?:o\s*d\s*ů\s*v\s*o\s*d\s*n\s*ě\s*n\s*í|poučení|vymezení (?:věci|sporu)|podání účastníků|shrnutí|rekapitulace|předmět (?:řízení|sporu|věci)|obsah žaloby|skutkov[ýáé])[^.]{0,80}$/iu;
 /**
- * A title numbered "I.": the reasoning's first heading ("I. Dosavadní průběh
- * řízení"), whatever it is called. A point of a výrok is a sentence — it has
- * its "se", "je", "nemá" and a full stop, or goes on in the next line.
- */
-const TITLE = /^I\.\s+\p{Lu}\p{Ll}[^.;:!?\d]{1,90}$/u;
-const SENTENCE_WORD = /(?<![\p{L}])(?:se|je|jsou|není|nejsou|má|nemá|mají|nemají|soud)(?![\p{L}])/iu;
-const NEXT_STARTS = /^(?:\p{Lu}|\d{1,3}\.\s|\[\d)/u;
-
-/** Is `line` (trimmed) such a title, `next` being the line with text after it? Also where the výrok's own end is looked for (structure.ts). */
-export function isReasonsTitle(line: string, next: string | undefined): boolean {
-  return TITLE.test(line) && !/[,\-–]$/.test(line) && !SENTENCE_WORD.test(line) && next !== undefined && NEXT_STARTS.test(next);
-}
-
-/**
- * justice.cz gives the výrok as a part of its own, so nothing runs on into
- * it — a title there is an article of a contract the výrok words ("I.
- * Předmět smlouvy"), and the výrok goes on after it.
+ * The výrok up to where reasons run on into it: a výrok stored before the
+ * structure told the reasons' first title apart (isReasonsTitle, the rule
+ * structure.ts ends the výrok by). justice.cz gives the výrok as a part of
+ * its own, so nothing runs on into it — a title there is an article of a
+ * contract the výrok words ("I. Předmět smlouvy"), and the výrok goes on
+ * after it.
  */
 function withoutReasoning(verdict: string, source?: MirrorSource): string {
   const lines = verdict.split(/\r?\n/).map((line) => line.trim());
