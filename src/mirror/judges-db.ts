@@ -1,4 +1,5 @@
 import { gunzipSync } from "node:zlib";
+import { courtRecord } from "./court-record";
 import type { Queryable } from "./db/client";
 import type { RunCounts } from "./db/store";
 import { buildDictionary, judgesOf, JUDGES_VERSION, type Judge, type JudgeDictionary } from "./judges";
@@ -35,21 +36,6 @@ export function judgeSpans(body: string, sections: Section[] | null): { head: st
     : body.slice(0, HEAD_FALLBACK);
   const dissents = (sections ?? []).filter((s) => s.kind === "stanovisko").map((s) => s.start);
   return { head, mainEnd: dissents.length ? Math.min(...dissents) : body.length };
-}
-
-/**
- * The court's record of a decision the way metadataJudges reads it. justice.cz
- * names its judge ("solver") in the finaldoc kept in decision_raw; the mirror
- * stores source_meta for few of its decisions. Pure.
- */
-export function judgeMeta(source: MirrorSource, sourceMeta: Record<string, unknown> | null, raw: Uint8Array | null): Record<string, unknown> | null {
-  if (source !== "justice" || !raw?.length) return sourceMeta;
-  try {
-    const doc = JSON.parse(Buffer.from(raw).toString("utf8")) as { metadata?: { solver?: unknown } };
-    return doc.metadata?.solver ? { document: { solver: doc.metadata.solver } } : sourceMeta;
-  } catch {
-    return sourceMeta;
-  }
 }
 
 /** Replace the judges of the given decisions and record what they came from — one statement each for a whole batch. */
@@ -151,7 +137,7 @@ export async function judgesSource(ctx: ReindexContext, source: MirrorSource, di
       try {
         const sections = typeof r.sections === "string" ? (JSON.parse(r.sections) as Section[]) : r.sections;
         const raw = r.gz?.length ? gunzipSync(r.gz) : null;
-        const { judges } = judgesOf({ source, body: r.body, ...judgeSpans(r.body, sections), meta: judgeMeta(source, r.source_meta, raw), dictionary });
+        const { judges } = judgesOf({ source, body: r.body, ...judgeSpans(r.body, sections), meta: courtRecord(source, r.source_meta, raw), dictionary });
         read.push({ id, textSha: r.text_sha256, judges });
       } catch (error) {
         failed++;

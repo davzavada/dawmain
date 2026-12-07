@@ -199,6 +199,8 @@ export interface MirrorSearchParams {
   /** A judge who decided it ("Šimáčková", "Kateřina Šimáčková"), and optionally in what role. */
   judge?: string;
   judgeRole?: "predseda" | "zpravodaj" | "samosoudce";
+  /** How it came out, any of: vyhoveno, zamitnuto, odmitnuto, zastaveno, potvrzeno, zmeneno, zruseno, vina, zprosteni, jine. */
+  outcomes?: string[];
   /** A cited provision: the act ("89/2012", "32016R0679") with an optional provision ("§ 2291"), or one citation the mirror reads ("čl. 6 GDPR"). */
   act?: string;
   provision?: string;
@@ -258,6 +260,7 @@ function searchQuery(params: MirrorSearchParams): URLSearchParams {
   if (params.publishedTo) qs.set("published_to", params.publishedTo);
   if (params.ownCase?.trim()) qs.set("own_case", params.ownCase.trim());
   if (params.inCollection) qs.set("collection", "1");
+  if (params.outcomes?.length) qs.set("outcome", params.outcomes.join(","));
   if (params.judge?.trim()) {
     qs.set("judge", params.judge.trim());
     if (params.judgeRole) qs.set("judge_role", params.judgeRole);
@@ -291,6 +294,8 @@ export interface MirrorDecision {
   citedBy?: MirrorCitedBySummary;
   /** Who decided it, the presiding judge first (absent from an API that predates it). */
   judges?: MirrorJudge[];
+  /** How it came out (absent or null: unknown), with the court's own label where it gives one. */
+  outcome?: { codes: string[]; label: string | null } | null;
   /** The whole text, every page joined; null = the mirror has no text. */
   text: string | null;
 }
@@ -316,6 +321,27 @@ export function judgesLine(judges: MirrorJudge[]): string {
       return `${j.name}${j.resolved ? "" : " [tvar ze záhlaví]"}${roles.length ? ` (${roles.join(", ")})` : ""}`;
     })
     .join("; ");
+}
+
+const OUTCOME_NAMES: Record<string, string> = {
+  vyhoveno: "vyhověno",
+  zamitnuto: "zamítnuto",
+  odmitnuto: "odmítnuto",
+  zastaveno: "řízení zastaveno",
+  potvrzeno: "potvrzeno",
+  zmeneno: "změněno",
+  zruseno: "zrušeno",
+  vina: "uznání viny",
+  zprosteni: "zproštění",
+  jine: "jiný výsledek",
+};
+
+/** "zrušeno, odmítnuto (soud uvádí: zrušeno a vráceno)" — the outcome on one line. */
+export function outcomeLine(outcome: { codes: string[]; label: string | null }): string {
+  const names = outcome.codes.map((code) => OUTCOME_NAMES[code] ?? code).join(", ");
+  // justice.cz labels are the same codes in capitals; only a label that says more is shown.
+  const own = outcome.label && !/^[A-Z_, ]+$/.test(outcome.label) && outcome.label.toLowerCase() !== names ? ` (soud uvádí: ${outcome.label})` : "";
+  return `${names}${own}`;
 }
 
 export interface MirrorCitedBySummary {

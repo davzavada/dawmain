@@ -5,6 +5,7 @@ import { DOC_PAGE_CHARS, interleave, uniqueQueries } from "@/src/sources/shared/
 import {
   getMirrorDecision,
   judgesLine,
+  outcomeLine,
   markedExcerpt,
   MIRROR_COURTS,
   MirrorRefusal,
@@ -563,7 +564,16 @@ interface CourtSearchSpec {
   page: (args: Args) => PageSpec;
 }
 
-const COMMON = ["query", "queries", "case_number", "date_from", "date_to", "published_from", "published_to", "read_top", "limit"];
+const COMMON = ["query", "queries", "case_number", "date_from", "date_to", "published_from", "published_to", "read_top", "limit", "judge", "judge_role", "outcome"];
+
+/** Who decided and how it came out (./decided.ts) as the mirror takes them; a ToolText = an input error. */
+function decidedFilters(args: Args): Partial<MirrorSearchParams> | ToolText {
+  const judge = str(args.judge);
+  const judgeRole = str(args.judge_role) as MirrorSearchParams["judgeRole"] | undefined;
+  if (judgeRole && !judge) return text(["judge_role needs judge — a surname or a full name ('Šimíček', 'Vojtěch Šimíček')."], true);
+  const outcomes = Array.isArray(args.outcome) ? (args.outcome as unknown[]).filter((value): value is string => typeof value === "string" && value !== "") : [];
+  return { ...(judge ? { judge } : {}), ...(judge && judgeRole ? { judgeRole } : {}), ...(outcomes.length ? { outcomes } : {}) };
+}
 
 const NS_CATEGORIES = /^[A-E]$/;
 const NS_TYPES: Record<string, string> = { rozsudek: "rozsudek", usnesení: "usneseni", stanovisko: "stanovisko" };
@@ -795,9 +805,12 @@ async function courtSearch(name: string, args: Args): Promise<MirrorAnswer> {
   if (refused) return { fallback: refused };
   const variants = uniqueQueries(str(args.query), args.queries as string[] | undefined);
   const caseNumber = str(args.case_number);
-  const extra = spec.extra?.(args) ?? {};
-  if (typeof extra === "string") return { fallback: extra };
-  if ("content" in extra) return extra;
+  const own = spec.extra?.(args) ?? {};
+  if (typeof own === "string") return { fallback: own };
+  if ("content" in own) return own;
+  const decided = decidedFilters(args);
+  if ("content" in decided) return decided;
+  const extra: Partial<MirrorSearchParams> = { ...own, ...decided };
   const from = str(args.date_from);
   const to = str(args.date_to);
   if (dateRangeError(from, to)) return { fallback: "inverted date range" };
@@ -955,6 +968,7 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
     decision.judges?.length ? `Soudci: ${judgesLine(decision.judges)}` : null,
     decision.date ? `Datum rozhodnutí: ${decision.date}` : null,
     decision.form ? `Druh: ${FORM[decision.form] ?? decision.form}` : null,
+    decision.outcome?.codes.length ? `Výsledek: ${outcomeLine(decision.outcome)}` : null,
     decision.category ? `Kategorie: ${decision.category}` : null,
     decision.ecli ? `ECLI: ${decision.ecli}` : null,
     decision.published ? `Zveřejněno: ${decision.published}` : null,

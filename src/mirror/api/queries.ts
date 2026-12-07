@@ -4,6 +4,7 @@ import { buildTsQuery } from "@/src/files/text/analyze";
 import { DOC_PAGE_CHARS, charPage } from "@/src/sources/shared/text";
 import type { Queryable } from "../db/client";
 import type { JudgeRole } from "../judges";
+import type { OutcomeCode } from "../outcome";
 import type { Structure } from "../structure";
 import { BooleanSyntaxError, booleanSql, hasOperators, parseBoolean, positiveText } from "./boolean";
 import { citedCount } from "./citations";
@@ -694,6 +695,8 @@ export interface DecisionView {
   images: DecisionImageInfo[];
   /** Who decided it (src/mirror/judges.ts), the presiding judge first; empty before it is derived or when the text names no one. */
   judges: DecisionJudge[];
+  /** How it came out (src/mirror/outcome.ts); null before it is derived or when neither the court nor the výrok says. */
+  outcome: { codes: OutcomeCode[]; label: string | null } | null;
   firstSeenAt: string;
   lastChangedAt: string;
   goneAt: string | null;
@@ -730,7 +733,9 @@ export async function getDecision(db: Queryable, source: MirrorSource, id: strin
              FROM mirror.decision_structure s WHERE s.decision_id = d.id) AS structure,
             coalesce((SELECT json_agg(json_build_object('name', j.name, 'role', j.role, 'rapporteur', j.rapporteur,
                                                         'resolved', j.resolved) ORDER BY j.ord)
-                      FROM mirror.decision_judge j WHERE j.decision_id = d.id), '[]'::json) AS judges
+                      FROM mirror.decision_judge j WHERE j.decision_id = d.id), '[]'::json) AS judges,
+            (SELECT json_build_object('codes', o.codes, 'label', o.label)
+             FROM mirror.decision_outcome o WHERE o.decision_id = d.id AND cardinality(o.codes) > 0) AS outcome
      FROM mirror.decision d LEFT JOIN mirror.decision_text t ON t.decision_id = d.id
      WHERE d.source = $1 AND d.source_id = $2`,
     [source, id],
@@ -755,6 +760,7 @@ export async function getDecision(db: Queryable, source: MirrorSource, id: strin
     dissents: (typeof r.dissents === "string" ? JSON.parse(r.dissents) : r.dissents) as DecisionView["dissents"],
     images: (typeof r.images === "string" ? JSON.parse(r.images) : r.images) as DecisionImageInfo[],
     judges: (typeof r.judges === "string" ? JSON.parse(r.judges) : r.judges) as DecisionJudge[],
+    outcome: r.outcome === null || r.outcome === undefined ? null : ((typeof r.outcome === "string" ? JSON.parse(r.outcome) : r.outcome) as DecisionView["outcome"]),
     structure: r.structure === null || r.structure === undefined ? null : ((typeof r.structure === "string" ? JSON.parse(r.structure) : r.structure) as Structure),
     firstSeenAt: iso(r.first_seen_at)!,
     lastChangedAt: iso(r.last_changed_at)!,

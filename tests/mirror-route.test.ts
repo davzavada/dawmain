@@ -397,11 +397,24 @@ describe("mirror routing", () => {
     });
     // justice: how the words combine, the forms, a later page.
     expect(await sent(MIRROR_TOOLS.justice_search({ query: "x y", match: "any_word", types: ["ORDER_T"], limit: 10, page: 4 }))).toMatchObject({ match: "any", type: "jine", offset: "40", limit: "10" });
+    // Who decided and how it came out: every court tool, with or without words.
+    expect(await sent(MIRROR_TOOLS.us_search({ judge: "Vojtěch Šimíček", judge_role: "zpravodaj", outcome: ["vyhoveno", "zruseno"] }))).toMatchObject({
+      source: "us",
+      judge: "Vojtěch Šimíček",
+      judge_role: "zpravodaj",
+      outcome: "vyhoveno,zruseno",
+    });
+    expect(await sent(MIRROR_TOOLS.ns_search({ query: "náhrada újmy", judge: "Kůrka" }))).toMatchObject({ q: "náhrada újmy", judge: "Kůrka" });
+    expect(await sent(MIRROR_TOOLS.nss_search({ outcome: ["zruseno"], date_from: "2026-01-01" }))).toMatchObject({ outcome: "zruseno", from: "2026-01-01" });
+    expect(await sent(MIRROR_TOOLS.justice_search({ query: "výpověď z nájmu", outcome: ["vyhoveno"] }))).toMatchObject({ outcome: "vyhoveno" });
+    const lone = (await MIRROR_TOOLS.ns_search({ query: "x", judge_role: "predseda" })) as { isError?: boolean; content: Array<{ text: string }> };
+    expect(lone.isError).toBe(true);
+    expect(lone.content[0].text).toContain("judge_role needs judge");
     // What the mirror never downloaded: the NALUS číselník fields. Those go to the court, before any request.
     fetchMock.mockClear();
     expect(await MIRROR_TOOLS.us_search({ query: "x", popular_name: "Data retention" })).toEqual({ fallback: 'the mirror has no "popular_name" filter' });
     expect(await MIRROR_TOOLS.us_search({ contested_act_number: "106/1999" })).toEqual({ fallback: 'the mirror has no "contested_act_number" filter' });
-    expect(await MIRROR_TOOLS.us_search({ query: "x", judge: "Šimíček" })).toEqual({ fallback: 'the mirror has no "judge" filter' });
+    expect(await MIRROR_TOOLS.us_search({ query: "x", dissenting_judge: "Šimíček" })).toEqual({ fallback: 'the mirror has no "dissenting_judge" filter' });
     // And two filters whose metadata the mirror holds for part of the decisions only: answering them
     // from it would silently leave the rest out.
     expect(await MIRROR_TOOLS.nss_search({ query: "x", area: "Pobyt cizinců" })).toEqual({ fallback: 'the mirror has no "area" filter' });

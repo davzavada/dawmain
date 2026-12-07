@@ -28,6 +28,7 @@ import { admitToolCall, dailyLimitRefusal } from "../daily-limit";
 import { mirrorConfigured } from "@/src/sources/mirror";
 import { callerFromCtx } from "../caller";
 import { MIRROR_TOOLS, type MirrorAnswer } from "./mirror-route";
+import { mirrorOnlyRefusal, mirrorOnlySet } from "./decided";
 
 /**
  * Every tool the server exposes. To add one: create `./<name>.ts` exporting a
@@ -151,7 +152,9 @@ async function withinBudget(name: string, run: () => Promise<ToolResult>): Promi
  */
 async function routed(name: string, handler: ToolHandler, args: unknown[]): Promise<ToolResult> {
   const viaMirror = MIRROR_TOOLS[name];
-  if (!viaMirror || !mirrorConfigured()) return handler(...args);
+  // Filters only the mirror can answer: the live court would ignore them and answer unfiltered.
+  const mirrorOnly = name in MIRROR_TOOLS ? mirrorOnlySet(args[0]) : [];
+  if (!viaMirror || !mirrorConfigured()) return mirrorOnly.length ? mirrorOnlyRefusal(mirrorOnly, "this deployment has no mirror") : handler(...args);
   let answer: MirrorAnswer;
   try {
     // The live tool is handed along for what the mirror does not hold (the CJEU lane of caselaw_search).
@@ -160,6 +163,7 @@ async function routed(name: string, handler: ToolHandler, args: unknown[]): Prom
     answer = { fallback: `the mirror failed (${error instanceof Error ? error.message : String(error)})` };
   }
   if (!("fallback" in answer)) return answer;
+  if (mirrorOnly.length) return mirrorOnlyRefusal(mirrorOnly, answer.fallback);
   const live = await handler(...args);
   const content = Array.isArray(live.content) ? (live.content as Array<{ type: string; text?: string }>) : [];
   const note = { type: "text", text: `[Mirror not used: ${answer.fallback} — answered live from the court.]` };

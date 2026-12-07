@@ -16,6 +16,7 @@
  *   npx tsx scripts/mirror.ts ns-categories [--from 1990-01-01] [--to YYYY-MM-DD] [--days 30]
  *                                                   NS "Kategorie rozhodnutí" of stored decisions from search rows
  *   npx tsx scripts/mirror.ts provisions [--source us] [--limit N]  cited § / články of new, changed or stale decisions
+ *   npx tsx scripts/mirror.ts outcomes [--source us] [--limit N]  how new, changed or stale decisions came out (no network)
  *   npx tsx scripts/mirror.ts judges [--source us] [--limit N] [--pending]  the judges of new, changed or stale decisions (no network);
  *                                                      --pending: again those a fuller dictionary of names may read better
  *                                                   (no network; sync runs it after each source)
@@ -38,6 +39,7 @@ import { backfillCitations } from "../src/mirror/citations";
 import { backfillStructure } from "../src/mirror/structure-db";
 import { provisionsSource } from "../src/mirror/provisions";
 import { judgesSource, refreshJudgeNames, type JudgesOptions } from "../src/mirror/judges-db";
+import { outcomesSource } from "../src/mirror/outcome-db";
 import { loadActLookup } from "../src/mirror/legal/lookup";
 import type { ActLookup } from "../src/mirror/legal/provisions";
 import { retrySource, syncSource } from "../src/mirror/sync";
@@ -177,9 +179,10 @@ async function runSync(args: string[]): Promise<number> {
       worst = Math.max(worst, code);
       if (code === EXIT_SOURCE_STOPPED) break; // the source refused us: no retry after a stopped sync
     }
-    // What the sync brought, read for cited provisions and for its judges (no network).
+    // What the sync brought, read for cited provisions, its judges and its outcome (no network).
     worst = Math.max(worst, await runProvisions(source));
     worst = Math.max(worst, await runJudges(source));
+    worst = Math.max(worst, await runTracked(source, "reindex", (ctx, counts) => outcomesSource(ctx, source, counts)));
   }
   return worst;
 }
@@ -392,6 +395,17 @@ async function main(argv: string[]): Promise<number> {
       for (const source of (only ? [only] : SYNCED_SOURCES) as MirrorSource[]) worst = Math.max(worst, await runProvisions(source, limit));
       return worst;
     }
+    if (command === "outcomes") {
+      const only = option(args, "--source");
+      if (only && !(MIRROR_SOURCES as readonly string[]).includes(only)) throw new Error(`unknown source ${only}`);
+      const limitArg = option(args, "--limit");
+      const limit = limitArg ? Number(limitArg) : undefined;
+      if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1)) throw new Error("--limit must be a positive integer");
+      let worst = 0;
+      for (const source of (only ? [only] : SYNCED_SOURCES) as MirrorSource[])
+        worst = Math.max(worst, await runTracked(source, "reindex", (ctx, counts) => outcomesSource(ctx, source, counts, limit)));
+      return worst;
+    }
     if (command === "judges") {
       const only = option(args, "--source");
       if (only && !(MIRROR_SOURCES as readonly string[]).includes(only)) throw new Error(`unknown source ${only}`);
@@ -412,7 +426,7 @@ async function main(argv: string[]): Promise<number> {
   } finally {
     await closeMirrorPools();
   }
-  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | judges [--source …] [--limit N] [--pending] | raw --source us|ns|nss|justice [--limit N] | sync [--source …] [--days N] | acts import | status | api");
+  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | judges [--source …] [--limit N] [--pending] | outcomes [--source …] [--limit N] | raw --source us|ns|nss|justice [--limit N] | sync [--source …] [--days N] | acts import | status | api");
   return 2;
 }
 
