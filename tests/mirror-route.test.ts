@@ -100,6 +100,33 @@ describe("mirror client", () => {
     expect(citedByLine({ total: 0, bySource: {}, top: 0 }, "ns", "AB")).toContain("necituje");
   });
 
+  it("instanceLines: the chain of instances, each decision with the call that reads it", async () => {
+    const { instanceLines } = await import("@/src/mcp/tools/mirror-route");
+    const held = { source: "justice" as const, id: "ks-1", caseNumber: "27 Co 183/2022", court: "Krajský soud v Praze", date: "2022-09-15", form: "rozsudek", url: "https://x/ks-1", outcome: ["potvrzeno"] };
+    expect(
+      instanceLines({
+        contested: [
+          { reference: "27 Co 183/2022-120", court: "Krajský soud v Praze", date: "2022-09-15", kind: "rozsudek", relation: "prezkum", decisions: [held] },
+          { reference: "9 C 56/2022-79", court: "Okresní soud v Kolíně", date: null, kind: null, relation: "oprava", decisions: [] },
+        ],
+        reviewedBy: [
+          { source: "ns", id: "AB12", caseNumber: "33 Cdo 100/2023", court: "Nejvyšší soud", date: "2023-05-10", form: "usneseni", url: "https://x/ns", outcome: ["odmitnuto"], relation: "prezkum" },
+          { source: "us", id: "II-1-24_1", caseNumber: "II. ÚS 1/24", court: "Ústavní soud – II. senát", date: "2024-02-01", form: "nalez", url: "https://x/us", outcome: ["vyhoveno", "zruseno"], relation: "prezkum" },
+          { source: "justice", id: "os-3", caseNumber: "9 C 56/2022", court: "Okresní soud v Kolíně", date: "2022-04-20", form: "usneseni", url: "https://x/os", outcome: ["jine"], relation: "oprava" },
+        ],
+      }),
+    ).toEqual([
+      "Napadené rozhodnutí: rozsudek, Krajský soud v Praze, 2022-09-15, č. j. 27 Co 183/2022-120 → caselaw_get_decision source: justice, id: ks-1",
+      "Opravuje: Okresní soud v Kolíně, č. j. 9 C 56/2022-79 (v zrcadle není)",
+      "Přezkoumáno: [NS] 33 Cdo 100/2023 (usnesení, 2023-05-10), výsledek: odmítnuto → caselaw_get_decision source: ns, id: AB12",
+      "Přezkoumáno: [US] II. ÚS 1/24 (nález, 2024-02-01), výsledek: vyhověno, zrušeno → caselaw_get_decision source: us, id: II-1-24_1",
+      "Opraveno: [JUSTICE] 9 C 56/2022 (usnesení, 2022-04-20) — Okresní soud v Kolíně → caselaw_get_decision source: justice, id: os-3",
+    ]);
+    const many = Array.from({ length: 10 }, (_, i) => ({ reference: `1 C ${i + 1}/2020`, court: "Okresní soud v Kolíně", date: null, kind: null, relation: "prezkum" as const, decisions: [] }));
+    expect(instanceLines({ contested: many, reviewedBy: [] })).toHaveLength(9);
+    expect(instanceLines({ contested: many, reviewedBy: [] })[8]).toBe("… a dalších 2 napadených rozhodnutí");
+  });
+
   it("a refused call (400, 504) is a MirrorRefusal and leaves the breaker shut", async () => {
     fetchMock.mockResolvedValueOnce(json({ error: "provision must be like par:2913/o1 or § 2913 odst. 1" }, 400));
     const refused = await mirrorProvisions({ act: "89/2012", provision: "???" }).catch((error: unknown) => error);
