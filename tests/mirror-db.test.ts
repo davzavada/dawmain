@@ -65,6 +65,7 @@ describe("mirror schema", () => {
     expect(rows.map((r) => r.name)).toEqual([
       "act",
       "act_alias",
+      "contested_state",
       "decision",
       "decision_chunk",
       "decision_chunk_justice",
@@ -72,6 +73,7 @@ describe("mirror schema", () => {
       "decision_chunk_nss",
       "decision_chunk_us",
       "decision_citation",
+      "decision_contested",
       "decision_dissent",
       "decision_image",
       "decision_judge",

@@ -296,6 +296,8 @@ export interface MirrorDecision {
   judges?: MirrorJudge[];
   /** How it came out (absent or null: unknown), with the court's own label where it gives one. */
   outcome?: { codes: string[]; label: string | null } | null;
+  /** The chain of instances: what it reviews and who reviewed it (absent when the mirror knows of neither). */
+  instances?: MirrorInstances;
   /** The whole text, every page joined; null = the mirror has no text. */
   text: string | null;
 }
@@ -338,10 +340,41 @@ const OUTCOME_NAMES: Record<string, string> = {
 
 /** "zrušeno, odmítnuto (soud uvádí: zrušeno a vráceno)" — the outcome on one line. */
 export function outcomeLine(outcome: { codes: string[]; label: string | null }): string {
-  const names = outcome.codes.map((code) => OUTCOME_NAMES[code] ?? code).join(", ");
+  const names = outcomeNames(outcome.codes);
   // justice.cz labels are the same codes in capitals; only a label that says more is shown.
   const own = outcome.label && !/^[A-Z_, ]+$/.test(outcome.label) && outcome.label.toLowerCase() !== names ? ` (soud uvádí: ${outcome.label})` : "";
   return `${names}${own}`;
+}
+
+/** A decision of the chain of instances as the mirror holds it. */
+export interface MirrorInstanceDecision {
+  source: MirrorCourt;
+  id: string;
+  caseNumber: string | null;
+  court: string | null;
+  date: string | null;
+  form: string | null;
+  url: string;
+  outcome: string[] | null;
+}
+
+export interface MirrorInstances {
+  /** What the decision reviews, corrects or completes; `decisions` empty = the mirror does not hold it. */
+  contested: Array<{
+    reference: string;
+    court: string;
+    date: string | null;
+    kind: string | null;
+    relation: "prezkum" | "oprava" | "doplneni";
+    decisions: MirrorInstanceDecision[];
+  }>;
+  /** The decisions that review, correct or complete it, oldest first. */
+  reviewedBy: Array<MirrorInstanceDecision & { relation: "prezkum" | "oprava" | "doplneni" }>;
+}
+
+/** "zrušeno, odmítnuto" — outcome codes in Czech. */
+export function outcomeNames(codes: string[]): string {
+  return codes.map((code) => OUTCOME_NAMES[code] ?? code).join(", ");
 }
 
 export interface MirrorCitedBySummary {

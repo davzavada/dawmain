@@ -6,6 +6,7 @@ import {
   getMirrorDecision,
   judgesLine,
   outcomeLine,
+  outcomeNames,
   markedExcerpt,
   MIRROR_COURTS,
   MirrorRefusal,
@@ -15,6 +16,7 @@ import {
   type MirrorCitedBySummary,
   type MirrorCourt,
   type MirrorHit,
+  type MirrorInstances,
   type MirrorLinkedDecision,
   type MirrorProvisionHit,
   type MirrorProvisionResult,
@@ -887,6 +889,43 @@ export function citedByCourts(bySource: Partial<Record<MirrorCourt, number>>): s
  * senát took it up is asked of every decision an answer rests on, and used to
  * cost a caselaw_citations call each. Pure — exported for the tests.
  */
+const CONTESTED_KIND: Record<string, string> = {
+  rozsudek: "rozsudek",
+  usneseni: "usnesení",
+  nalez: "nález",
+  prikaz: "příkaz",
+  rozkaz: "rozkaz",
+  rozhodnuti: "rozhodnutí",
+};
+const REVIEWS: Record<string, string> = { prezkum: "Napadené rozhodnutí", oprava: "Opravuje", doplneni: "Doplňuje" };
+const REVIEWED: Record<string, string> = { prezkum: "Přezkoumáno", oprava: "Opraveno", doplneni: "Doplněno" };
+/** Lines per direction: an ústavní stížnost names a handful of decisions, a much-corrected judgment as many usnesení. */
+const INSTANCES_SHOWN = 8;
+
+/**
+ * The chain of instances as header lines: below, what the decision reviews (with the call that reads it where the
+ * mirror holds it); above, who reviewed it and how that ended. Pure — exported for the tests.
+ */
+export function instanceLines(instances: MirrorInstances): string[] {
+  const lines: string[] = [];
+  for (const c of instances.contested.slice(0, INSTANCES_SHOWN)) {
+    const what = [c.kind ? (CONTESTED_KIND[c.kind] ?? c.kind) : null, c.court, c.date, `č. j. ${c.reference}`].filter(Boolean).join(", ");
+    const held = c.decisions[0];
+    lines.push(`${REVIEWS[c.relation] ?? REVIEWS.prezkum}: ${what}${held ? ` → ${readCall(held.source, held.id)}` : " (v zrcadle není)"}`);
+  }
+  if (instances.contested.length > INSTANCES_SHOWN) lines.push(`… a dalších ${instances.contested.length - INSTANCES_SHOWN} napadených rozhodnutí`);
+  for (const r of instances.reviewedBy.slice(0, INSTANCES_SHOWN)) {
+    const facts = [r.form ? (FORM[r.form] ?? r.form) : null, r.date].filter(Boolean).join(", ");
+    const court = courtLabel(r);
+    const outcome = r.relation === "prezkum" && r.outcome?.length ? `, výsledek: ${outcomeNames(r.outcome)}` : "";
+    lines.push(
+      `${REVIEWED[r.relation] ?? REVIEWED.prezkum}: [${r.source.toUpperCase()}] ${r.caseNumber ?? "?"}${facts ? ` (${facts})` : ""}${court ? ` — ${court}` : ""}${outcome} → ${readCall(r.source, r.id)}`,
+    );
+  }
+  if (instances.reviewedBy.length > INSTANCES_SHOWN) lines.push(`… a dalších ${instances.reviewedBy.length - INSTANCES_SHOWN} rozhodnutí, která je přezkoumala`);
+  return lines;
+}
+
 export function citedByLine(citedBy: MirrorCitedBySummary, court: MirrorCourt, id: string): string {
   if (!citedBy.total) return "Citováno: žádné rozhodnutí v zrcadle je necituje.";
   const top = citedBy.top ? `; of them ${citedBy.top} stanovisko / plénum ÚS / velký senát NS / rozšířený senát NSS` : "";
@@ -969,6 +1008,7 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
     decision.date ? `Datum rozhodnutí: ${decision.date}` : null,
     decision.form ? `Druh: ${FORM[decision.form] ?? decision.form}` : null,
     decision.outcome?.codes.length ? `Výsledek: ${outcomeLine(decision.outcome)}` : null,
+    ...(decision.instances ? instanceLines(decision.instances) : []),
     decision.category ? `Kategorie: ${decision.category}` : null,
     decision.ecli ? `ECLI: ${decision.ecli}` : null,
     decision.published ? `Zveřejněno: ${decision.published}` : null,
