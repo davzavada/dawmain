@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { formatDay } from "@/src/admin/model";
 import { cleanTeamName, LOGO_TYPES, logoProblem, membersLabel, type AdminTeam, type TeamChange, type TeamRole } from "@/src/admin/teams-model";
 import type { TeamResult } from "@/src/admin/teams";
-import { formatCount, formatStorageBytes as formatBytes, initials } from "../../_zdroje/format";
+import { formatCount, formatStorageBytes as formatBytes, initials } from "@/app/_zdroje/format";
 import { QuotaField } from "../quota-field";
 import { changeTeamAction, teamLogoAction } from "./actions";
 
@@ -259,7 +259,7 @@ function TeamDetail({
           <div>
             <div className="adm-who-name">{team.name}</div>
             <div className="adm-who-mail">
-              {membersLabel(team.members.length)} · {managers === 0 ? "bez správce týmu" : `${managers} ${managers === 1 ? "správce" : "správci"} týmu`}
+              {membersLabel(team.members.length)}, {managers === 0 ? "bez správce týmu" : `${managers} ${managers === 1 ? "správce" : "správci"} týmu`}
             </div>
           </div>
         </div>
@@ -418,7 +418,7 @@ function TeamDetail({
             {candidates.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
-                {p.email && p.email !== p.name ? ` · ${p.email}` : ""}
+                {p.email && p.email !== p.name ? `, ${p.email}` : ""}
               </option>
             ))}
           </select>

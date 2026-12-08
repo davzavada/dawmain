@@ -2,7 +2,7 @@ import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 import type { CheerioAPI } from "cheerio";
 import { loadHtml } from "./shared/html";
-import { SEARCH_OPERATORS, czechToIso, parseCaseNumber } from "./shared/text";
+import { SEARCH_OPERATORS, czechToIso, parseCaseNumber, stripEdges } from "./shared/text";
 import { DECISION_TTL_MS, SEARCH_TTL_MS, TtlCache, memoKey } from "./shared/cache";
 
 /**
@@ -146,7 +146,7 @@ export function nsFullText(raw: string): string {
     return " ";
   });
   for (const token of rest.split(/\s+/)) {
-    const word = token.replace(/^[^\p{L}\p{N}*?]+|[^\p{L}\p{N}*?]+$/gu, "");
+    const word = stripEdges(token, /[\p{L}\p{N}*?]/u);
     if ([...word.replace(/[*?]/g, "")].length < 2) continue;
     const stem = word.replace(/\?+$/u, "");
     // A wildcard inside a quoted token is meaningless — the "?" just goes.

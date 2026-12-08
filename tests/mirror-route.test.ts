@@ -1,7 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MIRROR_TOOLS } from "@/src/mcp/tools/mirror-route";
 import { JUSTICE_COURT_CODES } from "@/src/sources/justice";
-import { markedExcerpt, mirrorConfig, MirrorRefusal, mirrorProvisions, resetMirrorBreaker, searchMirror } from "@/src/sources/mirror";
+import {
+  markedExcerpt,
+  MIRROR_ACCOUNT_SLOTS,
+  MIRROR_SLOT_WAIT_MS,
+  mirrorApiStatus,
+  mirrorConfig,
+  MirrorRefusal,
+  mirrorProvisions,
+  resetMirrorBreaker,
+  searchMirror,
+  withMirrorAccount,
+} from "@/src/sources/mirror";
 
 const HIT = {
   source: "ns",
@@ -100,6 +111,33 @@ describe("mirror client", () => {
     expect(citedByLine({ total: 0, bySource: {}, top: 0 }, "ns", "AB")).toContain("necituje");
   });
 
+  it("instanceLines: the chain of instances, each decision with the call that reads it", async () => {
+    const { instanceLines } = await import("@/src/mcp/tools/mirror-route");
+    const held = { source: "justice" as const, id: "ks-1", caseNumber: "27 Co 183/2022", court: "Krajský soud v Praze", date: "2022-09-15", form: "rozsudek", url: "https://x/ks-1", outcome: ["potvrzeno"] };
+    expect(
+      instanceLines({
+        contested: [
+          { reference: "27 Co 183/2022-120", court: "Krajský soud v Praze", date: "2022-09-15", kind: "rozsudek", relation: "prezkum", decisions: [held] },
+          { reference: "9 C 56/2022-79", court: "Okresní soud v Kolíně", date: null, kind: null, relation: "oprava", decisions: [] },
+        ],
+        reviewedBy: [
+          { source: "ns", id: "AB12", caseNumber: "33 Cdo 100/2023", court: "Nejvyšší soud", date: "2023-05-10", form: "usneseni", url: "https://x/ns", outcome: ["odmitnuto"], relation: "prezkum" },
+          { source: "us", id: "II-1-24_1", caseNumber: "II. ÚS 1/24", court: "Ústavní soud – II. senát", date: "2024-02-01", form: "nalez", url: "https://x/us", outcome: ["vyhoveno", "zruseno"], relation: "prezkum" },
+          { source: "justice", id: "os-3", caseNumber: "9 C 56/2022", court: "Okresní soud v Kolíně", date: "2022-04-20", form: "usneseni", url: "https://x/os", outcome: ["jine"], relation: "oprava" },
+        ],
+      }),
+    ).toEqual([
+      "Napadené rozhodnutí: rozsudek, Krajský soud v Praze, 2022-09-15, č. j. 27 Co 183/2022-120 → caselaw_get_decision source: justice, id: ks-1",
+      "Opravuje: Okresní soud v Kolíně, č. j. 9 C 56/2022-79 (v zrcadle není)",
+      "Přezkoumáno: [NS] 33 Cdo 100/2023 (usnesení, 2023-05-10), výsledek: odmítnuto → caselaw_get_decision source: ns, id: AB12",
+      "Přezkoumáno: [US] II. ÚS 1/24 (nález, 2024-02-01), výsledek: vyhověno, zrušeno → caselaw_get_decision source: us, id: II-1-24_1",
+      "Opraveno: [JUSTICE] 9 C 56/2022 (usnesení, 2022-04-20) — Okresní soud v Kolíně → caselaw_get_decision source: justice, id: os-3",
+    ]);
+    const many = Array.from({ length: 10 }, (_, i) => ({ reference: `1 C ${i + 1}/2020`, court: "Okresní soud v Kolíně", date: null, kind: null, relation: "prezkum" as const, decisions: [] }));
+    expect(instanceLines({ contested: many, reviewedBy: [] })).toHaveLength(9);
+    expect(instanceLines({ contested: many, reviewedBy: [] })[8]).toBe("… a dalších 2 napadených rozhodnutí");
+  });
+
   it("a refused call (400, 504) is a MirrorRefusal and leaves the breaker shut", async () => {
     fetchMock.mockResolvedValueOnce(json({ error: "provision must be like par:2913/o1 or § 2913 odst. 1" }, 400));
     const refused = await mirrorProvisions({ act: "89/2012", provision: "???" }).catch((error: unknown) => error);
@@ -112,6 +150,74 @@ describe("mirror client", () => {
     fetchMock.mockResolvedValueOnce(json({ hits: [], channel: null, terms: [] }));
     await searchMirror({ q: "újma" });
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("a 500 on one query is that call's failure, answered live; a 503 pauses the mirror", async () => {
+    fetchMock.mockResolvedValueOnce(json({ error: "internal error" }, 500));
+    const failed = await searchMirror({ q: "x", court: "Nejvyšší\u0000soud" }).catch((error: unknown) => error);
+    expect(failed).toBeInstanceOf(MirrorRefusal);
+    expect((failed as MirrorRefusal).message).toContain("failed on this query (internal error)");
+    fetchMock.mockResolvedValueOnce(json({ hits: [], channel: null, terms: [] }));
+    await searchMirror({ q: "újma" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 503 }));
+    await searchMirror({ q: "újma" }).catch(() => null);
+    expect(await searchMirror({ q: "újma" }).catch((error: unknown) => (error as Error).message)).toContain("paused");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("one account has at most 9 requests at the mirror; the next waits for one of them, another account does not", async () => {
+    const answers: Array<(response: Response) => void> = [];
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => answers.push(resolve)));
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    };
+    const first = Array.from({ length: MIRROR_ACCOUNT_SLOTS }, () => withMirrorAccount("user_a", () => mirrorApiStatus()));
+    await settle();
+    expect(answers).toHaveLength(MIRROR_ACCOUNT_SLOTS);
+    const waiting = withMirrorAccount("user_a", () => mirrorApiStatus());
+    const other = withMirrorAccount("user_b", () => mirrorApiStatus());
+    await settle();
+    expect(answers).toHaveLength(MIRROR_ACCOUNT_SLOTS + 1);
+    answers[0](json({ ok: true }));
+    await first[0];
+    await settle();
+    expect(answers).toHaveLength(MIRROR_ACCOUNT_SLOTS + 2);
+    for (const answer of answers.slice(1)) answer(json({ ok: true }));
+    await Promise.all([...first, waiting, other]);
+  });
+
+  it("refuses an account's request when none of its own ends in time — that call only, the mirror is not paused", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+      for (let i = 0; i < MIRROR_ACCOUNT_SLOTS; i++) void withMirrorAccount("user_c", () => mirrorApiStatus()).catch(() => null);
+      const late = withMirrorAccount("user_c", () => searchMirror({ q: "újma" })).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(MIRROR_SLOT_WAIT_MS + 10);
+      const refused = await late;
+      expect(refused).toBeInstanceOf(MirrorRefusal);
+      expect((refused as MirrorRefusal).message).toContain(`already has ${MIRROR_ACCOUNT_SLOTS} mirror requests running`);
+      fetchMock.mockImplementation(async () => json({ hits: [], channel: null, terms: [] }));
+      await expect(withMirrorAccount("user_d", () => searchMirror({ q: "újma" }))).resolves.toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a query too long for the mirror (414, 431) is refused for that call only; 401 still pauses", async () => {
+    for (const status of [414, 431]) {
+      fetchMock.mockResolvedValueOnce(new Response("", { status }));
+      const refused = await searchMirror({ q: "x".repeat(9_000) }).catch((error: unknown) => error);
+      expect(refused, String(status)).toBeInstanceOf(MirrorRefusal);
+      expect((refused as MirrorRefusal).message).toContain(`HTTP ${status}`);
+    }
+    fetchMock.mockResolvedValueOnce(json({ hits: [], channel: null, terms: [] }));
+    await searchMirror({ q: "újma" });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    fetchMock.mockResolvedValueOnce(json({ error: "unauthorized" }, 401));
+    expect(await searchMirror({ q: "újma" }).catch((error: unknown) => error)).not.toBeInstanceOf(MirrorRefusal);
+    expect(await searchMirror({ q: "újma" }).catch((error: unknown) => (error as Error).message)).toContain("paused");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it("marks highlights", () => {
@@ -131,16 +237,38 @@ describe("mirror routing", () => {
     expect(out).toContain("«náhradě»");
   });
 
-  it("a hit line: no link, no court that goes without saying, the length and the citing count, and the legend once", async () => {
+  it("a hit line: no court that goes without saying, the length and the citing count, the link under it, and the legend once", async () => {
     fetchMock.mockImplementation(async () => json({ hits: [{ ...HIT, chars: 100_000, citedBy: 37 }], channel: "and", terms: [] }));
     const out = textOf(await MIRROR_TOOLS.ns_search({ query: "náhrada újmy" }));
-    expect(out).toContain("1. 7 Tdo 1517/2017 [C] (usnesení, 2017-12-13) · ~3 str. · cit. 37× → caselaw_get_decision source: ns, id: CD001AB3CD24B0BFC12582390057DA50");
-    expect(out).not.toContain("https://");
+    // The link that opens the decision rides under the hit: an answer names decisions it met only in a list, too.
+    expect(out).toContain(
+      "1. 7 Tdo 1517/2017 [C] (usnesení, 2017-12-13) · ~3 str. · cit. 37× → caselaw_get_decision source: ns, id: CD001AB3CD24B0BFC12582390057DA50\n   https://rozhodnuti.nsoud.cz/x\n   ",
+    );
+    expect(out).toContain("The address under a hit opens that decision");
     expect(out).not.toContain("— Nejvyšší soud");
     expect(out.match(/str\. = pages/g)).toHaveLength(1);
     // An API that predates the facts: the line simply has none.
     fetchMock.mockImplementation(async () => json({ hits: [HIT], channel: "and", terms: [] }));
     expect(textOf(await MIRROR_TOOLS.ns_search({ query: "újma" }))).toContain("(usnesení, 2017-12-13) → caselaw_get_decision source: ns");
+  });
+
+  it("a hit line says how the case came out, so a dovolání rejected is told from a judgment set aside", async () => {
+    const { outcomeNote } = await import("@/src/mcp/tools/mirror-route");
+    expect(outcomeNote(["zruseno", "odmitnuto"])).toBe("zrušeno, odmítnuto");
+    // Procedural, or nothing the rules read: no word rather than "jiný výsledek" on every eighth NS hit.
+    expect(outcomeNote(["jine"])).toBeNull();
+    expect(outcomeNote([])).toBeNull();
+    expect(outcomeNote(null)).toBeNull();
+    fetchMock.mockImplementation(async () => json({ hits: [{ ...HIT, chars: 100_000, citedBy: 37, outcome: ["odmitnuto"] }], channel: "and", terms: [] }));
+    const out = textOf(await MIRROR_TOOLS.ns_search({ query: "náhrada újmy" }));
+    expect(out).toContain("1. 7 Tdo 1517/2017 [C] (usnesení, 2017-12-13) · odmítnuto · ~3 str. · cit. 37× → caselaw_get_decision source: ns");
+    expect(out).toContain("how the case came out, read from its výrok");
+    // caselaw_search and a list by spisová značka carry it the same way.
+    expect(textOf(await MIRROR_TOOLS.caselaw_search({ query: "újma", per_source_limit: 1 }))).toContain("(usnesení, 2017-12-13) · odmítnuto · ~3 str.");
+    fetchMock.mockImplementation(async () =>
+      json({ decisions: [{ source: "ns", id: "AB", caseNumber: "26 Cdo 4249/2016", court: "Nejvyšší soud", form: "rozsudek", date: "2017-01-18", chars: 5400, citedBy: 12, outcome: ["zruseno"] }] }),
+    );
+    expect(textOf(await MIRROR_TOOLS.ns_search({ case_number: "26 Cdo 4249/2016" }))).toContain("(rozsudek, 2017-01-18) · zrušeno · 1 str. · cit. 12× →");
   });
 
   it("says when no decision held all the words of any variant, and when the list is full", async () => {
@@ -179,9 +307,9 @@ describe("mirror routing", () => {
     expect(urls.map((url) => new URL(url).searchParams.get("source")).sort()).toEqual(["ns", "nss", "us"]);
     expect(out).toContain("Decisions citing § 2291 of 89/2012 (decided 2014-01-01 – …):");
     expect(out).toContain("✓ NS: 412 decisions cite it — most cited first");
-    expect(out).toContain("1. [NS] 26 Cdo 4848/2016 [B] (rozsudek, 2017-12-13) · 1 str. · cit. 37× · names the provision 3× → caselaw_get_decision source: ns, id: ABAC1831AC9B92B5C125824E0041B784");
-    expect(out).toContain("   …než je tomu u výpovědního důvodu podle § 2291");
-    expect(out).not.toContain("https://");
+    expect(out).toContain(
+      "1. [NS] 26 Cdo 4848/2016 [B] (rozsudek, 2017-12-13) · 1 str. · cit. 37× · names the provision 3× → caselaw_get_decision source: ns, id: ABAC1831AC9B92B5C125824E0041B784\n   https://rozhodnuti.nsoud.cz/y\n   …než je tomu u výpovědního důvodu podle § 2291",
+    );
     expect(out).not.toContain("NOT applied");
   });
 
@@ -394,13 +522,26 @@ describe("mirror routing", () => {
     });
     // justice: how the words combine, the forms, a later page.
     expect(await sent(MIRROR_TOOLS.justice_search({ query: "x y", match: "any_word", types: ["ORDER_T"], limit: 10, page: 4 }))).toMatchObject({ match: "any", type: "jine", offset: "40", limit: "10" });
+    // Who decided and how it came out: every court tool, with or without words.
+    expect(await sent(MIRROR_TOOLS.us_search({ judge: "Vojtěch Šimíček", judge_role: "zpravodaj", outcome: ["vyhoveno", "zruseno"] }))).toMatchObject({
+      source: "us",
+      judge: "Vojtěch Šimíček",
+      judge_role: "zpravodaj",
+      outcome: "vyhoveno,zruseno",
+    });
+    expect(await sent(MIRROR_TOOLS.ns_search({ query: "náhrada újmy", judge: "Kůrka" }))).toMatchObject({ q: "náhrada újmy", judge: "Kůrka" });
+    expect(await sent(MIRROR_TOOLS.nss_search({ outcome: ["zruseno"], date_from: "2026-01-01" }))).toMatchObject({ outcome: "zruseno", from: "2026-01-01" });
+    expect(await sent(MIRROR_TOOLS.justice_search({ query: "výpověď z nájmu", outcome: ["vyhoveno"] }))).toMatchObject({ outcome: "vyhoveno" });
+    const lone = (await MIRROR_TOOLS.ns_search({ query: "x", judge_role: "predseda" })) as { isError?: boolean; content: Array<{ text: string }> };
+    expect(lone.isError).toBe(true);
+    expect(lone.content[0].text).toContain("judge_role needs judge");
     // What the mirror never downloaded: the NALUS číselník fields. Those go to the court, before any request.
     fetchMock.mockClear();
     expect(await MIRROR_TOOLS.us_search({ query: "x", popular_name: "Data retention" })).toEqual({ fallback: 'the mirror has no "popular_name" filter' });
     expect(await MIRROR_TOOLS.us_search({ contested_act_number: "106/1999" })).toEqual({ fallback: 'the mirror has no "contested_act_number" filter' });
-    expect(await MIRROR_TOOLS.us_search({ query: "x", judge: "Šimíček" })).toEqual({ fallback: 'the mirror has no "judge" filter' });
-    // And two filters whose metadata the mirror holds for part of the decisions only: answering them
-    // from it would silently leave the rest out.
+    expect(await MIRROR_TOOLS.us_search({ query: "x", dissenting_judge: "Šimíček" })).toEqual({ fallback: 'the mirror has no "dissenting_judge" filter' });
+    // And two filters whose metadata the mirror holds for part of the decisions only, or not current
+    // (a SbNU reference comes with the volume): answering them from it would silently leave the rest out.
     expect(await MIRROR_TOOLS.nss_search({ query: "x", area: "Pobyt cizinců" })).toEqual({ fallback: 'the mirror has no "area" filter' });
     expect(await MIRROR_TOOLS.us_search({ query: "x", only_published: true })).toEqual({ fallback: 'the mirror has no "only_published" filter' });
     // A call with nothing to search for and nothing to filter by: the live tool says what it needs.
@@ -620,7 +761,13 @@ describe("mirror routing", () => {
     );
     const read = textOf(await MIRROR_TOOLS.caselaw_get_decision({ source: "ns", id: "AB", page: 1 }));
     expect(read).toContain("Citováno: 5× (NS 2, obecné soudy 3) → caselaw_citations source: ns, id: AB");
-    expect(read).toContain("https://rozhodnuti.nsoud.cz/z");
+    // The link to cite is labelled and sits right under the značka it belongs on.
+    expect(read).toContain("Spisová značka: 26 Cdo 1/2020\nOdkaz: https://rozhodnuti.nsoud.cz/z\nSoud: Nejvyšší soud");
+    // With find, the NS link opens at the found passage — and only when the term is there.
+    const found = textOf(await MIRROR_TOOLS.caselaw_get_decision({ source: "ns", id: "AB", page: 1, find: "dovolání" }));
+    expect(found).toContain("Odkaz: https://rozhodnuti.nsoud.cz/z&Highlight=0,dovol%C3%A1n%C3%AD (opens at the found passage)");
+    const missed = textOf(await MIRROR_TOOLS.caselaw_get_decision({ source: "ns", id: "AB", page: 1, find: "směnka" }));
+    expect(missed).toContain("Odkaz: https://rozhodnuti.nsoud.cz/z\n");
     const outline = textOf(await MIRROR_TOOLS.caselaw_get_decision({ source: "ns", id: "AB", page: 1, outline: true }));
     expect(outline).toContain("■ výrok");
     expect(outline).toContain("I. Dovolání se zamítá.");
@@ -629,6 +776,53 @@ describe("mirror routing", () => {
     expect(outline).toContain("· II. Posouzení věci — body 3–4");
     expect(outline).toContain("An outline, not a reading");
     expect(outline).not.toContain("Dovolání není důvodné");
+  });
+
+  it("get_decision: an obecný soud's outline shows the výrok the mirror stores — its text alone does not mark it", async () => {
+    const { deriveStructure, justiceParts } = await import("@/src/mirror/structure");
+    // justice.cz gives the parts as fields; the mirrored text is those joined, with no "takto:" and no "Odůvodnění:".
+    const parts = {
+      header: "Okresní soud v Mostě rozhodl samosoudkyní Mgr. Janou Čermákovou ve věci\nžalobkyně: A\nproti\nžalovanému: B\no 1 215 Kč s příslušenstvím",
+      verdict: "I. Žalovaný je povinen zaplatit žalobkyni částku 1 215 Kč.\nII. Žalovaný je povinen zaplatit žalobkyni náhradu nákladů řízení.",
+      justification: "1. Žalobkyně se domáhala zaplacení jízdného.\n2. Soud vzal za prokázané, že žalovaný cestoval bez platné jízdenky.",
+      information: "Proti tomuto rozsudku není odvolání přípustné.",
+    };
+    const body = [parts.header, parts.verdict, parts.justification, parts.information].join("\n\n");
+    const sections = justiceParts(body, parts);
+    expect(sections?.map((section) => section.kind)).toEqual(["zahlavi", "vyrok", "oduvodneni", "pouceni"]);
+    const structure = deriveStructure(body, sections ?? undefined);
+    const decision = {
+      source: "justice",
+      id: "11111111-2222-3333-4444-555555555555",
+      caseNumber: "61 C 99/2021",
+      caseNumbers: ["61 C 99/2021"],
+      court: "Okresní soud v Mostě",
+      form: "rozsudek",
+      category: null,
+      date: "2021-07-15",
+      published: null,
+      ecli: null,
+      legalSentence: null,
+      url: "https://rozhodnuti.justice.cz/rozhodnuti/?id=11111111-2222-3333-4444-555555555555",
+      goneAt: null,
+    };
+    const call = { source: "justice", id: decision.id, page: 1 };
+    fetchMock.mockImplementation(async () => json({ ...decision, structure, text: { text: body, page: 1, total_pages: 1, total_chars: body.length } }));
+    const outline = textOf(await MIRROR_TOOLS.caselaw_get_decision({ ...call, outline: true }));
+    expect(outline).toContain("■ záhlaví");
+    expect(outline).toContain("■ výrok — 125 znaků\nI. Žalovaný je povinen zaplatit žalobkyni částku 1 215 Kč.\nII. Žalovaný je povinen zaplatit žalobkyni náhradu nákladů řízení.");
+    expect(outline).toMatch(/■ odůvodnění — \d+ znaků, body 1–2/);
+    expect(outline).toContain("■ poučení");
+    expect(textOf(await MIRROR_TOOLS.caselaw_get_decision({ ...call, paragraphs: "2" }))).toContain("2. Soud vzal za prokázané");
+    // An API that predates the stored parts: the lines are read, and they do not show a výrok here.
+    fetchMock.mockImplementation(async () => json({ ...decision, text: { text: body, page: 1, total_pages: 1 } }));
+    expect(textOf(await MIRROR_TOOLS.caselaw_get_decision({ ...call, outline: true }))).not.toContain("■ výrok");
+    // Stored parts that do not fit the text that came (a page lost on the way) are not used either.
+    fetchMock.mockImplementation(async () => json({ ...decision, structure, text: { text: body.slice(0, 200), page: 1, total_pages: 1, total_chars: body.length } }));
+    expect(textOf(await MIRROR_TOOLS.caselaw_get_decision({ ...call, outline: true }))).not.toContain("■ výrok");
+    const beyond = { ...structure, sections: structure.sections.map((section) => ({ ...section, end: section.end + body.length })) };
+    fetchMock.mockImplementation(async () => json({ ...decision, structure: beyond, text: { text: body, page: 1, total_pages: 1 } }));
+    expect(textOf(await MIRROR_TOOLS.caselaw_get_decision({ ...call, outline: true }))).not.toContain("■ výrok");
   });
 
   it("an Access refusal reads as such and goes live", async () => {

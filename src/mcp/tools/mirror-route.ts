@@ -1,8 +1,12 @@
 import { SourceError, toToolError } from "@/src/sources/shared/errors";
 import { justiceCourtCode } from "@/src/sources/justice";
-import { DOC_PAGE_CHARS, interleave, uniqueQueries } from "@/src/sources/shared/text";
+import { withHighlight } from "@/src/sources/ns";
+import { DOC_PAGE_CHARS, interleave, parseInput, uniqueQueries } from "@/src/sources/shared/text";
 import {
   getMirrorDecision,
+  judgesLine,
+  outcomeLine,
+  outcomeNames,
   markedExcerpt,
   MIRROR_COURTS,
   MirrorRefusal,
@@ -12,12 +16,13 @@ import {
   type MirrorCitedBySummary,
   type MirrorCourt,
   type MirrorHit,
+  type MirrorInstances,
   type MirrorLinkedDecision,
   type MirrorProvisionHit,
   type MirrorProvisionResult,
   type MirrorSearchParams,
 } from "@/src/sources/mirror";
-import { continuationHint, dateRangeError } from "./shared";
+import { citeLink, continuationHint, dateRangeError } from "./shared";
 import { readDecision } from "./reading";
 
 /**
@@ -55,7 +60,7 @@ export const MIRROR_NOTE = "[Dawmain mirror: nightly copy of NS, NSS, ÚS and ju
 
 /** What a hit line's facts mean — once per list, under the hits. */
 export const HIT_LEGEND =
-  "(str. = pages of the whole text: ask for all of them in one turn. cit. = mirrored decisions citing it. The link to cite comes with caselaw_get_decision.)";
+  "(zamítnuto, odmítnuto, zrušeno … = how the case came out, read from its výrok; none = procedural or not known. str. = pages of the whole text: ask for all of them in one turn. cit. = mirrored decisions citing it. The address under a hit opens that decision — its link: put it on the spisová značka wherever you name the decision.)";
 
 /** The call that reads a hit — one tool for the four sources (./caselaw-get.ts). */
 export function readCall(source: MirrorCourt, id: string): string {
@@ -162,24 +167,38 @@ export function sizeNote(chars: number | null | undefined): string | null {
   return pages <= 1 ? "1 str." : `~${pages} str.`;
 }
 
-/** " · ~2 str. · cit. 37×" — what the mirror knows of a decision beside the match; "" from an API that predates it. */
-function factsNote(hit: { chars?: number | null; citedBy?: number }): string {
-  const parts = [sizeNote(hit.chars), typeof hit.citedBy === "number" && hit.citedBy > 0 ? `cit. ${hit.citedBy}×` : null].filter(Boolean);
+/**
+ * "zrušeno" / "vyhověno, zamítnuto" — how a hit came out, for the list. A dovolání rejected and a judgment
+ * set aside look alike in a hit list (both "usnesení" or "rozsudek" of one day), and which it is decides
+ * whether the decision is worth a reading. "jine" (procedural, or nothing the rules read) is left out:
+ * it would stand on every eighth NS hit and say nothing. Pure — exported for the tests.
+ */
+export function outcomeNote(codes: string[] | null | undefined): string | null {
+  const told = (codes ?? []).filter((code) => code !== "jine");
+  return told.length ? outcomeNames(told) : null;
+}
+
+/** " · zrušeno · ~2 str. · cit. 37×" — what the mirror knows of a decision beside the match; "" from an API that predates it. */
+function factsNote(hit: { chars?: number | null; citedBy?: number; outcome?: string[] | null }): string {
+  const parts = [outcomeNote(hit.outcome), sizeNote(hit.chars), typeof hit.citedBy === "number" && hit.citedBy > 0 ? `cit. ${hit.citedBy}×` : null].filter(Boolean);
   return parts.length ? ` · ${parts.join(" · ")}` : "";
 }
 
 /**
- * One hit; `brief` adds its passage (the hits without a read_top preview below
- * the list). No link: the *_get_* call that reads the decision returns it, and
- * a decision is cited only after that call — fifteen links a list were a
- * quarter of its characters.
+ * One hit, with the link that opens the decision under it; `brief` adds its
+ * passage (the hits without a read_top preview below the list). The links
+ * were dropped once to save a quarter of the list's characters, on the
+ * reasoning that a decision is cited only after the *_get_* call that returns
+ * its link — but an answer also names decisions it only met in a list
+ * (unread ones, a preview that settled the question), and those then came
+ * without links (12/2026).
  */
 function hitLine(hit: MirrorHit, index: number, withSource: boolean, brief = false): string {
   const facts = [hit.form ? (FORM[hit.form] ?? hit.form) : null, hit.date].filter(Boolean).join(", ");
   const tag = withSource ? `[${hit.source.toUpperCase()}] ` : "";
   const court = courtLabel(hit);
   const passage = brief && hit.excerpt ? `\n   ${hit.inDissent ? "(odlišné stanovisko) " : ""}${briefExcerpt(hit)}` : "";
-  return `${index + 1}. ${tag}${hit.caseNumber ?? "?"}${hit.category ? ` [${hit.category}]` : ""}${facts ? ` (${facts})` : ""}${court ? ` — ${court}` : ""}${factsNote(hit)} → ${readCall(hit.source, hit.id)}${passage}`;
+  return `${index + 1}. ${tag}${hit.caseNumber ?? "?"}${hit.category ? ` [${hit.category}]` : ""}${facts ? ` (${facts})` : ""}${court ? ` — ${court}` : ""}${factsNote(hit)} → ${readCall(hit.source, hit.id)}${hit.url ? `\n   ${hit.url}` : ""}${passage}`;
 }
 
 function previewLines(hits: MirrorHit[], readTop: number, withSource: boolean): string[] {
@@ -290,7 +309,7 @@ function provisionLine(hit: MirrorProvisionHit, index: number, withSource: boole
   const court = courtLabel(hit);
   const names = hit.mentions > 1 ? ` · names the provision ${hit.mentions}×` : "";
   const excerpt = hit.excerpt.length > PROVISION_BRIEF_CHARS ? `${hit.excerpt.slice(0, hit.excerpt.lastIndexOf(" ", PROVISION_BRIEF_CHARS))}…` : hit.excerpt;
-  return `${index + 1}. ${tag}${hit.caseNumber ?? "?"}${hit.category ? ` [${hit.category}]` : ""}${facts ? ` (${facts})` : ""}${court ? ` — ${court}` : ""}${factsNote(hit)}${names} → ${readCall(hit.source, hit.id)}${excerpt ? `\n   …${excerpt}` : ""}`;
+  return `${index + 1}. ${tag}${hit.caseNumber ?? "?"}${hit.category ? ` [${hit.category}]` : ""}${facts ? ` (${facts})` : ""}${court ? ` — ${court}` : ""}${factsNote(hit)}${names} → ${readCall(hit.source, hit.id)}${hit.url ? `\n   ${hit.url}` : ""}${excerpt ? `\n   …${excerpt}` : ""}`;
 }
 
 /** What the mirror is asked for: an act id with a provision, or a whole citation it reads itself. */
@@ -558,7 +577,16 @@ interface CourtSearchSpec {
   page: (args: Args) => PageSpec;
 }
 
-const COMMON = ["query", "queries", "case_number", "date_from", "date_to", "published_from", "published_to", "read_top", "limit"];
+const COMMON = ["query", "queries", "case_number", "date_from", "date_to", "published_from", "published_to", "read_top", "limit", "judge", "judge_role", "outcome"];
+
+/** Who decided and how it came out (./decided.ts) as the mirror takes them; a ToolText = an input error. */
+function decidedFilters(args: Args): Partial<MirrorSearchParams> | ToolText {
+  const judge = str(args.judge);
+  const judgeRole = str(args.judge_role) as MirrorSearchParams["judgeRole"] | undefined;
+  if (judgeRole && !judge) return text(["judge_role needs judge — a surname or a full name ('Šimíček', 'Vojtěch Šimíček')."], true);
+  const outcomes = Array.isArray(args.outcome) ? (args.outcome as unknown[]).filter((value): value is string => typeof value === "string" && value !== "") : [];
+  return { ...(judge ? { judge } : {}), ...(judge && judgeRole ? { judgeRole } : {}), ...(outcomes.length ? { outcomes } : {}) };
+}
 
 const NS_CATEGORIES = /^[A-E]$/;
 const NS_TYPES: Record<string, string> = { rozsudek: "rozsudek", usnesení: "usneseni", stanovisko: "stanovisko" };
@@ -589,11 +617,12 @@ export function euCelex(kind: "R" | "L", value: string): string | null {
 
 /**
  * "17(2)(a)" → "17 odst. 2 písm. a)" — the compact form nss_search takes for a
- * provision; anything else as it is. Pure.
+ * provision; anything else as it is, its whitespace collapsed. Pure — exported for the tests.
  */
-function expandCompactProvision(value: string): string {
-  const m = /^\s*(\d+[a-z]?)\s*(?:\((\d+)\))?\s*(?:\(([a-z]{1,2})\))?\s*$/i.exec(value);
-  if (!m || (!m[2] && !m[3])) return value.trim();
+export function expandCompactProvision(value: string): string {
+  const input = parseInput(value);
+  const m = /^(\d+[a-z]?) ?(?:\((\d+)\))? ?(?:\(([a-z]{1,2})\))?$/i.exec(input);
+  if (!m || (!m[2] && !m[3])) return input;
   return `${m[1]}${m[2] ? ` odst. ${m[2]}` : ""}${m[3] ? ` písm. ${m[3]})` : ""}`;
 }
 
@@ -681,7 +710,9 @@ const COURT_SEARCH: Record<string, CourtSearchSpec> = {
   us_search: {
     court: "us",
     // `only_published` is not here yet: whether a decision is in a Sbírka stands in NALUS's citation line,
-    // which the mirror holds for a few hundred decisions only (same cause as the NSS `area`).
+    // which gains its SbNU reference only when the volume comes out, months or years after the decision.
+    // The mirror reads the line when it stores the decision (and `mirror us-rows` when run), so it would
+    // leave out what was published since.
     handled: [...COMMON, "page", "sort", "types", "ecli", "include_dissents"],
     defaults: {},
     page: (args) => {
@@ -790,9 +821,12 @@ async function courtSearch(name: string, args: Args): Promise<MirrorAnswer> {
   if (refused) return { fallback: refused };
   const variants = uniqueQueries(str(args.query), args.queries as string[] | undefined);
   const caseNumber = str(args.case_number);
-  const extra = spec.extra?.(args) ?? {};
-  if (typeof extra === "string") return { fallback: extra };
-  if ("content" in extra) return extra;
+  const own = spec.extra?.(args) ?? {};
+  if (typeof own === "string") return { fallback: own };
+  if ("content" in own) return own;
+  const decided = decidedFilters(args);
+  if ("content" in decided) return decided;
+  const extra: Partial<MirrorSearchParams> = { ...own, ...decided };
   const from = str(args.date_from);
   const to = str(args.date_to);
   if (dateRangeError(from, to)) return { fallback: "inverted date range" };
@@ -869,6 +903,43 @@ export function citedByCourts(bySource: Partial<Record<MirrorCourt, number>>): s
  * senát took it up is asked of every decision an answer rests on, and used to
  * cost a caselaw_citations call each. Pure — exported for the tests.
  */
+const CONTESTED_KIND: Record<string, string> = {
+  rozsudek: "rozsudek",
+  usneseni: "usnesení",
+  nalez: "nález",
+  prikaz: "příkaz",
+  rozkaz: "rozkaz",
+  rozhodnuti: "rozhodnutí",
+};
+const REVIEWS: Record<string, string> = { prezkum: "Napadené rozhodnutí", oprava: "Opravuje", doplneni: "Doplňuje", predchozi: "Soud prvního stupně" };
+const REVIEWED: Record<string, string> = { prezkum: "Přezkoumáno", oprava: "Opraveno", doplneni: "Doplněno", predchozi: "Vyšší instance" };
+/** Lines per direction: an ústavní stížnost names a handful of decisions, a much-corrected judgment as many usnesení. */
+const INSTANCES_SHOWN = 8;
+
+/**
+ * The chain of instances as header lines: below, what the decision reviews (with the call that reads it where the
+ * mirror holds it); above, who reviewed it and how that ended. Pure — exported for the tests.
+ */
+export function instanceLines(instances: MirrorInstances): string[] {
+  const lines: string[] = [];
+  for (const c of instances.contested.slice(0, INSTANCES_SHOWN)) {
+    const what = [c.kind ? (CONTESTED_KIND[c.kind] ?? c.kind) : null, c.court, c.date, `${c.relation === "predchozi" && !c.date ? "sp. zn." : "č. j."} ${c.reference}`].filter(Boolean).join(", ");
+    const held = c.decisions[0];
+    lines.push(`${REVIEWS[c.relation] ?? REVIEWS.prezkum}: ${what}${held ? ` → ${readCall(held.source, held.id)}` : " (v zrcadle není)"}`);
+  }
+  if (instances.contested.length > INSTANCES_SHOWN) lines.push(`… a dalších ${instances.contested.length - INSTANCES_SHOWN} napadených rozhodnutí`);
+  for (const r of instances.reviewedBy.slice(0, INSTANCES_SHOWN)) {
+    const facts = [r.form ? (FORM[r.form] ?? r.form) : null, r.date].filter(Boolean).join(", ");
+    const court = courtLabel(r);
+    const outcome = r.relation === "prezkum" && r.outcome?.length ? `, výsledek: ${outcomeNames(r.outcome)}` : "";
+    lines.push(
+      `${REVIEWED[r.relation] ?? REVIEWED.prezkum}: [${r.source.toUpperCase()}] ${r.caseNumber ?? "?"}${facts ? ` (${facts})` : ""}${court ? ` — ${court}` : ""}${outcome} → ${readCall(r.source, r.id)}`,
+    );
+  }
+  if (instances.reviewedBy.length > INSTANCES_SHOWN) lines.push(`… a dalších ${instances.reviewedBy.length - INSTANCES_SHOWN} rozhodnutí, která je přezkoumala`);
+  return lines;
+}
+
 export function citedByLine(citedBy: MirrorCitedBySummary, court: MirrorCourt, id: string): string {
   if (!citedBy.total) return "Citováno: žádné rozhodnutí v zrcadle je necituje.";
   const top = citedBy.top ? `; of them ${citedBy.top} stanovisko / plénum ÚS / velký senát NS / rozšířený senát NSS` : "";
@@ -933,24 +1004,36 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
   if (!decision) return { fallback: "the mirror does not hold this decision (yet)" };
   if (!decision.text) return { fallback: "the mirror has no text of this decision" };
   const find = str(args.find);
-  const paged = readDecision(decision.text, {
-    page: Math.max(1, num(args.page, 1)),
-    find,
-    paragraphs: str(args.paragraphs),
-    outline: args.outline === true,
-  });
+  const paged = readDecision(
+    decision.text,
+    {
+      page: Math.max(1, num(args.page, 1)),
+      find,
+      paragraphs: str(args.paragraphs),
+      outline: args.outline === true,
+    },
+    // The parts as the mirror stores them: for the obecné soudy the court's own, which the text does not show.
+    decision.structure,
+  );
+  // For NS with 'find', the link opens the document scrolled to the term, as
+  // the live tool's does (./ns.ts) — only when the term is there.
+  const link = court === "ns" && find && paged.matches ? withHighlight(decision.url, [find]) : decision.url;
   const meta = [
     decision.caseNumbers.length ? `Spisová značka: ${decision.caseNumbers.join("; ")}` : decision.caseNumber ? `Spisová značka: ${decision.caseNumber}` : null,
+    // Right under the značka it belongs on, not below a long právní věta.
+    citeLink(link, link !== decision.url),
     decision.court ? `Soud: ${decision.court}` : null,
+    decision.judges?.length ? `Soudci: ${judgesLine(decision.judges)}` : null,
     decision.date ? `Datum rozhodnutí: ${decision.date}` : null,
     decision.form ? `Druh: ${FORM[decision.form] ?? decision.form}` : null,
+    decision.outcome?.codes.length ? `Výsledek: ${outcomeLine(decision.outcome)}` : null,
+    ...(decision.instances ? instanceLines(decision.instances) : []),
     decision.category ? `Kategorie: ${decision.category}` : null,
     decision.ecli ? `ECLI: ${decision.ecli}` : null,
     decision.published ? `Zveřejněno: ${decision.published}` : null,
     decision.legalSentence ? `Právní věta: ${decision.legalSentence}` : null,
     decision.citedBy ? citedByLine(decision.citedBy, court, decision.id) : null,
     decision.goneAt ? `⚠ The court no longer publishes this decision (since ${decision.goneAt.slice(0, 10)}).` : null,
-    decision.url,
   ].filter(Boolean);
   return text([MIRROR_NOTE, ...(meta as string[]), "", `${paged.text}${continuationHint(paged)}`]);
 }

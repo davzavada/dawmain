@@ -1,6 +1,6 @@
 import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
-import { parseCaseNumber } from "./shared/text";
+import { parseCaseNumber, parseInput } from "./shared/text";
 import { DECISION_TTL_MS, SEARCH_TTL_MS, TtlCache, memoKey } from "./shared/cache";
 
 /**
@@ -309,7 +309,7 @@ export function buildJusticeQuery(
     );
   }
   if (input.appliesAct) {
-    const act = ACT_REFERENCE.exec(input.appliesAct);
+    const act = ACT_REFERENCE.exec(parseInput(input.appliesAct));
     if (!act) {
       throw new SourceError(
         SOURCE,

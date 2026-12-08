@@ -57,15 +57,15 @@ describe("caselaw_get_decision, source ns", () => {
     const handler = (readNsDecision as never as Handler);
 
     const plain = (await handler({ unid: UNID, page: 1 })).content[0].text;
-    expect(plain).toContain(`Spisová značka: 22 Cdo 1234/2025\n${NS_URL}\n`);
+    expect(plain).toContain(`Spisová značka: 22 Cdo 1234/2025\nOdkaz: ${NS_URL}\n`);
 
     const found = (await handler({ unid: UNID, page: 1, find: "vydržení" })).content[0].text;
-    expect(found).toContain(`${NS_URL}&Highlight=0,${encodeURIComponent("vydržení")} (opens at the found passage)`);
+    expect(found).toContain(`Odkaz: ${NS_URL}&Highlight=0,${encodeURIComponent("vydržení")} (opens at the found passage)`);
     expect(found).toContain("(Excerpts only,");
 
     // No match, no promise of a passage.
     const missed = (await handler({ unid: UNID, page: 1, find: "promlčení" })).content[0].text;
-    expect(missed).toContain(`Spisová značka: 22 Cdo 1234/2025\n${NS_URL}\n`);
+    expect(missed).toContain(`Spisová značka: 22 Cdo 1234/2025\nOdkaz: ${NS_URL}\n`);
     expect(missed).not.toContain("Highlight");
   });
 
@@ -90,7 +90,7 @@ describe("caselaw_get_decision, source nss", () => {
       text: reasoning,
     } as never);
     const text = (await (readNssDecision as never as Handler)({ document_id: "784744", page: 1 })).content[0].text;
-    expect(text).toContain("Spisová značka: 1 As 25/2024\nhttps://vyhledavac.nssoud.cz/DokumentDetail/Index/784744\n");
+    expect(text).toContain("Spisová značka: 1 As 25/2024\nOdkaz: https://vyhledavac.nssoud.cz/DokumentDetail/Index/784744\n");
   });
 });
 
@@ -108,7 +108,7 @@ describe("caselaw_get_decision, source us", () => {
     vi.mocked(getNalusDecision).mockResolvedValue({ ...decision, abstract: "Stěžovatel napadl usnesení o vykonatelnosti." } as never);
     const handler = (readUsDecision as never as Handler);
     const first = (await handler({ sz: "1-709-05", page: 1 })).content[0].text;
-    expect(first).toContain("I.ÚS 709/05 ze dne 25. 4. 2006\nNÁLEZ\nhttps://nalus.usoud.cz/Search/GetText.aspx?sz=1-709-05");
+    expect(first).toContain("I.ÚS 709/05 ze dne 25. 4. 2006\nNÁLEZ\nOdkaz: https://nalus.usoud.cz/Search/GetText.aspx?sz=1-709-05");
     expect(first).toContain("Právní věta:\n> Přistoupení");
     expect(first).toContain("Abstrakt:\nStěžovatel napadl");
 

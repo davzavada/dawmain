@@ -25,9 +25,10 @@ import { zoteroConfigured } from "@/src/zotero/config";
 import { styled, type DescriptionStyle } from "../guide-hint";
 import { trackToolCall } from "../usage";
 import { admitToolCall, dailyLimitRefusal } from "../daily-limit";
-import { mirrorConfigured } from "@/src/sources/mirror";
+import { mirrorConfigured, withMirrorAccount } from "@/src/sources/mirror";
 import { callerFromCtx } from "../caller";
 import { MIRROR_TOOLS, type MirrorAnswer } from "./mirror-route";
+import { mirrorOnlyRefusal, mirrorOnlySet } from "./decided";
 
 /**
  * Every tool the server exposes. To add one: create `./<name>.ts` exporting a
@@ -149,9 +150,17 @@ async function withinBudget(name: string, run: () => Promise<ToolResult>): Promi
  * per-account switch any more (removed 11/2026). Every other tool, and a
  * deployment without the mirror, goes straight to the live handler.
  */
+/** Whose share of the mirror a call spends: the signed-in account, else the kind of caller. */
+function mirrorAccountOf(ctx: unknown): string {
+  const caller = callerFromCtx(ctx);
+  return caller.kind === "user" ? caller.userId : caller.kind;
+}
+
 async function routed(name: string, handler: ToolHandler, args: unknown[]): Promise<ToolResult> {
   const viaMirror = MIRROR_TOOLS[name];
-  if (!viaMirror || !mirrorConfigured()) return handler(...args);
+  // Filters only the mirror can answer: the live court would ignore them and answer unfiltered.
+  const mirrorOnly = name in MIRROR_TOOLS ? mirrorOnlySet(args[0]) : [];
+  if (!viaMirror || !mirrorConfigured()) return mirrorOnly.length ? mirrorOnlyRefusal(mirrorOnly, "this deployment has no mirror") : handler(...args);
   let answer: MirrorAnswer;
   try {
     // The live tool is handed along for what the mirror does not hold (the CJEU lane of caselaw_search).
@@ -160,6 +169,7 @@ async function routed(name: string, handler: ToolHandler, args: unknown[]): Prom
     answer = { fallback: `the mirror failed (${error instanceof Error ? error.message : String(error)})` };
   }
   if (!("fallback" in answer)) return answer;
+  if (mirrorOnly.length) return mirrorOnlyRefusal(mirrorOnly, answer.fallback);
   const live = await handler(...args);
   const content = Array.isArray(live.content) ? (live.content as Array<{ type: string; text?: string }>) : [];
   const note = { type: "text", text: `[Mirror not used: ${answer.fallback} — answered live from the court.]` };
@@ -199,7 +209,10 @@ function textOnly(server: McpServer, style: DescriptionStyle): McpServer {
           // placed without it — the sources answer in under a second, yet a call takes seconds end to end.
           const startedAt = Date.now();
           const waited = startedAt - callStartedAt();
-          const { structuredContent: _dropped, ...result } = await withinBudget(name, () => routed(name, handler, args));
+          // Every tool's requests to the mirror (caselaw_citations too) count against the account's share of its connections.
+          const { structuredContent: _dropped, ...result } = await withinBudget(name, () =>
+            withMirrorAccount(mirrorAccountOf(args[1]), () => routed(name, handler, args)),
+          );
           console.info(`mcp tool ${name}: ${Date.now() - startedAt} ms (waited ${waited} ms before it)${result.isError ? " error" : ""}`);
           return result;
         },

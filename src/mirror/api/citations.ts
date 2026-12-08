@@ -1,5 +1,6 @@
 import { canonicalCaseNumber, findIdentSpans, queryIdentKeys } from "@/src/files/index/identifiers";
 import type { Queryable } from "../db/client";
+import type { OutcomeCode } from "../outcome";
 import type { DecisionType, MirrorSource } from "../types";
 
 /**
@@ -35,6 +36,8 @@ export interface CitingDecision extends LinkedDecision {
   mentions: number;
   /** The citing decision's text around its first mention of the cited one. */
   excerpt?: string;
+  /** What it says just before that mention, the citation itself left out (`passageBefore`). */
+  before?: string;
 }
 
 /** How many decisions cite one, by court; `top` = those that bind the others (see TOP_RANK). */
@@ -112,12 +115,83 @@ const CITING_CHARS = 360;
  * researches, 11/2026). The whole chunk is read and the citation found in it.
  */
 const CITING_CHUNK_CHARS = 2400 + CITING_CHARS;
+/** The window starts this far before the chunk, so `passageBefore` has text before a citation near its start. */
+const WINDOW_BEFORE = 400;
 
 /** The text around the first mention of one of `keys` in `window`; its head when none is found. Pure. */
 export function passageAround(window: string, keys: ReadonlySet<string>): string {
   const span = findIdentSpans(window).find((s) => s.keys.some((key) => keys.has(key)));
   const start = span ? Math.max(0, span.start - CITING_BEFORE) : 0;
   return window.slice(start, start + CITING_CHARS).replace(/\s+/g, " ").trim();
+}
+
+/** A new sentence: a stop and a capitalised word (not "ÚS", "IV." of a značka). */
+const SENTENCE_BREAK = /[!?;]|\.\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]{2,}/u;
+
+/** How much of the text before a citation `passageBefore` takes, at most. */
+const BEFORE_CHARS = 320;
+/**
+ * Where the citation itself begins: the words introducing it ("srov. např. rozsudek Nejvyššího soudu
+ * ze dne 31. 8. 2021, sp. zn.") and the other decisions named with it in one breath ("…, či ze dne …").
+ */
+const CITATION_LEAD =
+  /(?:\b(?:srov(?:\.|nej)|viz|např\.|obdobně|shodně|též|také|dále|zejm(?:\.|éna)|a|či|nebo|rovněž)\s+)*(?:\b(?:rozsud|usnesen|nález|stanovisk|rozhodnut|judikát)\w*|\bze dne|\bsp\.\s*zn\.|\bč\.\s*j\.)/giu;
+
+/**
+ * What the citing decision says before it cites (the proposition the citation supports), without the
+ * citation: from a sentence's start up to the bracket or the words introducing it. Empty when there is
+ * no such text worth showing. Pure.
+ */
+export function passageBefore(window: string, keys: ReadonlySet<string>): string {
+  const t = window.replace(/\s+/g, " ");
+  const span = findIdentSpans(t).find((s) => s.keys.some((key) => keys.has(key)));
+  if (!span) return "";
+  let end = span.start;
+  // Inside a bracket opened shortly before: the bracket is the citation ("(srov. …").
+  let open = -1;
+  for (let i = end - 1, depth = 0; i >= Math.max(0, end - 700); i--) {
+    // "písm. c)" closes nothing.
+    if (t[i] === ")" && /(?:^|\s)[a-z]{1,2}$/u.test(t.slice(Math.max(0, i - 4), i))) continue;
+    if (t[i] === ")" || t[i] === "]") depth++;
+    else if (t[i] === "(" || t[i] === "[") {
+      if (depth === 0) {
+        open = i;
+        break;
+      }
+      depth--;
+    }
+  }
+  if (open >= 0) end = open;
+  else {
+    // Otherwise the run of introducing words and other citations right before it.
+    const head = t.slice(0, end);
+    const from = Math.max(0, end - 260);
+    for (const m of head.slice(from).matchAll(CITATION_LEAD)) {
+      // The earliest lead from which only citation text (no new sentence) runs on to the citation.
+      if (!SENTENCE_BREAK.test(head.slice(from + m.index!, end))) {
+        end = from + m.index!;
+        break;
+      }
+    }
+  }
+  let text = t.slice(0, end);
+  // What is left of the citing clause: punctuation and a dangling preposition or conjunction ("Ústavní soud v").
+  for (let prev = ""; prev !== text; ) {
+    prev = text;
+    text = text.replace(/[\s,;:([–-]+$/u, "").replace(/\s(?:v|ve|na|k|ke|s|se|z|ze|o|u|pod|dle|podle|a|i|či|nebo|proto|jak)$/iu, "");
+  }
+  // A short dangling start of the citing sentence ("Odkázala na") is dropped: the sentence before stays.
+  const lastStop = Math.max(text.lastIndexOf(". "), text.lastIndexOf("? "), text.lastIndexOf("! "));
+  if (lastStop >= 0 && text.length - lastStop < 30) text = text.slice(0, lastStop + 1);
+  let start = Math.max(0, text.length - BEFORE_CHARS);
+  // From a sentence's start where there is one in reach, else from a whole word.
+  const sentence = /[.!?)] (?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ„"][a-záčďéěíňóřšťúůýž]|\d{1,3}\. [A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ])/gu;
+  sentence.lastIndex = start;
+  const s = sentence.exec(text);
+  if (s && s.index < text.length - 40) start = s.index + 2;
+  else if (start > 0) start = text.indexOf(" ", start) + 1;
+  const out = text.slice(start).trim();
+  return out.length >= 40 ? out : "";
 }
 
 function summaryOf(rows: Record<string, unknown>[]): CitedBySummary {
@@ -146,26 +220,40 @@ export async function citedBySummary(db: Queryable, source: MirrorSource, id: st
   return summaryOf(rows);
 }
 
+/** What a hit list says of each decision beside its match. */
+export interface DecisionFacts {
+  /** Length of the text; null without one. */
+  chars: number | null;
+  /** How many mirrored decisions cite it. */
+  citedBy: number;
+  /** How it came out (decision_outcome); null when not known. */
+  outcome: OutcomeCode[] | null;
+}
+
 /**
  * What a hit list says of each decision beside its match: how long the text is
- * (so every page can be asked for at once) and how many decisions cite it (so
- * the leading one stands out). Keyed "source:id"; a decision not found is absent.
+ * (so every page can be asked for at once), how many decisions cite it (so
+ * the leading one stands out) and how it came out (so a dovolání rejected is
+ * told from a judgment set aside before either is read). Keyed "source:id";
+ * a decision not found is absent.
  */
-export async function factsOfDecisions(
-  db: Queryable,
-  refs: Array<{ source: MirrorSource; id: string }>,
-): Promise<Map<string, { chars: number | null; citedBy: number }>> {
-  const out = new Map<string, { chars: number | null; citedBy: number }>();
+export async function factsOfDecisions(db: Queryable, refs: Array<{ source: MirrorSource; id: string }>): Promise<Map<string, DecisionFacts>> {
+  const out = new Map<string, DecisionFacts>();
   if (!refs.length) return out;
   const { rows } = await db.query<Record<string, unknown>>(
-    `SELECT d.source, d.source_id, length(t.body) AS chars, ${citedCount("d.id")} AS cited
+    `SELECT d.source, d.source_id, length(t.body) AS chars, ${citedCount("d.id")} AS cited,
+            (SELECT o.codes FROM mirror.decision_outcome o WHERE o.decision_id = d.id AND cardinality(o.codes) > 0) AS outcome
      FROM unnest($1::text[], $2::text[]) AS ref(source, source_id)
      JOIN mirror.decision d ON d.source = ref.source AND d.source_id = ref.source_id
      LEFT JOIN mirror.decision_text t ON t.decision_id = d.id`,
     [refs.map((r) => r.source), refs.map((r) => r.id)],
   );
   for (const r of rows) {
-    out.set(`${String(r.source)}:${String(r.source_id)}`, { chars: r.chars === null || r.chars === undefined ? null : Number(r.chars), citedBy: Number(r.cited) });
+    out.set(`${String(r.source)}:${String(r.source_id)}`, {
+      chars: r.chars === null || r.chars === undefined ? null : Number(r.chars),
+      citedBy: Number(r.cited),
+      outcome: (r.outcome as OutcomeCode[] | null) ?? null,
+    });
   }
   return out;
 }
@@ -224,7 +312,7 @@ export async function linksOfDecision(
        LIMIT $2 OFFSET $3
      )
      SELECT page.source, page.source_id, page.case_number, page.court, page.decision_type, page.decided_on::text AS decided_on, page.mentions,
-            substr(t.body, greatest(1, page.first_at + 1 - ${CITING_BEFORE}), ${CITING_CHUNK_CHARS}) AS excerpt
+            substr(t.body, greatest(1, page.first_at + 1 - ${WINDOW_BEFORE}), ${CITING_CHUNK_CHARS + WINDOW_BEFORE}) AS excerpt
      FROM page LEFT JOIN mirror.decision_text t ON t.decision_id = page.id
      ORDER BY ${order === "courts" ? "page.rank, " : ""}page.decided_on DESC NULLS LAST, page.id DESC`,
     [decisionId, limit, offset, sources],
@@ -270,7 +358,8 @@ export async function linksOfDecision(
       order,
       hits: citedBy.rows.map((r) => {
         const excerpt = passageAround(String(r.excerpt ?? ""), ownKeys);
-        return { ...linked(r), mentions: Number(r.mentions), ...(excerpt ? { excerpt } : {}) };
+        const before = passageBefore(String(r.excerpt ?? ""), ownKeys);
+        return { ...linked(r), mentions: Number(r.mentions), ...(excerpt ? { excerpt } : {}), ...(before ? { before } : {}) };
       }),
     },
   };

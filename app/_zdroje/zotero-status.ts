@@ -6,9 +6,9 @@ import { api } from "./api";
 
 /**
  * The Zotero connection status for client components: the /zotero page
- * (app/zotero/zotero-page.tsx) and the home page row (./own-sources.tsx). Both read
+ * (app/zotero/zotero-page.tsx) and the home page card (app/_ui/pro-sources.tsx). Both read
  * GET /api/zotero/status (contract: src/zotero/web-types.ts); the page
- * announces a change it made (Odpojit) so the row does not keep showing a
+ * announces a change it made (Odpojit) so the card does not keep showing a
  * connection that is gone.
  */
 

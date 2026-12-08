@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatStorageBytes as formatBytes } from "../_zdroje/format";
+import { formatStorageBytes as formatBytes } from "@/app/_zdroje/format";
 import { MAX_QUOTA_MB, validQuotaMb } from "@/src/admin/model";
 
 /** MB as the GB an admin types: "4", "0,5", "1,25". Pure (exported for tests). */
@@ -60,7 +60,7 @@ export function QuotaField({
             `Výchozí: ${defaultLabel}`
           ) : (
             <>
-              Vlastní (výchozí je {defaultLabel}) ·{" "}
+              Vlastní (výchozí je {defaultLabel}),{" "}
               <button type="button" className="adm-reset" disabled={pending} onClick={() => onSave(null)}>
                 vrátit výchozí
               </button>

@@ -1,7 +1,7 @@
 /**
  * The databases the home page lists, with the shape of their status and the
  * time format the badges use. Pure data and formatting, no I/O: the client
- * components that render the badges (app/_source-status.tsx) import it, the
+ * components that render the badges (app/_ui/sources.tsx) import it, the
  * checks themselves stay on the server (./status.ts, GET /api/status).
  */
 
@@ -26,7 +26,7 @@ export interface DatabaseStatus {
  * (Slovensko = the slov-lex.sk sources, shown with the Slovak flag; the home
  * page puts it last, below the Pro group).
  * A "Pro" database (UKAŽ, switched on per account) is listed in the Pro group
- * instead, beside Vlastní soubory and Zotero (app/_zdroje/own-sources.tsx).
+ * instead, beside Vlastní soubory and Zotero (app/_ui/pro-sources.tsx).
  */
 export const DATABASE_GROUPS = ["Judikatura", "Předpisy", "Slovensko"] as const;
 export type DatabaseGroup = (typeof DATABASE_GROUPS)[number] | "Pro";
@@ -126,7 +126,7 @@ export const DATABASES: Array<{
     canaryId: "cellar-sparql",
   },
   // The SOURCE strings are spelled out, not imported from slovlex-base: this
-  // module goes to the browser (app/_source-status.tsx) and the clients do
+  // module goes to the browser (app/_ui/sources.tsx) and the clients do
   // network I/O. tests/slovlex-integration.test.ts pins them to the constants.
   {
     label: "Zbierka zákonov SR",

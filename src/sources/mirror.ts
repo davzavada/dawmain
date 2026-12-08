@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { Structure } from "@/src/mirror/structure";
 import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 
@@ -22,10 +24,13 @@ export const MIRROR_SOURCE_LABEL = "Zrcadlo judikatury";
 export type MirrorCourt = "ns" | "nss" | "us" | "justice";
 export const MIRROR_COURTS: readonly MirrorCourt[] = ["ns", "nss", "us", "justice"];
 
-// One attempt, short: the live tool answers when the mirror does not, and
-// the call's whole budget is 54 s (src/mcp/tools/index.ts).
-const SEARCH_TIMEOUT_MS = 8_000;
-const READ_TIMEOUT_MS = 8_000;
+// One attempt: the live tool answers when the mirror does not, and the
+// call's whole budget is 54 s (src/mcp/tools/index.ts). Each is longer than
+// the API's own deadline for the route (14 s, 8 s — src/mirror/api/server.ts),
+// so a slow query comes back as a 504 about itself; only a mirror that does
+// not answer at all runs into these and pauses.
+export const MIRROR_SEARCH_TIMEOUT_MS = 16_000;
+export const MIRROR_READ_TIMEOUT_MS = 10_000;
 /** After a failure the mirror is skipped for this long (every account goes straight live). */
 export const MIRROR_PAUSE_MS = 60_000;
 
@@ -40,10 +45,10 @@ let pauseReason = "";
 
 /**
  * The mirror answered and refused this one call: HTTP 400 (a parameter it
- * cannot read — the message says which) or 504 (this query ran past its
- * statement timeout). The mirror is up, so the breaker stays shut: one
- * unreadable § or one heavy query must not send every account live for a
- * minute.
+ * cannot read — the message says which), 504 (this query ran past its
+ * statement timeout) or 500 (it failed on this query). The mirror is up, so
+ * the breaker stays shut: one unreadable §, one heavy query or one value
+ * that trips the mirror must not send every account live for a minute.
  */
 export class MirrorRefusal extends SourceError {
   constructor(
@@ -53,16 +58,82 @@ export class MirrorRefusal extends SourceError {
     super(
       MIRROR_SOURCE_LABEL,
       status === 400 ? "INPUT_INVALID" : "UPSTREAM_ERROR",
-      status === 400 ? `The case-law mirror could not read the request: ${reason}.` : "The case-law mirror ran out of time on this query.",
-      status === 400 ? "Correct the parameter and call again." : "Narrow the call (a date range, one court) and call again.",
+      status === 400
+        ? `The case-law mirror could not read the request: ${reason}.`
+        : status === 504
+          ? "The case-law mirror ran out of time on this query."
+          : `The case-law mirror failed on this query (${reason}).`,
+      status === 400
+        ? "Correct the parameter and call again."
+        : status === 504
+          ? "Narrow the call (a date range, one court) and call again."
+          : "The live court tools answer it.",
     );
   }
+}
+
+/**
+ * Requests to the mirror one account may have running at once. The mirror
+ * API has 8 Postgres connections a worker; one account's calls in parallel
+ * (one caselaw_search sends up to 9 requests) could hold them all, and every
+ * other account then waited 3 s for a 504 for as long as it kept on (the
+ * 12/2026 security review). A request over the limit waits for one of the
+ * account's own to end, at most MIRROR_SLOT_WAIT_MS, and is otherwise that
+ * call's refusal. Requests outside a tool call (the status page) are not
+ * counted.
+ */
+export const MIRROR_ACCOUNT_SLOTS = 9;
+export const MIRROR_SLOT_WAIT_MS = 10_000;
+const mirrorAccount = new AsyncLocalStorage<string>();
+const slots = new Map<string, { running: number; waiting: Array<() => void> }>();
+
+/** Run `fn` (a tool call's mirror requests) as `account`'s. */
+export function withMirrorAccount<T>(account: string, fn: () => Promise<T>): Promise<T> {
+  return mirrorAccount.run(account, fn);
+}
+
+/** A slot for one request of the current account: its release, or null when none came free in time. */
+async function takeSlot(): Promise<(() => void) | null> {
+  const account = mirrorAccount.getStore();
+  if (account === undefined) return () => {};
+  let entry = slots.get(account);
+  if (!entry) slots.set(account, (entry = { running: 0, waiting: [] }));
+  const own = entry;
+  const release = () => {
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      // The slot passes straight to the next request waiting, else is given back.
+      const next = own.waiting.shift();
+      if (next) next();
+      else if (--own.running === 0) slots.delete(account);
+    };
+  };
+  if (own.running < MIRROR_ACCOUNT_SLOTS) {
+    own.running += 1;
+    return release();
+  }
+  const handed = await new Promise<boolean>((resolve) => {
+    const wake = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      const at = own.waiting.indexOf(wake);
+      if (at >= 0) own.waiting.splice(at, 1);
+      resolve(false);
+    }, MIRROR_SLOT_WAIT_MS);
+    own.waiting.push(wake);
+  });
+  return handed ? release() : null;
 }
 
 /** Tests only. */
 export function resetMirrorBreaker(): void {
   pausedUntil = 0;
   pauseReason = "";
+  slots.clear();
 }
 
 export interface MirrorConfig {
@@ -104,6 +175,8 @@ async function getJson<T>(path: string, timeoutMs: number, opts: { probe?: boole
       "The live court tools answer meanwhile.",
     );
   }
+  const release = await takeSlot();
+  if (!release) throw new MirrorRefusal(429, `this account already has ${MIRROR_ACCOUNT_SLOTS} mirror requests running`);
   try {
     const result = await fetchJson<T>(path, timeoutMs);
     // A probe that got through ends a pause early.
@@ -114,6 +187,8 @@ async function getJson<T>(path: string, timeoutMs: number, opts: { probe?: boole
     pausedUntil = Date.now() + MIRROR_PAUSE_MS;
     pauseReason = error instanceof Error ? error.message.replace(/^The case-law mirror did not answer: /, "").replace(/\.$/, "") : String(error);
     throw error;
+  } finally {
+    release();
   }
 }
 
@@ -131,14 +206,20 @@ async function fetchJson<T>(path: string, timeoutMs: number): Promise<T | null> 
     headers: headers(config),
     timeoutMs,
     retry: false,
-    // 400 and 504 are answers about this one call (MirrorRefusal), read below.
-    passStatus: (status) => status === 400 || status === 504,
+    // 400, 500 and 504 are answers about this one call (MirrorRefusal), read below.
+    passStatus: (status) => status === 400 || status === 500 || status === 504,
   });
   // A 404 is an answer (no such decision), not the mirror being down.
   if (response.status === 404) return null;
-  if (response.status === 400 || response.status === 504) {
+  if (response.status === 400 || response.status === 500 || response.status === 504) {
     const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
     throw new MirrorRefusal(response.status, typeof body?.error === "string" ? body.error : `HTTP ${response.status}`);
+  }
+  // Every other 4xx but the locks (401, 403) and the rate limit (429) is about this call too — a query too
+  // long for the URL (414) or its headers (431) — and must not pause the mirror for every account.
+  if (response.status > 400 && response.status < 500 && ![401, 403, 429].includes(response.status)) {
+    await response.body?.cancel().catch(() => {});
+    throw new MirrorRefusal(400, `HTTP ${response.status}`);
   }
   const type = response.headers.get("content-type") ?? "";
   if (!response.ok || !type.includes("application/json")) {
@@ -196,6 +277,11 @@ export interface MirrorSearchParams {
   ownCase?: string;
   /** ÚS: published in a Sbírka only. */
   inCollection?: boolean;
+  /** A judge who decided it ("Šimáčková", "Kateřina Šimáčková"), and optionally in what role. */
+  judge?: string;
+  judgeRole?: "predseda" | "zpravodaj" | "samosoudce";
+  /** How it came out, any of: vyhoveno, zamitnuto, odmitnuto, zastaveno, potvrzeno, zmeneno, zruseno, vina, zprosteni, jine. */
+  outcomes?: string[];
   /** A cited provision: the act ("89/2012", "32016R0679") with an optional provision ("§ 2291"), or one citation the mirror reads ("čl. 6 GDPR"). */
   act?: string;
   provision?: string;
@@ -220,6 +306,8 @@ export interface MirrorHit {
   /** Length of the text and how many mirrored decisions cite it — absent from an API that predates them. */
   chars?: number | null;
   citedBy?: number;
+  /** How it came out, as outcome codes (absent or null: not known). */
+  outcome?: string[] | null;
 }
 
 export interface MirrorSearchResult {
@@ -255,6 +343,11 @@ function searchQuery(params: MirrorSearchParams): URLSearchParams {
   if (params.publishedTo) qs.set("published_to", params.publishedTo);
   if (params.ownCase?.trim()) qs.set("own_case", params.ownCase.trim());
   if (params.inCollection) qs.set("collection", "1");
+  if (params.outcomes?.length) qs.set("outcome", params.outcomes.join(","));
+  if (params.judge?.trim()) {
+    qs.set("judge", params.judge.trim());
+    if (params.judgeRole) qs.set("judge_role", params.judgeRole);
+  }
   if (params.cite?.trim()) qs.set("cite", params.cite.trim());
   if (params.act?.trim()) qs.set("act", params.act.trim());
   if (params.provision?.trim()) qs.set("provision", params.provision.trim());
@@ -262,7 +355,7 @@ function searchQuery(params: MirrorSearchParams): URLSearchParams {
 }
 
 export async function searchMirror(params: MirrorSearchParams): Promise<MirrorSearchResult> {
-  const result = await getJson<MirrorSearchResult>(`/v1/search?${searchQuery(params)}`, SEARCH_TIMEOUT_MS);
+  const result = await getJson<MirrorSearchResult>(`/v1/search?${searchQuery(params)}`, MIRROR_SEARCH_TIMEOUT_MS);
   return result ?? { hits: [], channel: null, terms: [] };
 }
 
@@ -282,8 +375,95 @@ export interface MirrorDecision {
   goneAt: string | null;
   /** Who cites it, by court (page 1 of the API's answer; absent from an API that predates it). */
   citedBy?: MirrorCitedBySummary;
+  /** Who decided it, the presiding judge first (absent from an API that predates it). */
+  judges?: MirrorJudge[];
+  /** How it came out (absent or null: unknown), with the court's own label where it gives one. */
+  outcome?: { codes: string[]; label: string | null } | null;
+  /** The chain of instances: what it reviews and who reviewed it (absent when the mirror knows of neither). */
+  instances?: MirrorInstances;
+  /**
+   * Its parts, numbered paragraphs and headings as the mirror stores them — offsets into `text`. For the
+   * obecné soudy they come from the court's own fields, which the text alone no longer shows. Null before
+   * they are derived, and when the text did not come whole (the offsets would not fit it).
+   */
+  structure?: Structure | null;
   /** The whole text, every page joined; null = the mirror has no text. */
   text: string | null;
+}
+
+export interface MirrorJudge {
+  /** "Jan Novák"; with resolved false the záhlaví's declined form as written. */
+  name: string;
+  role: "predseda" | "samosoudce" | "clen";
+  rapporteur: boolean;
+  resolved: boolean;
+}
+
+/** "Jan Novák (předseda); Eva Malá (zpravodajka); Petr Svoboda" — the bench on one line. */
+export function judgesLine(judges: MirrorJudge[]): string {
+  return judges
+    .map((j) => {
+      // "Nováková", and the declined "Novákové" / "Novákovou" of a name kept as the záhlaví wrote it.
+      const woman = /(?:á|é|ou)$/u.test(j.name);
+      const roles = [
+        j.role === "predseda" ? (woman ? "předsedkyně" : "předseda") : j.role === "samosoudce" ? (woman ? "samosoudkyně" : "samosoudce") : null,
+        j.rapporteur ? (woman ? "zpravodajka" : "zpravodaj") : null,
+      ].filter(Boolean);
+      return `${j.name}${j.resolved ? "" : " [tvar ze záhlaví]"}${roles.length ? ` (${roles.join(", ")})` : ""}`;
+    })
+    .join("; ");
+}
+
+const OUTCOME_NAMES: Record<string, string> = {
+  vyhoveno: "vyhověno",
+  zamitnuto: "zamítnuto",
+  odmitnuto: "odmítnuto",
+  zastaveno: "řízení zastaveno",
+  potvrzeno: "potvrzeno",
+  zmeneno: "změněno",
+  zruseno: "zrušeno",
+  vina: "uznání viny",
+  zprosteni: "zproštění",
+  jine: "jiný výsledek",
+};
+
+/** "zrušeno, odmítnuto (soud uvádí: zrušeno a vráceno)" — the outcome on one line. */
+export function outcomeLine(outcome: { codes: string[]; label: string | null }): string {
+  const names = outcomeNames(outcome.codes);
+  // justice.cz labels are the same codes in capitals; only a label that says more is shown.
+  const own = outcome.label && !/^[A-Z_, ]+$/.test(outcome.label) && outcome.label.toLowerCase() !== names ? ` (soud uvádí: ${outcome.label})` : "";
+  return `${names}${own}`;
+}
+
+/** A decision of the chain of instances as the mirror holds it. */
+export interface MirrorInstanceDecision {
+  source: MirrorCourt;
+  id: string;
+  caseNumber: string | null;
+  court: string | null;
+  date: string | null;
+  form: string | null;
+  url: string;
+  outcome: string[] | null;
+}
+
+export interface MirrorInstances {
+  /** What the decision reviews, corrects or completes; `decisions` empty = the mirror does not hold it. */
+  contested: Array<{
+    reference: string;
+    court: string;
+    date: string | null;
+    kind: string | null;
+    relation: "prezkum" | "oprava" | "doplneni" | "predchozi";
+    decisions: MirrorInstanceDecision[];
+  }>;
+  /** The decisions that review, correct or complete it, oldest first. */
+  reviewedBy: Array<MirrorInstanceDecision & { relation: "prezkum" | "oprava" | "doplneni" | "predchozi" }>;
+}
+
+/** "zrušeno, odmítnuto" — outcome codes in Czech. */
+export function outcomeNames(codes: string[]): string {
+  return codes.map((code) => OUTCOME_NAMES[code] ?? code).join(", ");
 }
 
 export interface MirrorCitedBySummary {
@@ -294,22 +474,25 @@ export interface MirrorCitedBySummary {
 }
 
 interface DecisionPageJson extends Omit<MirrorDecision, "text"> {
-  text: { text: string; page: number; total_pages: number } | null;
+  text: { text: string; page: number; total_pages: number; total_chars?: number } | null;
 }
 
 /** One decision with its whole text (the API pages it by 45k; the pages are fetched in parallel). */
 export async function getMirrorDecision(source: MirrorCourt, id: string): Promise<MirrorDecision | null> {
   const base = `/v1/decisions/${source}/${encodeURIComponent(id)}`;
-  const first = await getJson<DecisionPageJson>(base, READ_TIMEOUT_MS);
+  const first = await getJson<DecisionPageJson>(base, MIRROR_READ_TIMEOUT_MS);
   if (!first) return null;
   const { text: firstPage, ...meta } = first;
   if (!firstPage) return { ...meta, text: null };
   const rest = await Promise.all(
     Array.from({ length: Math.max(0, firstPage.total_pages - 1) }, (_, i) =>
-      getJson<DecisionPageJson>(`${base}?page=${i + 2}`, READ_TIMEOUT_MS),
+      getJson<DecisionPageJson>(`${base}?page=${i + 2}`, MIRROR_READ_TIMEOUT_MS),
     ),
   );
-  return { ...meta, text: [firstPage.text, ...rest.map((page) => page?.text?.text ?? "")].join("") };
+  const text = [firstPage.text, ...rest.map((page) => page?.text?.text ?? "")].join("");
+  // The stored offsets count from the start of the whole text: with a page missing they would point elsewhere.
+  const whole = typeof firstPage.total_chars === "number" ? text.length === firstPage.total_chars : rest.every((page) => page?.text);
+  return { ...meta, structure: whole ? (meta.structure ?? null) : null, text };
 }
 
 /** One decision as the links name it (GET /v1/decisions/:source/:id/citations). */
@@ -323,6 +506,7 @@ export interface MirrorLinkedDecision {
   /** Given by /v1/by-case (absent from an API that predates them, and from citation links). */
   chars?: number | null;
   citedBy?: number;
+  outcome?: string[] | null;
 }
 
 export interface MirrorCitations {
@@ -344,7 +528,7 @@ export interface MirrorCitations {
 export async function mirrorDecisionsByCase(caseNumber: string, sources?: MirrorCourt[]): Promise<MirrorLinkedDecision[]> {
   const qs = new URLSearchParams({ case: caseNumber.trim() });
   for (const court of sources ?? []) qs.append("source", court);
-  const result = await getJson<{ decisions: MirrorLinkedDecision[] }>(`/v1/by-case?${qs}`, READ_TIMEOUT_MS);
+  const result = await getJson<{ decisions: MirrorLinkedDecision[] }>(`/v1/by-case?${qs}`, MIRROR_READ_TIMEOUT_MS);
   return result?.decisions ?? [];
 }
 
@@ -359,7 +543,7 @@ export async function getMirrorCitations(
   qs.set("limit", String(Math.min(100, Math.max(1, options.limit ?? 20))));
   if (options.offset) qs.set("offset", String(Math.max(0, options.offset)));
   for (const court of options.citedBySources ?? []) qs.append("source", court);
-  return getJson<MirrorCitations>(`/v1/decisions/${source}/${encodeURIComponent(id)}/citations?${qs}`, READ_TIMEOUT_MS);
+  return getJson<MirrorCitations>(`/v1/decisions/${source}/${encodeURIComponent(id)}/citations?${qs}`, MIRROR_READ_TIMEOUT_MS);
 }
 
 export interface MirrorProvisionHit {
@@ -377,6 +561,7 @@ export interface MirrorProvisionHit {
   excerpt: string;
   citedBy?: number;
   chars?: number | null;
+  outcome?: string[] | null;
 }
 
 export interface MirrorProvisionResult {
@@ -416,7 +601,7 @@ export async function mirrorProvisions(
   if (params.sort) qs.set("sort", params.sort);
   qs.set("limit", String(Math.min(50, Math.max(1, params.limit ?? 20))));
   if (params.offset) qs.set("offset", String(Math.max(0, params.offset)));
-  const result = await getJson<MirrorProvisionResult>(`/v1/provisions?${qs}`, SEARCH_TIMEOUT_MS);
+  const result = await getJson<MirrorProvisionResult>(`/v1/provisions?${qs}`, MIRROR_SEARCH_TIMEOUT_MS);
   return result ?? { act: "act" in params ? params.act : "", provision: "provision" in params ? params.provision : "", total: 0, hits: [] };
 }
 

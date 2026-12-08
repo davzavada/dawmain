@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { MAX_DAILY_CALL_LIMIT, MIN_DAILY_CALL_LIMIT, validDailyLimit } from "@/src/mcp/daily-limit-config";
-import { formatCount } from "../../_zdroje/format";
+import { formatCount } from "@/app/_zdroje/format";
 import { setDailyLimitAction } from "../actions";
 
 /**
@@ -71,7 +71,7 @@ export function DailyLimitField({ own, defaultLimit, available }: { own: number 
                 ? `Výchozí: ${formatCount(defaultLimit)} volání za den`
                 : (
                   <>
-                    Vlastní (výchozí je {formatCount(defaultLimit)}) ·{" "}
+                    Vlastní (výchozí je {formatCount(defaultLimit)}),{" "}
                     <button type="button" className="adm-reset" disabled={disabled} onClick={() => save(null)}>
                       vrátit výchozí
                     </button>

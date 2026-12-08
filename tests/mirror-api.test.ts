@@ -6,7 +6,7 @@ import type { Hono } from "hono";
 import type { Db } from "@/src/mirror/db/client";
 import { saveDecision } from "@/src/mirror/db/store";
 import { createMirrorApi } from "@/src/mirror/api/server";
-import { passageAround } from "@/src/mirror/api/citations";
+import { passageAround, passageBefore } from "@/src/mirror/api/citations";
 import { AUTHORITY_GATE, AUTHORITY_WEIGHT, BM25_CANDIDATES, COURT_EXACT_MAX, searchDecisions } from "@/src/mirror/api/queries";
 import { buildActLookup } from "@/src/mirror/legal/lookup";
 import { provisionsSource } from "@/src/mirror/provisions";
@@ -174,6 +174,10 @@ describe("GET /v1/search", () => {
     expect((await get("/v1/search?q=x&source=ns,eu")).status).toBe(400);
     expect((await get("/v1/search?q=x&from=2025-13-40")).status).toBe(400);
     expect((await get("/v1/search?q=x&limit=500")).status).toBe(400);
+    // A value Postgres cannot take (a NUL byte) is the request's fault: 400, not 500 — a 500 would pause the mirror for every account.
+    const nul = await get("/v1/search?q=x&court=Nejvy%C5%A1%C5%A1%C3%AD%00soud");
+    expect(nul.status).toBe(400);
+    expect(((await nul.json()) as { error: string }).error).toContain("cannot read");
   });
 });
 
@@ -562,6 +566,18 @@ describe("GET /v1/decisions/:source/:id/citations", () => {
     expect(passageAround(window, new Set(["sz:1us1-2001"])).startsWith("Úvodní část odůvodnění")).toBe(true);
   });
 
+  it("the text before a citation: the proposition it supports, without the citation", () => {
+    const keys = new Set(["sz:23cdo2793-2020"]);
+    const bracket =
+      "Úvodní věta, která se do úryvku nevejde. 14. Za nekalosoutěžní je třeba považovat i jednání, jímž soutěžitel těží z úsilí druhého soutěžitele (srov. rozsudek Nejvyššího soudu ze dne 31. 8. 2020, sp. zn. 23 Cdo 2027/2020, či ze dne 31. 8. 2021, sp. zn. 23 Cdo 2793/2020). Další text.";
+    expect(passageBefore(bracket, keys)).toBe("14. Za nekalosoutěžní je třeba považovat i jednání, jímž soutěžitel těží z úsilí druhého soutěžitele");
+    const lead = "Žalovaná nesprávně právně kvalifikovala povahu uplatněného nároku. Odkázala na rozsudek Nejvyššího soudu ze dne 31. 8. 2021, sp. zn. 23 Cdo 2793/2020, podle něhož…";
+    expect(passageBefore(lead, keys)).toBe("Žalovaná nesprávně právně kvalifikovala povahu uplatněného nároku.");
+    // Nothing before it worth showing, or no such citation.
+    expect(passageBefore("Viz sp. zn. 23 Cdo 2793/2020.", keys)).toBe("");
+    expect(passageBefore(bracket, new Set(["sz:1us1-2001"]))).toBe("");
+  });
+
   it("a decision older than the cited one does not cite it; a značka shared with another court is named", async () => {
     const dates = await pg.query<{ source_id: string; decided_on: string | null }>(
       "SELECT source_id, decided_on::text AS decided_on FROM mirror.decision WHERE source = 'us' AND source_id IN ('1-10-25_1', '4-296-24_1')",
@@ -618,6 +634,30 @@ describe("GET /v1/decisions/:source/:id/citations", () => {
     // A court filter narrows the counts with the list.
     expect((await (await get("/v1/decisions/us/4-296-24_1/citations?source=ns")).json()).citedBy.bySource).toEqual({});
     expect((await get("/v1/decisions/us/4-296-24_1/citations?order=oldest")).status).toBe(400);
+  });
+
+  it("the decision gives its chain of instances (page 1) once it has one", async () => {
+    expect((await (await get("/v1/decisions/us/1-10-25_1")).json()).instances).toBeUndefined();
+    const { rows } = await pg.query<{ id: number; court: string | null; decided_on: string }>(
+      "SELECT id, court, decided_on::text FROM mirror.decision WHERE source = 'us' AND source_id = '4-296-24_1'",
+    );
+    const reviewer = (await pg.query<{ id: number }>("SELECT id FROM mirror.decision WHERE source = 'us' AND source_id = '1-10-25_1'")).rows[0].id;
+    await pg.query(
+      `INSERT INTO mirror.decision_contested (decision_id, ord, keys, reference, court, decided_on, kind, relation, via)
+       VALUES ($1, 1, '{sz:4us296-2024}', 'IV. ÚS 296/24', 'Ústavní soud', $2::date, 'nalez', 'prezkum', 'zahlavi')`,
+      [reviewer, rows[0].decided_on],
+    );
+    try {
+      const down = await (await get("/v1/decisions/us/1-10-25_1")).json();
+      expect(down.instances.contested).toHaveLength(1);
+      expect(down.instances.contested[0]).toMatchObject({ reference: "IV. ÚS 296/24", court: "Ústavní soud", relation: "prezkum" });
+      expect(down.instances.contested[0].decisions.map((d: { id: string }) => d.id)).toEqual(["4-296-24_1"]);
+      const up = await (await get("/v1/decisions/us/4-296-24_1")).json();
+      expect(up.instances.reviewedBy.map((d: { id: string }) => d.id)).toEqual(["1-10-25_1"]);
+      expect((await (await get("/v1/decisions/us/4-296-24_1?page=2")).json()).instances).toBeUndefined();
+    } finally {
+      await pg.query("DELETE FROM mirror.decision_contested WHERE decision_id = $1", [reviewer]);
+    }
   });
 
   it("the decision itself says who cites it (page 1), and a hit list its length and citing count", async () => {

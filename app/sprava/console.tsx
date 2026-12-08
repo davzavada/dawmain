@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { dayBefore, formatDay, type AdminFeature, type AdminUser } from "@/src/admin/model";
-import { formatCount, initials } from "../_zdroje/format";
+import { formatCount, initials } from "@/app/_zdroje/format";
 import { changeUserAction } from "./actions";
 import { QuotaField } from "./quota-field";
 
@@ -209,8 +209,8 @@ function Spark({ data }: { data: number[] }) {
   const last = points[points.length - 1]?.split(",") ?? ["0", "0"];
   return (
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" className="adm-spark">
-      <polyline points={points.join(" ")} fill="none" stroke="var(--accent)" strokeWidth="1.5" strokeLinejoin="round" />
-      <circle cx={last[0]} cy={last[1]} r="2.5" fill="var(--accent)" />
+      <polyline points={points.join(" ")} fill="none" stroke="var(--z-chart)" strokeWidth="1.5" strokeLinejoin="round" />
+      <circle cx={last[0]} cy={last[1]} r="2.5" fill="var(--z-chart)" />
     </svg>
   );
 }
@@ -227,21 +227,21 @@ function Chart({ data, today }: { data: number[]; today: string }) {
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Volání za posledních ${data.length} dní`}>
       {[0, top / 2, top].map((t) => (
         <g key={t}>
-          <line x1={left} x2={W} y1={y(t)} y2={y(t)} stroke="var(--line)" />
-          <text x={left - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--muted)">
+          <line x1={left} x2={W} y1={y(t)} y2={y(t)} stroke="var(--z-line)" />
+          <text x={left - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--z-muted)">
             {Math.round(t * 10) / 10}
           </text>
         </g>
       ))}
       {data.map((v, i) => (
-        <rect key={i} x={left + i * bar + 1} y={y(v)} width={bar - 2} height={Math.max(0, H - bottom - y(v))} rx="1.5" fill="var(--accent)" opacity={i === data.length - 1 ? 1 : 0.55}>
+        <rect key={i} x={left + i * bar + 1} y={y(v)} width={bar - 2} height={Math.max(0, H - bottom - y(v))} rx="1.5" fill="var(--z-chart)" opacity={i === data.length - 1 ? 1 : 0.55}>
           <title>{`${formatDay(dayBefore(today, data.length - 1 - i))}: ${v} volání`}</title>
         </rect>
       ))}
-      <text x={left} y={H - 4} fontSize="10" fill="var(--muted)">
+      <text x={left} y={H - 4} fontSize="10" fill="var(--z-muted)">
         {formatDay(dayBefore(today, data.length - 1))}
       </text>
-      <text x={W} y={H - 4} textAnchor="end" fontSize="10" fill="var(--muted)">
+      <text x={W} y={H - 4} textAnchor="end" fontSize="10" fill="var(--z-muted)">
         {formatDay(today)}
       </text>
     </svg>

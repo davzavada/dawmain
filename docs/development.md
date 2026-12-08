@@ -10,12 +10,12 @@ Uživatelský popis je v [README](../README.md).
 | `esbirka_search` | e-Sbírka | fulltext v Sbírce zákonů — vždy přes rozšířené vyhledávání (`all_words` = opravdu všechna slova; jednoduché vyhledávání bralo kterékoli slovo) |
 | `esbirka_get_act` | e-Sbírka | metadata a historie znění předpisu |
 | `esbirka_get_text` | e-Sbírka | konsolidovaný text k datu — jeden §, jeden článek (`čl. 36`, `čl. I`), nebo celý předpis po ~45k znacích; verze se nejdřív určí přes REST detail (bez data = účinná dnes), odpověď nese „účinné od–do“ a upozornění na zveřejněné budoucí znění |
-| `ns_search` | rozhodnuti.nsoud.cz | judikatura NS: fulltext řazený podle relevance (holá slova spojena AND, fráze jen v uvozovkách, Domino operátory AND/OR/NOT, `nájem*`, NEAR/SENTENCE/PARAGRAPH), přesná sp. zn. (`[spzn1]`–`[spzn4]`), typ rozhodnutí, kategorie A–E, datum rozhodnutí i datum předání na web; hit nese soud a kategorii |
-| `nss_search` | vyhledavac.nssoud.cz | judikatura NSS i krajských správních soudů: fulltext, sp. zn., aplikovaný předpis a ustanovení (`applies_act`/`applies_treaty`/`applies_eu_regulation`/`applies_eu_directive` + `applies_provision`), soud/senát vč. rozšířeného, rejstřík, oblast úpravy, datum rozhodnutí i zpřístupnění — vše server-side dle zachyceného POSTu formuláře (číselníky se řeší za běhu z `ciselnikTreeData`) |
-| `us_search` | nalus.usoud.cz | judikatura ÚS: fulltext (vč. zóny disentů a řazení dle významu; `§` se z dotazu vypouští), citace/ECLI, populární název, napadený akt (číslo/název/ust. — abstraktní přezkum bez klíčových slov), dotčený orgán, jen publikovaná, datum rozhodnutí i zpřístupnění; každý hit nese soudce zpravodaje. Číselníkové filtry NALUS (`judge`, `dissenting_judge`, `outcome`, `petitioner`, `contested_organ_type`, `contested_act_kind`) NALUS ignoruje (readonly pickery z popupu, bez zachyceného toku nejdou přehrát) — `us_search` je proto odmítá s `INPUT_INVALID` dřív, než pošle request, místo aby nefiltrovaný seznam vydával za filtrovaný |
-| `caselaw_search` | NSS + NS + ÚS | jeden dotaz paralelně přes tři vrcholné soudy; varianty round-robin s počty za variantu, každá varianta s vlastním limitem (pomalá shodí jen sebe); dráha NSS jen NSS (krajské soudy přes `include_regional`), ÚS podle relevance, hit nese soud |
-| `caselaw_get_decision` | NS, NSS, ÚS, justice.cz | text jednoho rozhodnutí: `source` (ns / nss / us / justice) + `id` z výsledku hledání; stránky, `find`, `paragraphs`, `outline`; ze zrcadla i řádek, kdo rozhodnutí cituje |
-| `justice_search` | rozhodnuti.justice.cz | obecné soudy (okresní/krajské/vrchní): fulltext (`match` všechna slova/jedno ze slov/fráze), spisová značka, kódy soudů, druh rozhodnutí, datum vydání i zveřejnění, aplikovaný předpis a § (`applies_act` + `applies_section`) — vše server-side přes `/api/finaldoc`, backend SPA zachycený z živého požadavku; hit nese i `affects` (co rozhodnutí udělalo s rozhodnutím nižšího soudu: CHANGE/CONFIRM/CANCEL…) |
+| `ns_search` | rozhodnuti.nsoud.cz | judikatura NS: fulltext řazený podle relevance (holá slova spojena AND, fráze jen v uvozovkách, Domino operátory AND/OR/NOT, `nájem*`, NEAR/SENTENCE/PARAGRAPH), přesná sp. zn. (`[spzn1]`–`[spzn4]`), typ rozhodnutí, kategorie A–E, datum rozhodnutí i datum předání na web; hit nese soud a kategorii. Ze zrcadla navíc `judge` / `judge_role` (soudce v senátu) a `outcome` (výsledek řízení přečtený z výroku) a v řádku nálezu výsledek |
+| `nss_search` | vyhledavac.nssoud.cz | judikatura NSS i krajských správních soudů: fulltext, sp. zn., aplikovaný předpis a ustanovení (`applies_act`/`applies_treaty`/`applies_eu_regulation`/`applies_eu_directive` + `applies_provision`), soud/senát vč. rozšířeného, rejstřík, oblast úpravy, datum rozhodnutí i zpřístupnění — vše server-side dle zachyceného POSTu formuláře (číselníky se řeší za běhu z `ciselnikTreeData`). Ze zrcadla navíc `judge` / `judge_role` (zpravodaj známý od 2011) a `outcome` |
+| `us_search` | nalus.usoud.cz | judikatura ÚS: fulltext (vč. zóny disentů a řazení dle významu; `§` se z dotazu vypouští), citace/ECLI, populární název, napadený akt (číslo/název/ust. — abstraktní přezkum bez klíčových slov), dotčený orgán, jen publikovaná, datum rozhodnutí i zpřístupnění. `judge` / `judge_role` a `outcome` odpovídá zrcadlo (soudci ze záhlaví, podpisu a záznamu NALUS, výsledek z výroku; zpravodaj je znám téměř u všech rozhodnutí od 1993 — ze záznamu NALUS, a kde text jmenuje jiného, z textu); bez zrcadla se volání s nimi odmítne, protože NALUS je ignoruje. Zbylé číselníkové filtry NALUS (`dissenting_judge`, `petitioner`, `contested_organ_type`, `contested_act_kind`) NALUS ignoruje vždy (readonly pickery z popupu, bez zachyceného toku nejdou přehrát) — `us_search` je proto odmítá s `INPUT_INVALID` dřív, než pošle request, místo aby nefiltrovaný seznam vydával za filtrovaný |
+| `caselaw_search` | NSS + NS + ÚS | jeden dotaz paralelně přes tři vrcholné soudy; varianty round-robin s počty za variantu, každá varianta s vlastním limitem (pomalá shodí jen sebe); dráha NSS jen NSS (krajské soudy přes `include_regional`), ÚS podle relevance, hit nese soud a ze zrcadla i výsledek řízení |
+| `caselaw_get_decision` | NS, NSS, ÚS, justice.cz | text jednoho rozhodnutí: `source` (ns / nss / us / justice) + `id` z výsledku hledání; stránky, `find`, `paragraphs`, `outline`; ze zrcadla hlavička se soudci, výsledkem řízení, řetězcem instancí (Soud prvního stupně ze záhlaví „vedené u … pod sp. zn.“ a z odůvodnění, Napadené rozhodnutí, Přezkoumáno) a s tím, kdo rozhodnutí cituje. `outline` a `paragraphs` berou části uložené v zrcadle (u obecných soudů jsou z polí justice.cz; ze samotného textu se tam výrok nepozná), jinak je čtou z řádků textu |
+| `justice_search` | rozhodnuti.justice.cz | obecné soudy (okresní/krajské/vrchní): fulltext (`match` všechna slova/jedno ze slov/fráze), spisová značka, kódy soudů, druh rozhodnutí, datum vydání i zveřejnění, aplikovaný předpis a § (`applies_act` + `applies_section`) — vše server-side přes `/api/finaldoc`, backend SPA zachycený z živého požadavku; živý hit nese i `affects` (co rozhodnutí udělalo s rozhodnutím nižšího soudu: CHANGE/CONFIRM/CANCEL…), hit ze zrcadla výsledek řízení (u odvolání potvrzeno / změněno / zrušeno). Ze zrcadla navíc `judge` / `judge_role` a `outcome` |
 | `infosoud_get_case` | infosoud.gov.cz | průběh řízení jedné věci u jednoho soudu (okresní, krajské, vrchní soudy a NS): stav, právní moc, rozhodnutí, opravné prostředky a jejich výsledek, značka u odvolacího a dovolacího soudu, nařízená jednání a celá tabulka událostí; veřejné JSON API za webem (`/api/v1/rizeni/vyhledej`, `/udalost/vyhledej`), soud podle názvu, kódu justice.cz nebo kódu infoSoudu; živě, bez zrcadla; fixtures `tests/fixtures/infosoud/`, canary `infosoud` |
 | `sdeu_search` / `sdeu_get_document` | InfoCuria + Cellar | FULLTEXT judikatury SDEU (C i T) přes vlastní index soudu — hledá napříč všemi jazykovými verzemi; typ dokumentu, stav věci, citovaný předpis a článek (`cites_celex`/`cites_article`), předběžné otázky podle předkládajícího státu (`referred_from`), datumy — vše server-side dle zachyceného payloadu SPA | 
 | `eurlex_search` / `eurlex_get_document` | Cellar SPARQL (Publications Office) | EU legislativa, judikatura i legislativní materiály (návrhy COM, sdělení, zelené/bílé knihy, SWD, impact assessmenty, stanoviska EHSV/VR, postoje EP a Rady) dle názvů, CELEX/ECLI, typů a dat; texty z oficiálního Cellaru |
@@ -135,8 +135,10 @@ zůstávají, ale kdyby se zdroje otevřely, stejně by se psaly znovu.
 ```
 app/api/mcp/route.ts        HTTP route + autentizace (OAuth přes Clerk / sdílený kód)
 app/.well-known/…/route.ts  RFC 9728/8414 metadata — jak si klient najde OAuth login
-proxy.ts                    Clerk proxy (stránky kvůli nabídce účtu, /api, /__clerk;
-                            no-op bez klíčů)
+proxy.ts                    Clerk proxy (cookie API routy a /sprava; token v Authorization
+                            a handshake na /api odmítne; no-op bez klíčů)
+src/mcp/clerk-budget.ts     kolikrát se smí server ptát Clerku (neznámé tokeny, handshake)
+src/mcp/body-limit.ts       meze těla MCP požadavku (256 KiB, pole a klíče po 100, dávka 10)
 src/mcp/auth.ts             ověřování tokenů (Clerk OAuth, sdílený kód), metadata
 src/mcp/caller.ts           kdo volá: OAuth uživatel / sdílený kód / anonym
 src/mcp/tools/<zdroj>.ts    tenké MCP nástroje (schema → klient → tvar odpovědi)
@@ -175,8 +177,8 @@ src/files/guards.ts         režim (env, přepínač provozovatele, pojistky fre
                             tieru) a rate limit
 src/files/upload.ts         nahrání: kontroly, rezervace kvóty, zápis textu
 src/files/ingest.ts         zpracování po nahrání (after(), lease v řádku DB)
-app/vlastni-zdroje/         vstup do Vlastních zdrojů na webu (modální okno nad
-                            stránkou, /?zdroje=moje); provoz/ = stránka provozovatele
+app/soubory/                Vlastní soubory na webu (stránka /soubory); app/_zdroje/ = sdílený
+                            klientský kód, app/vlastni-zdroje/ = přesměrování staré adresy
 app/api/files/…             nahrání, stav zpracování, souhrn, dokumenty
 app/api/webhooks/clerk/     smazání účtu (i dřívějšího týmu) → výmaz knihovny po 7 dnech
 app/api/cron/files/         denní úklid a pojistky (dawmain-cron.timer, 04:00)
@@ -398,9 +400,33 @@ Endpoint přijímá dvě credentials naráz (stačí kterákoli); logika žije v
    (`verifyClerkToken`), k čemuž potřebuje secret key. MCP route ověřuje
    token sama — `authenticateRequest` přes `clerkClient()` v
    `src/mcp/auth.ts`, ne přes `auth()` z middlewaru — takže na `proxy.ts`
-   nezávisí. `proxy.ts` (Clerk middleware na stránkách, `/api` a `/__clerk`;
-   bez `protect()`, takže nic nezamyká) slouží stránkám (nabídka účtu); bez
-   klíčů je no-op. Přijatý token se pamatuje 60 s na instanci (podle
+   nezávisí. `proxy.ts` (Clerk middleware na cookie API routách, `/sprava`
+   a Server Functions na `/soubory`, tedy dialogu týmu; bez `protect()`,
+   takže nic nezamyká) slouží `auth()` na serveru; bez
+   klíčů je no-op. Požadavek s hlavičkou `Authorization` odmítne dřív, než
+   se Clerku zeptá, handshake u API požadavku, který není načtením stránky,
+   také (400). Handshake při navigaci (`/sprava`, návrat ze Zotera na
+   `/api/zotero/callback`) a obnova session čerpají rozpočet podle adresy
+   (`src/mcp/clerk-budget.ts`, jinak 429). Cookies proxy čte stejným
+   parserem jako Clerk (`clerkCookies`). Tokeny na `/api/mcp` čerpají z
+   téhož souboru: neznámý token 30 na adresu (pak jeden za 2 s) a 100 na
+   server, adresy, odkud Clerk přijal tokeny tří účtů, mají rezervu 50;
+   opakované ověření známého tokenu jde z rozpočtu jeho účtu (20, pak jeden
+   za 3 s). Přes rozpočet nebo při výpadku Clerku route odpoví 503 s
+   `Retry-After`, ne 401. Clerku posílá jen token, bez cookies požadavku.
+   Dotazy webu na účet čerpají rozpočet účtu (10, pak jeden za 6 s) a
+   serveru (20, +2/s), zvlášť „je admin?“ a zvlášť členové týmu; účet, který
+   Clerk za poslední den potvrdil jako admina, čerpá jen ze svého.
+   `requireAdmin` si odpověď pamatuje (ne 60 s, ano 15 s) a změna role na
+   `/sprava` ji hned zapomene. Všechny rozpočty dohromady pustí nejvýš 800
+   volání za 10 s. Ostatní cookie routy čtou účet z Clerku s mezí na účet:
+   přístup se pamatuje 60 s, připojení Zotera 2 s, odpojení Zotera a
+   přepínání knihoven mají hodinový limit (10 a 60).
+   Instance Clerku má na backend API 1 000 volání za 10 s včetně
+   přihlašování na webu. `CLERK_JWT_KEY` (veřejný klíč instance)
+   předává proxy Clerku výslovně, protože ho `@clerk/nextjs` sám nečte; Clerk
+   pak ověří session JWT bez stahování klíčů, i když nese neznámé `kid`.
+   Přijatý token se pamatuje 60 s na instanci (podle
    SHA-256, jen přijetí, nikdy odmítnutí): token Clerku je neprůhledný a
    jeho ověření je dotaz na backend API Clerku, který by bezstavový
    transport platil u každého HTTP požadavku (initialize, tools/list, každé
@@ -729,7 +755,7 @@ v režimu `readonly` — export v něm běží — a dej mu vědět.
 ### Nezákonný obsah
 
 Kontaktní místo podle DSA čl. 11 a 12 (úřady, Komise i uživatelé) je e-mail
-`CONTACT` z `app/_legal.tsx`, česky a anglicky; podmínky slibují, že odpovídáš
+`CONTACT` z `src/content/contact.ts`, česky a anglicky; podmínky slibují, že odpovídáš
 osobně. Když se adresa změní, změní se v obou textech najednou.
 
 Podmínky slibují postup pro oznámení (DSA čl. 16): ověř oznámení, obsah
@@ -837,10 +863,10 @@ s modálem v `src/zotero/web-types.ts`. Rešerše k API a k cizím MCP serverům
 (`zoteroConfigured()`), nástroje `zotero_*` se neregistrují
 (`registerAllTools(server, { zotero })` v `src/mcp/tools/index.ts`), instrukce
 serveru o nich mlčí (`buildInstructions(false)` v `src/mcp/server.ts`), nabídka
-účtu nemá položku „Zotero“ (`app/_header.tsx` → `AccountControl zotero`)
-a hlavní stránka nemá skupinu „Zotero“ pod Vlastními zdroji
-(`app/page.tsx` → `ZoteroGroup` v `app/_zdroje/own-sources.tsx`; stav čte
-`app/_zdroje/zotero-status.ts`, modál po odpojení skupinu obnoví),
+účtu nemá položku „Zotero“ (`app/_ui/header.tsx` → `AccountControl zotero`)
+a karta „Zotero“ na hlavní stránce zůstává zamčená a nikam nevede
+(`app/page.tsx` → `ProSources` v `app/_ui/pro-sources.tsx`; stav čte
+`app/_zdroje/zotero-status.ts`, stránka `/zotero` po odpojení kartu obnoví),
 sonda nemá kanárka a smoke podle `dawmain_ping` (`zotero: unconfigured`)
 čeká 24 nástrojů místo 28. Skill volá `zotero_*` jen tam, kde je klient
 v seznamu nástrojů vidí. Po nastavení proměnných (a novém nasazení) se vše

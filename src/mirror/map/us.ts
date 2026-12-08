@@ -85,7 +85,7 @@ export function usTextExtras(getTextHtml: string): UsTextExtras {
 }
 
 export function mapUs(hit: UsHit, decision: NalusDecision, abstract: NalusAbstract | null, extras: UsTextExtras): DecisionRecord {
-  // Without a results row (a retry from fetch_queue of a decision never
+  // Without a case number (a retry from fetch_queue of a decision never
   // stored), the page's own registry sign gives both: "I.ÚS 3338/23 ze dne 28. 3. 2024".
   const sign = decision.registrySign ? /^(.+?)\s+ze dne\s+(.+)$/.exec(decision.registrySign) : null;
   const caseNumber = usCaseNumber(hit.caseNumber || sign?.[1] || "");
@@ -97,8 +97,9 @@ export function mapUs(hit: UsHit, decision: NalusDecision, abstract: NalusAbstra
     caseNumber: caseNumber || null,
     caseNumbers: caseNumber ? [caseNumber] : [],
     decisionType: decisionType(hit.form ?? decision.form),
-    // The results row (soudce zpravodaj, form, SbNU citation); a retry has none and keeps what is stored.
-    sourceMeta: hit.caseNumber ? { ...hit, registrySign: decision.registrySign ?? null } : null,
+    // The results row (soudce zpravodaj, form, SbNU citation), which always links the text. A retry
+    // builds its hit from stored columns (url null): it has no row and keeps the one stored.
+    sourceMeta: hit.url ? { ...hit, registrySign: decision.registrySign ?? null } : null,
     decidedOn: hit.date ?? (sign ? czechToIso(sign[2]) : null),
     legalSentence: abstract?.legalSentence ?? null,
     ecli: hit.ecli ?? nalusEcli(hit.sz, decision.registrySign) ?? null,

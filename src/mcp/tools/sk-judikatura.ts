@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
+  citeLink,
   FIND_DESCRIPTION,
   READING_DESCRIPTION,
   READ_ONLY,
@@ -89,7 +90,7 @@ export function skDecisionHeader(decision: Omit<SkDecision, "text">): string[] {
     decision.legal_force ? `Právoplatnosť: ${decision.legal_force}` : null,
     decision.references.length ? `${decision.kind === "ustavny" ? "Namietané porušenie" : "Odkazované predpisy"}: ${decision.references.join("; ")}` : null,
     decision.document ? `Dokument: ${decision.document.name ?? "súbor"} — ${decision.document.url}` : null,
-    decision.url,
+    decision.url ? citeLink(decision.url) : null,
   ].filter((line): line is string => Boolean(line));
 }
 

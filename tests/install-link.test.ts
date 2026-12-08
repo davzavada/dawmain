@@ -4,7 +4,7 @@ import path from "node:path";
 import { claudeInstallLink } from "@/app/_install-link";
 
 /**
- * The "Přidat Dawmain do Claude" button (app/_guide.tsx): Anthropic's install
+ * The "Přidat Dawmain do Claude" button (app/_ui/guide.tsx): Anthropic's install
  * link for a custom connector, with the MCP address percent-encoded.
  */
 describe("claudeInstallLink", () => {

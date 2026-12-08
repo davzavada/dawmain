@@ -58,6 +58,7 @@ const GROUP_NAME_CHARS = 120;
 
 const STATUS_UNAVAILABLE = "Stav připojení Zotera se teď nepodařilo zjistit. Zkuste to prosím za chvíli.";
 const DISCONNECT_UNAVAILABLE = "Zotero se teď nepodařilo odpojit. Zkuste to prosím za chvíli.";
+const TOO_OFTEN = "Příliš mnoho změn za poslední hodinu. Zkuste to prosím později.";
 
 // ---------------------------------------------------------------------------
 // Plumbing
@@ -359,6 +360,9 @@ export async function disconnectResponse(request: Request): Promise<Response> {
     return filesError(503, DISCONNECT_UNAVAILABLE);
   }
   if (!userId) return filesError(401, MESSAGES.signIn);
+  // Each disconnect reads and writes the account in Clerk, whose 1 000 calls per 10 s serve every sign-in:
+  // a loop of them from one free account spent that (the 12/2026 security review).
+  if (!allowToolCall(`zotero-disconnect:${userId}`, undefined, LIMITS.connectsPerHour)) return filesError(429, TOO_OFTEN);
   try {
     const stored = await loadConnection(userId);
     // Revoked while the key is still at hand: after the delete nothing here can.
@@ -601,6 +605,8 @@ export async function toggleLibraryResponse(request: Request): Promise<Response>
   try {
     ctx = await usableConnection();
     const { conn, userId } = ctx;
+    // A switch re-reads and writes the account in Clerk (see disconnectResponse).
+    if (!allowToolCall(`zotero-toggle:${userId}`, undefined, LIMITS.togglesPerHour)) throw new LibrariesRefusal(429, TOO_OFTEN);
     const before = await librariesFor(conn);
     if (before.groupsFailed) throw new LibrariesRefusal(503, LIBRARIES_UNAVAILABLE);
     const known = before.libraries.map((l) => l.id);

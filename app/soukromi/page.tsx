@@ -1,5 +1,5 @@
-import { PrivacyPage } from "../_legal-pages";
 import { siteTexts } from "@/src/content/store";
+import { LegalPage } from "../_ui/legal";
 
 export const metadata = {
   title: "Zásady ochrany osobních údajů - Dawmain",
@@ -8,5 +8,6 @@ export const metadata = {
 
 /** Static: the texts are read at build and after an admin saves them (never per visit). */
 export default async function Soukromi() {
-  return <PrivacyPage texts={await siteTexts()} />;
+  const texts = await siteTexts();
+  return <LegalPage title="Zásady ochrany osobních údajů" effective={texts["legal.effective"]} source={texts["legal.privacy"]} />;
 }

@@ -3,21 +3,21 @@
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { CONTACT } from "@/app/_legal";
+import { CONTACT } from "@/src/content/contact";
 import type { DocumentDetail, DocumentListItem, FolderItem, LibrarySummary } from "@/src/files/web-types";
-import { api } from "../_zdroje/api";
-import { Confirm } from "../_zdroje/dialog";
-import { PENDING, useDocumentList } from "../_zdroje/file-editor";
-import { formatDate, formatStorageBytes as formatBytes, kindLabel, zBefore, plural, statusBadge } from "../_zdroje/format";
-import { ZIcon } from "../_zdroje/icons";
-import { Loading } from "../_zdroje/loading";
-import { DocViewer } from "../_zdroje/doc-viewer";
-import { FolderGlyph, LibraryMark } from "../_zdroje/library-mark";
-import { refreshSummary, requestSignIn, useZdroje } from "../_zdroje/store";
+import { api } from "@/app/_zdroje/api";
+import { Confirm } from "@/app/_zdroje/dialog";
+import { PENDING, useDocumentList } from "@/app/_zdroje/file-editor";
+import { formatDate, formatStorageBytes as formatBytes, kindLabel, zBefore, plural, statusBadge } from "@/app/_zdroje/format";
+import { ZIcon } from "@/app/_zdroje/icons";
+import { Loading } from "@/app/_zdroje/loading";
+import { DocViewer } from "@/app/_zdroje/doc-viewer";
+import { FolderGlyph, LibraryMark } from "@/app/_zdroje/library-mark";
+import { refreshSummary, requestSignIn, useZdroje } from "@/app/_zdroje/store";
 import type { TeamPanel } from "@/src/admin/team-manage";
 import { teamPanelAction } from "./team-actions";
 import { TeamDialog } from "./team-dialog";
-import { ACCEPT, useUploads } from "../_zdroje/upload";
+import { ACCEPT, useUploads } from "@/app/_zdroje/upload";
 
 /**
  * The Vlastní soubory page (/soubory for the personal library,
@@ -467,7 +467,7 @@ function LibraryPage({ lib, mode, maxFileBytes }: { lib: LibrarySummary; mode: s
       void deleteFolder(item.folder);
       return;
     }
-    // .fp-confirm is at most 360 px wide and about 130 px tall (globals.css).
+    // .fp-confirm is at most 360 px wide and about 130 px tall (app.css).
     setConfirmAt({
       x: Math.max(8, Math.min(anchor.right - 360, window.innerWidth - 368)),
       y: Math.max(8, Math.min(anchor.top, window.innerHeight - 150)),
@@ -560,7 +560,7 @@ function LibraryPage({ lib, mode, maxFileBytes }: { lib: LibrarySummary; mode: s
     }
     menuOpener.current = e.currentTarget as HTMLElement;
     const box = menuOpener.current.getBoundingClientRect();
-    // .fp-menu is at most 340 px tall and 280 px wide (globals.css).
+    // .fp-menu is at most 340 px tall and 280 px wide (app.css).
     setMenu({ key, mode: "main", x: Math.max(8, Math.min(box.right - 230, window.innerWidth - 290)), y: Math.max(8, Math.min(box.bottom + 4, window.innerHeight - 350)) });
   }
   const menuFocusKey = menu ? `${menu.key}:${menu.mode}` : null;
@@ -731,7 +731,7 @@ function LibraryPage({ lib, mode, maxFileBytes }: { lib: LibrarySummary; mode: s
               <span className="zd-spinner" aria-hidden="true" />
               <strong className="zd-ellipsis">{uploads.current.file.name}</strong>
               <span>{uploads.current.progress}</span>
-              {uploads.queue.length > 0 ? <span className="zd-muted">· ve frontě {uploads.queue.length}</span> : null}
+              {uploads.queue.length > 0 ? <span className="zd-muted">ve frontě {uploads.queue.length}</span> : null}
             </p>
           ) : null}
           {uploads.log.map((entry, i) => (
@@ -849,7 +849,7 @@ function LibraryPage({ lib, mode, maxFileBytes }: { lib: LibrarySummary; mode: s
                     ) : (
                       <span className="fp-name-text">
                         <b title={nameOf(item)}>{nameOf(item)}</b>
-                        {sub.length ? <span>{sub.join(" · ")}</span> : null}
+                        {sub.length ? <span>{sub.join(", ")}</span> : null}
                       </span>
                     )}
                     {pending ? <span className="zd-spinner" aria-label="Zpracovávám" /> : null}

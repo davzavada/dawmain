@@ -8,6 +8,7 @@ import {
   parseNalusResults,
   type NalusAbstract,
 } from "@/src/sources/nalus";
+import type { Queryable } from "../db/client";
 import { readCursor, writeCursor, type RunCounts } from "../db/store";
 import { SourceStopped, keepRaw, pacedFetch, type Pacer } from "../http";
 import { fetchAndStore, newPacer, reportGap, spread, type CrawlContext } from "./workers";
@@ -210,4 +211,60 @@ export async function backfillUs(ctx: CrawlContext, options: UsBackfillOptions, 
     if (ctx.shouldStop?.()) break;
     if (!pilot && !options.limit) await writeCursor(ctx.db, "us", { next: nextQuarter(q) });
   }
+}
+
+// ---------- results rows of stored decisions ----------
+
+/**
+ * The results rows of decisions the mirror holds, into `source_meta` — the
+ * shape mapUs stores. Keys a row does not carry keep what is stored (the
+ * registry sign of the decision's own page; a value a thinner row would
+ * lose). Where the soudce zpravodaj changes, the decision's judges are read
+ * again by the next `mirror judges`. `missing`: rows the mirror does not
+ * hold.
+ */
+export async function storeUsRows(db: Queryable, hits: UsHit[]): Promise<{ changed: number; judges: number; missing: string[] }> {
+  if (hits.length === 0) return { changed: 0, judges: 0, missing: [] };
+  const rows = [...new Map(hits.map((h) => [h.sz, h])).values()];
+  const { rows: res } = await db.query<{ changed: number; judges: number; missing: string[] | null }>(
+    `WITH x AS (SELECT sz, meta::jsonb AS meta FROM unnest($1::text[], $2::text[]) AS x(sz, meta)),
+          cur AS (SELECT d.id, d.source_meta AS old, coalesce(d.source_meta, '{}'::jsonb) || x.meta AS new
+                  FROM mirror.decision d JOIN x ON x.sz = d.source_id WHERE d.source = 'us'),
+          upd AS (UPDATE mirror.decision d SET source_meta = cur.new FROM cur
+                  WHERE d.id = cur.id AND cur.old IS DISTINCT FROM cur.new
+                  RETURNING d.id, (cur.old->>'judge') IS DISTINCT FROM (cur.new->>'judge') AS judge),
+          stale AS (UPDATE mirror.judge_state s SET version = 0 FROM upd WHERE s.decision_id = upd.id AND upd.judge RETURNING 1)
+     SELECT (SELECT count(*) FROM upd)::int AS changed,
+            (SELECT count(*) FROM upd WHERE judge)::int AS judges,
+            (SELECT array_agg(x.sz ORDER BY x.sz) FROM x
+             WHERE NOT EXISTS (SELECT 1 FROM mirror.decision d WHERE d.source = 'us' AND d.source_id = x.sz)) AS missing`,
+    [rows.map((h) => h.sz), rows.map((h) => JSON.stringify(h).replace(/\\u0000/g, ""))],
+  );
+  return { changed: res[0].changed, judges: res[0].judges, missing: res[0].missing ?? [] };
+}
+
+/**
+ * `mirror us-rows`: the results row (soudce zpravodaj, citation with the
+ * Sbírka number, form) of stored ÚS decisions. The backfill kept none before
+ * mapUs stored it, and the text of an older decision seldom says who its
+ * zpravodaj was; the row does for every one. Lists quarters like the
+ * backfill and downloads no decision. Writes only where a row differs.
+ */
+export async function fillUsRows(ctx: CrawlContext, quarters: string[], counts: RunCounts): Promise<{ judges: number; missing: number }> {
+  let judges = 0;
+  let missing = 0;
+  for (const q of quarters) {
+    if (ctx.shouldStop?.()) break;
+    const { from, to } = quarterRange(q);
+    const hits = await discoverUs(ctx, from, to);
+    const stored = await storeUsRows(ctx.db, hits);
+    counts.fetched += hits.length;
+    counts.changed += stored.changed;
+    judges += stored.judges;
+    missing += stored.missing.length;
+    await ctx.progress?.(counts);
+    const absent = stored.missing.length ? `, v zrcadle chybí ${stored.missing.length} (${stored.missing.slice(0, 5).join(", ")}${stored.missing.length > 5 ? ", …" : ""})` : "";
+    ctx.log(`us: řádky ${q} — ${hits.length} ve výpisu, ${stored.changed} doplněno, zpravodaj nově u ${stored.judges}${absent}`);
+  }
+  return { judges, missing };
 }

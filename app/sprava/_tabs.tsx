@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Icon, type IconName } from "../_icons";
+import { Icon, type IconName } from "@/app/_icons";
 
 /** The parts of the admin area, as links (each is its own page). */
 const TABS = [

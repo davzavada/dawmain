@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { deriveStructure } from "@/src/mirror/structure";
+import { deriveStructure, type Structure } from "@/src/mirror/structure";
 import { DOC_PAGE_CHARS, pageOrExcerpt, pageStarts, type DocumentView } from "@/src/sources/shared/text";
 
 /**
@@ -13,7 +13,28 @@ import { DOC_PAGE_CHARS, pageOrExcerpt, pageStarts, type DocumentView } from "@/
  * (deriveStructure — the same parse the mirror stores), so the live path and
  * the mirror path answer alike. Decisions without numbered paragraphs (most
  * of NS before ~2015, old NSS) say so and point at find and the pages.
+ *
+ * A decision read from the mirror comes with the parts the mirror stored
+ * (`stored`), and those are used when they fit the text. For NS, NSS and ÚS
+ * they are this same parse. For the obecné soudy they are not: justice.cz
+ * gives záhlaví, výrok, odůvodnění and poučení as fields of its own, and the
+ * mirrored text is those joined with nothing between them — no "takto:", no
+ * "Odůvodnění:" — so the lines alone find a výrok in 28 texts of 6 000
+ * (measured 12/2026), and an outline of such a decision showed none.
  */
+
+/** `stored` when it is a structure whose spans lie inside a text of `length` characters, else null. Pure. */
+function fitting(stored: Structure | null | undefined, length: number): Structure | null {
+  if (!stored || !Array.isArray(stored.sections) || !Array.isArray(stored.paragraphs) || !Array.isArray(stored.headings)) return null;
+  const inside = (span: { start: number; end?: number }) =>
+    Number.isInteger(span?.start) && span.start >= 0 && span.start <= length && (span.end === undefined || (Number.isInteger(span.end) && span.end >= span.start && span.end <= length));
+  return [...stored.sections, ...stored.paragraphs, ...stored.headings].every(inside) ? stored : null;
+}
+
+/** The parts of `text`: the mirror's stored ones where given and fitting, else read from the lines. */
+function structureFor(text: string, stored?: Structure | null): Structure {
+  return fitting(stored, text.length) ?? deriveStructure(text);
+}
 
 export const PARAGRAPHS_DESCRIPTION =
   "Return only these numbered paragraphs (body) of the reasoning — '24' or '24-31' — instead of pages: the cheap way back to a passage already read, or to the bod a citation names. Decisions without numbered paragraphs answer that they have none.";
@@ -29,12 +50,12 @@ function note(text: string, total: number): DocumentView {
 }
 
 /** The numbered paragraphs `spec` names ("24", "24-31"), whole, as many as one page holds. Pure. */
-export function readParagraphs(text: string, spec: string): DocumentView {
+export function readParagraphs(text: string, spec: string, stored?: Structure | null): DocumentView {
   const m = /^\s*(\d{1,3})\s*(?:[-–]\s*(\d{1,3})\s*)?$/.exec(spec);
   const pages = pageStarts(text).length;
   const whole = `page 1${pages > 1 ? ` of ${pages}` : ""}`;
   if (!m) return note(`"${spec}" is not a paragraph number or range — pass '24' or '24-31'.`, text.length);
-  const paragraphs = deriveStructure(text).paragraphs;
+  const paragraphs = structureFor(text, stored).paragraphs;
   if (!paragraphs.length) {
     return note(`This decision has no numbered paragraphs the tool can tell apart — locate the passage with find: "term", or read ${whole}.`, text.length);
   }
@@ -59,7 +80,7 @@ export function readParagraphs(text: string, spec: string): DocumentView {
 }
 
 export const OUTLINE_DESCRIPTION =
-  "Return the outline instead of the text: the výrok, then the headings of the reasoning with their paragraph (bod) ranges and sizes.";
+  "Return the outline instead of the text: the decision's parts (záhlaví, výrok, odůvodnění, poučení) with the výrok in full — how the case ended, in one short answer — then the headings of the reasoning with their paragraph (bod) ranges and sizes.";
 
 export const outlineSchema = z.boolean().optional().describe(OUTLINE_DESCRIPTION);
 
@@ -95,10 +116,11 @@ function bodyRange(paragraphs: Array<{ num: string; start: number }>, from: numb
  * decision is half procedural history and the parties' submissions; the
  * outline shows where the court's own assessment starts ("IV. Posouzení
  * věci — body 23–41"), so going back, or screening a 100k-character nález,
- * does not start with page 1. Read from the text (deriveStructure). Pure.
+ * does not start with page 1. Read from the text (deriveStructure), or the
+ * mirror's stored parts where the caller has them. Pure.
  */
-export function readOutline(text: string): DocumentView {
-  const { sections, paragraphs, headings } = deriveStructure(text);
+export function readOutline(text: string, stored?: Structure | null): DocumentView {
+  const { sections, paragraphs, headings } = structureFor(text, stored);
   const pages = pageStarts(text).length;
   const whole = `page 1${pages > 1 ? `–${pages}` : ""}`;
   if (!sections.length && !headings.length && !paragraphs.length) {
@@ -141,9 +163,16 @@ function headingLines(
   return out;
 }
 
-/** One entry point of the Czech *_get_decision tools: `outline` first, then `paragraphs`, then `find`, then the page. */
-export function readDecision(text: string, opts: { page: number; find?: string; paragraphs?: string; outline?: boolean }): DocumentView {
-  if (opts.outline) return readOutline(text);
-  if (opts.paragraphs?.trim()) return readParagraphs(text, opts.paragraphs);
+/**
+ * One entry point of the Czech *_get_decision tools: `outline` first, then `paragraphs`, then `find`, then the page.
+ * `stored`: the decision's parts as the mirror holds them (offsets into this same `text`), where the caller has them.
+ */
+export function readDecision(
+  text: string,
+  opts: { page: number; find?: string; paragraphs?: string; outline?: boolean },
+  stored?: Structure | null,
+): DocumentView {
+  if (opts.outline) return readOutline(text, stored);
+  if (opts.paragraphs?.trim()) return readParagraphs(text, opts.paragraphs, stored);
   return pageOrExcerpt(text, opts.page, opts.find);
 }

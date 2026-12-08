@@ -1,5 +1,6 @@
 import type { Queryable } from "../db/client";
 import { extractProvisions, type ActLookup } from "../legal/provisions";
+import type { OutcomeCode } from "../outcome";
 import type { DecisionType, MirrorSource } from "../types";
 import { citedCount } from "./citations";
 
@@ -48,6 +49,8 @@ export interface ProvisionHit {
   citedBy: number;
   /** Length of its text; null = no text. */
   chars: number | null;
+  /** How it came out (decision_outcome); null when not known. */
+  outcome: OutcomeCode[] | null;
 }
 
 const EXCERPT_BEFORE = 150;
@@ -65,14 +68,15 @@ export function normalizeAct(value: string): string | null {
 
 /** "par:2913/o1", or a citation's provision ("§ 2913 odst. 1 písm. b)") → the key, or null. */
 export function normalizeProvision(value: string): string | null {
-  const v = value.trim();
+  // One space for every run and a bounded length: the citation patterns cannot backtrack far then.
+  const v = value.replace(/\s+/g, " ").trim().slice(0, 120);
   if (/^(?:par|cl):[0-9a-z]+(?:\/(?:o\d+|p[a-z]{1,2}|b\d+|v(?:\d|posl|pred|za)))*$/.test(v)) return v;
   return extractProvisions(v)[0]?.provision ?? null;
 }
 
 /** A whole citation ("§ 2913 odst. 1 zákona č. 89/2012 Sb.", "čl. 6 GDPR") → act and key of its first reference. */
 export function parseCitation(cite: string, lookup: ActLookup | null): { act: string; provision: string } | null {
-  const first = extractProvisions(cite, lookup, null)[0];
+  const first = extractProvisions(cite.replace(/\s+/g, " ").trim().slice(0, 300), lookup, null)[0];
   return first ? { act: first.act, provision: first.provision } : null;
 }
 
@@ -110,6 +114,7 @@ export async function decisionsByProvision(
     `WITH page AS (${page})
      SELECT d.source, d.source_id, d.case_number, d.court, d.decision_type, d.category, d.decided_on::text AS decided_on, d.url, page.mentions, page.cited,
             length(t.body) AS chars,
+            (SELECT o.codes FROM mirror.decision_outcome o WHERE o.decision_id = d.id AND cardinality(o.codes) > 0) AS outcome,
             substr(t.body, greatest(1, page.first_at + 1 - ${EXCERPT_BEFORE}), ${EXCERPT_CHARS}) AS excerpt
      FROM page JOIN mirror.decision d ON d.id = page.id
      LEFT JOIN mirror.decision_text t ON t.decision_id = d.id
@@ -132,6 +137,7 @@ export async function decisionsByProvision(
       excerpt: String(r.excerpt ?? "").replace(/\s+/g, " ").trim(),
       citedBy: Number(r.cited ?? 0),
       chars: r.chars === null || r.chars === undefined ? null : Number(r.chars),
+      outcome: (r.outcome as OutcomeCode[] | null) ?? null,
     })),
   };
 }
