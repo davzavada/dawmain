@@ -19,6 +19,9 @@ const run = (hoursAgo: number, error: string | null = null) => ({ mode: "daily",
 const status = (sources: Array<{ source: string; lastRun: unknown }>) => ({ asOf: new Date(NOW).toISOString(), sources });
 
 beforeEach(() => {
+  // The route asks the clock itself: the runs above are "last night" only at NOW.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
   resetHealthCache();
   vi.mocked(withScope).mockResolvedValue({ rows: [] } as never);
   vi.mocked(mirrorConfigured).mockReturnValue(true);
@@ -26,6 +29,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
