@@ -32,9 +32,21 @@ export const MAX_BATCH = 10;
 
 /** How deep the walk goes; a value nested deeper is refused (no tool takes more than a few levels). */
 const MAX_DEPTH = 12;
+/**
+ * Values in the whole body, every message of a batch together. The bounds
+ * above are per array or object, so two levels of them still allowed 10 000
+ * values a message: 100 icons of 100 wrong sizes made the SDK answer
+ * initialize with a 2.7 MB error, a batch of ten 27 MB. The largest
+ * zotero_save call (37 fields, 50 authors of 4, 20 tags) holds about 330.
+ */
+export const MAX_VALUES = 2_000;
 
-/** The first value over the bounds, as "arguments.sources has 5000 items", or null. Pure. */
-function oversized(value: unknown, path: string, depth = 0): string | null {
+/** The first value over the bounds, as "arguments.sources has 5000 items", or null; `budget` counts the values seen. Pure. */
+function oversized(value: unknown, path: string, budget: { left: number }, depth = 0): string | null {
+  if (--budget.left < 0) return `the request holds more than ${MAX_VALUES} values`;
+  // JSON.parse reads 1e999 as Infinity, which no schema takes: every such number failed each branch of the
+  // SDK's JSON-value union, and a 241 kB initialize came back as an 88 MB error (+660 MB of memory).
+  if (typeof value === "number") return Number.isFinite(value) ? null : `${path || "a value"} is not a finite number`;
   if (typeof value === "string") {
     if (value.length <= MAX_ARGUMENT_CHARS) return null;
     const length = value.trim().length;
@@ -50,13 +62,13 @@ function oversized(value: unknown, path: string, depth = 0): string | null {
   if (Array.isArray(value)) {
     if (value.length > MAX_ARGUMENT_ITEMS) return `${path} has ${value.length} items (at most ${MAX_ARGUMENT_ITEMS})`;
     for (let i = 0; i < value.length; i++) {
-      const found = oversized(value[i], `${path}[${i}]`, depth + 1);
+      const found = oversized(value[i], `${path}[${i}]`, budget, depth + 1);
       if (found) return found;
     }
     return null;
   }
   for (const [key, item] of Object.entries(value)) {
-    const found = oversized(item, path ? `${path}.${key}` : key, depth + 1);
+    const found = oversized(item, path ? `${path}.${key}` : key, budget, depth + 1);
     if (found) return found;
   }
   return null;
@@ -79,14 +91,16 @@ export function argumentsOverBounds(body: string): { id: unknown; message: strin
   if (batch && (parsed as unknown[]).length > MAX_BATCH) {
     return { id: null, message: `Invalid request: a batch of ${(parsed as unknown[]).length} messages (at most ${MAX_BATCH}).` };
   }
+  const budget = { left: MAX_VALUES };
   for (const message of batch ? (parsed as unknown[]) : [parsed]) {
     if (!message || typeof message !== "object") continue;
     const { id, ...rest } = message as Record<string, unknown>;
-    // A tool's arguments are named as the tool knows them ("sources"), everything else by its place in the message.
+    // A tool's arguments are named as the tool knows them ("sources"), everything else by its place in the
+    // message; the arguments are walked twice, so the first walk keeps a count of its own.
     const args = (rest.params as { arguments?: unknown } | undefined)?.arguments;
     const found =
-      (rest.method === "tools/call" ? oversized(args, "") : null) ??
-      oversized(rest, "") ??
+      (rest.method === "tools/call" ? oversized(args, "", { left: MAX_VALUES }) : null) ??
+      oversized(rest, "", budget) ??
       (typeof id === "string" && id.length > 200 ? "id is longer than 200 characters" : null);
     if (found) return { id: batch || typeof id === "string" && id.length > 200 ? null : (id ?? null), message: `Invalid params: ${found}.` };
   }

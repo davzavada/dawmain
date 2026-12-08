@@ -38,55 +38,116 @@ const clerkConfigured = Boolean(
  * Two cookie-route requests make Clerk call its Backend API too, whatever
  * they carry: a handshake (__clerk_handshake_nonce is looked up there,
  * __clerk_handshake is a JWT whose keys may need fetching) and a refresh (a
- * GET with an expired session token and a __refresh cookie). An API route
- * never gets a handshake — Clerk sends only a page's own navigation through
- * one — so there it is refused; on the admin pages a handshake or refresh
- * draws on a budget per address (src/mcp/clerk-budget.ts) and over it gets
- * 429. A session cookie signed with an unknown key id would still make Clerk
- * fetch its keys: CLERK_JWT_KEY in the environment verifies it without
- * calling out.
+ * GET with an expired session token and a __refresh cookie). Clerk sends
+ * only a page navigation through a handshake, so an API request that is not
+ * one (a fetch) gets 400 for it; a navigation — an admin page, the Zotero
+ * sign-in coming back to /api/zotero/callback — and a refresh draw on a
+ * budget per address (src/mcp/clerk-budget.ts) and over it get 429. The
+ * cookies are read as Clerk reads them (clerkCookies): Next's own parser
+ * drops a value that does not decode and keeps the last of two cookies of
+ * one name, Clerk keeps the raw value and the first, and a check on Next's
+ * reading was bypassed that way.
+ *
+ * A session cookie signed with an unknown key id makes Clerk fetch its keys
+ * (an endpoint without a rate limit, but a call per request): with
+ * CLERK_JWT_KEY, the instance's public key, Clerk verifies without calling
+ * out. @clerk/nextjs does not read that variable itself, so it is passed.
  */
 const HANDSHAKE = ["__clerk_handshake", "__clerk_handshake_nonce"];
 
-function carriesHandshake(request: NextRequest): boolean {
-  return (
-    HANDSHAKE.some((name) => request.nextUrl.searchParams.has(name)) ||
-    request.cookies.getAll().some(({ name }) => name.startsWith("__clerk_handshake"))
-  );
+/**
+ * The Cookie header as Clerk parses it (cookie@1, which @clerk/backend
+ * bundles): pairs split at ";", name and value trimmed of spaces and tabs,
+ * a pair without "=" skipped, the first of two names kept, a value that does
+ * not percent-decode kept raw. Pure.
+ */
+export function clerkCookies(header: string): Map<string, string> {
+  const cookies = new Map<string, string>();
+  const length = header.length;
+  if (length < 2) return cookies;
+  let index = 0;
+  do {
+    const eq = header.indexOf("=", index);
+    if (eq === -1) break;
+    const semicolon = header.indexOf(";", index);
+    const end = semicolon === -1 ? length : semicolon;
+    if (eq > end) {
+      index = header.lastIndexOf(";", eq - 1) + 1;
+      continue;
+    }
+    const name = trimmed(header, index, eq);
+    if (!cookies.has(name)) cookies.set(name, decoded(trimmed(header, eq + 1, end)));
+    index = end + 1;
+  } while (index < length);
+  return cookies;
 }
 
-/** Whether Clerk would refresh the session on this request: a GET with a __refresh cookie and a session token past its exp. */
-export function asksForRefresh(request: NextRequest, now = Date.now()): boolean {
+function trimmed(text: string, from: number, to: number): string {
+  let start = from;
+  let end = to;
+  while (start < end && (text.charCodeAt(start) === 32 || text.charCodeAt(start) === 9)) start++;
+  while (end > start && (text.charCodeAt(end - 1) === 32 || text.charCodeAt(end - 1) === 9)) end--;
+  return text.slice(start, end);
+}
+
+function decoded(value: string): string {
+  if (!value.includes("%")) return value;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function carriesHandshake(request: NextRequest, cookies: Map<string, string>): boolean {
+  return HANDSHAKE.some((name) => Boolean(request.nextUrl.searchParams.get(name)) || Boolean(cookies.get(name)));
+}
+
+/** A page load, which Clerk may send through a handshake (its isRequestEligibleForHandshake): not a fetch. */
+function navigation(request: NextRequest): boolean {
   if (request.method !== "GET") return false;
-  const cookies = request.cookies.getAll();
-  if (!cookies.some(({ name }) => name.startsWith("__refresh"))) return false;
-  return cookies.some(({ name, value }) => (name === "__session" || name.startsWith("__session_")) && expired(value, now));
+  const destination = request.headers.get("sec-fetch-dest");
+  if (destination) return destination === "document" || destination === "iframe";
+  return (request.headers.get("accept") ?? "").startsWith("text/html");
 }
 
-/** A JWT's exp in the past (unverified: only to tell whether Clerk would try a refresh). */
-function expired(token: string, now: number): boolean {
+/**
+ * Whether Clerk might refresh the session on this request: a GET with a
+ * __refresh cookie and a session cookie that is not a JWT valid for a while
+ * yet (Clerk counts a token as expired 5 s after its exp; this is stricter).
+ */
+export function asksForRefresh(request: NextRequest, now = Date.now(), cookies = clerkCookies(request.headers.get("cookie") ?? "")): boolean {
+  if (request.method !== "GET") return false;
+  const names = [...cookies.keys()];
+  if (!names.some((name) => name.startsWith("__refresh") && cookies.get(name))) return false;
+  return names.some((name) => (name === "__session" || name.startsWith("__session_")) && !fresh(cookies.get(name) ?? "", now));
+}
+
+/** A JWT whose exp is still ahead (unverified: only to tell whether Clerk would try a refresh). */
+function fresh(token: string, now: number): boolean {
   const payload = token.split(".")[1];
-  if (!payload || payload.length > 4_000) return false;
+  if (!payload || payload.length > 8_000) return false;
   try {
     const { exp } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { exp?: unknown };
-    return typeof exp === "number" && exp * 1000 <= now;
+    return typeof exp === "number" && exp * 1000 > now;
   } catch {
     return false;
   }
 }
 
 function withClerk(): NextMiddleware {
-  const clerk = clerkMiddleware();
+  const clerk = clerkMiddleware({ jwtKey: process.env.CLERK_JWT_KEY?.trim() || undefined });
   return (request, event) => {
     if (request.headers.has("authorization")) {
       return NextResponse.json({ error: "unauthorized", message: "This route takes the web session, not a token." }, { status: 401 });
     }
+    const cookies = clerkCookies(request.headers.get("cookie") ?? "");
+    const handshake = carriesHandshake(request, cookies);
     const api = request.nextUrl.pathname.startsWith("/api/") || request.nextUrl.pathname.startsWith("/trpc");
-    const handshake = carriesHandshake(request);
-    if (api && handshake) {
-      return NextResponse.json({ error: "bad_request", message: "An API route takes no Clerk handshake." }, { status: 400 });
+    if (api && handshake && !navigation(request)) {
+      return NextResponse.json({ error: "bad_request", message: "An API request takes no Clerk handshake." }, { status: 400 });
     }
-    if ((handshake || asksForRefresh(request)) && !mayLetClerkCall(clientAddress(request))) {
+    if ((handshake || asksForRefresh(request, Date.now(), cookies)) && !mayLetClerkCall(clientAddress(request))) {
       return new NextResponse("Too many sign-in checks from this address — try again in a few seconds.", {
         status: 429,
         headers: { "retry-after": "10", "content-type": "text/plain; charset=utf-8" },

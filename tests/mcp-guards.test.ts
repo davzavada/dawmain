@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { argumentsOverBounds, boundedBody, MAX_ARGUMENT_CHARS, MAX_ARGUMENT_ITEMS, MAX_BATCH, MAX_MCP_BODY_BYTES } from "@/src/mcp/body-limit";
+import { argumentsOverBounds, boundedBody, MAX_ARGUMENT_CHARS, MAX_ARGUMENT_ITEMS, MAX_BATCH, MAX_MCP_BODY_BYTES, MAX_VALUES } from "@/src/mcp/body-limit";
 import {
+  ACCOUNT_BURST,
   ADDRESS_BURST,
   addressKey,
   clientAddress,
   drawForToken,
-  forgetToken,
   HANDSHAKE_BURST,
+  HANDSHAKE_SERVER_BURST,
   mayLetClerkCall,
   resetClerkBudget,
   SERVER_BURST,
@@ -72,6 +73,11 @@ describe("argumentsOverBounds", () => {
   it("lets through the largest arguments a tool takes", () => {
     expect(argumentsOverBounds(call({ abstractNote: "x".repeat(10_000), creators: Array.from({ length: 50 }, () => ({ name: "Soud" })) }))).toBeNull();
     expect(argumentsOverBounds(call({ list: Array.from({ length: MAX_ARGUMENT_ITEMS }, () => 1) }))).toBeNull();
+    // The fullest zotero_save: 37 fields, 50 authors of 4 fields, 20 tags.
+    const fields = Object.fromEntries(Array.from({ length: 34 }, (_, i) => [`field${i}`, "hodnota"]));
+    const creators = Array.from({ length: 50 }, () => ({ creatorType: "author", firstName: "Jan", lastName: "Novák", name: "" }));
+    const tags = Array.from({ length: 20 }, (_, i) => `tag${i}`);
+    expect(argumentsOverBounds(call({ ...fields, abstractNote: "x".repeat(10_000), creators, tags }))).toBeNull();
   });
 
   it("finds an array or a text over the bounds, nested too", () => {
@@ -109,6 +115,17 @@ describe("argumentsOverBounds", () => {
     expect(argumentsOverBounds(envelope)?.message).toContain("keys");
   });
 
+  it("refuses a number JSON reads as Infinity, and a body of more values than any call needs", () => {
+    // JSON.stringify writes Infinity as null, so the number goes in as text.
+    expect(argumentsOverBounds(call({ limit: 0 }).replace('"limit":0', '"limit":1e999'))?.message).toContain("limit is not a finite number");
+    const icons = Array.from({ length: 100 }, () => ({ src: "a", sizes: Array.from({ length: 100 }, () => 0) }));
+    const initialize = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "x", version: "1", icons } } });
+    expect(argumentsOverBounds(initialize)?.message).toContain(`more than ${MAX_VALUES} values`);
+    // Ten messages share one count.
+    const tenth = Array.from({ length: 10 }, (_, i) => call({ sources: Array.from({ length: 100 }, () => "ns"), tags: Array.from({ length: 100 }, () => "t") }, i));
+    expect(argumentsOverBounds(`[${tenth.join(",")}]`)?.message).toContain(`more than ${MAX_VALUES} values`);
+  });
+
   it("measures a text after trimming, as the schemas do, and refuses deep nesting", () => {
     expect(argumentsOverBounds(call({ abstractNote: ` ${"x".repeat(MAX_ARGUMENT_CHARS)}\n` }))).toBeNull();
     let deep: unknown = 1;
@@ -123,37 +140,59 @@ describe("Clerk budget", () => {
     vi.restoreAllMocks();
   });
 
+  /** An unknown token checked with Clerk: drawn, then settled with Clerk's answer. */
+  const check = (hash: string, address: string, outcome: { accepted: string } | "rejected" | "failed", now: number) => {
+    const draw = drawForToken(hash, address, now);
+    if (draw !== "refused") settleToken(hash, address, draw, outcome, now);
+    return draw;
+  };
+
   it("lets an address spend its burst of rejected tokens, then one every 2 s", () => {
     const t = 1_000_000;
-    for (let i = 0; i < ADDRESS_BURST; i++) {
-      expect(drawForToken(`bad${i}`, "203.0.113.1", t)).toBe("drawn");
-      settleToken(`bad${i}`, "203.0.113.1", "rejected", t);
-    }
+    for (let i = 0; i < ADDRESS_BURST; i++) expect(check(`bad${i}`, "203.0.113.1", "rejected", t)).toBe("drawn");
     expect(drawForToken("bad-more", "203.0.113.1", t + 1)).toBe("refused");
     expect(drawForToken("other", "203.0.113.2", t + 1)).toBe("drawn");
     expect(drawForToken("bad-later", "203.0.113.1", t + 2_000)).toBe("drawn");
     expect(drawForToken("bad-later2", "203.0.113.1", t + 2_001)).toBe("refused");
   });
 
-  it("gives an address its draw back for an accepted token or Clerk's own failure", () => {
+  it("gives an address its draw back for an accepted token", () => {
     const t = 1_500_000;
     // Many users behind claude.ai's few addresses, each with a valid token.
-    for (let i = 0; i < ADDRESS_BURST * 3; i++) {
-      expect(drawForToken(`user${i}`, "160.79.104.10", t)).toBe("drawn");
-      settleToken(`user${i}`, "160.79.104.10", i % 2 ? "accepted" : "failed", t);
-    }
+    for (let i = 0; i < ADDRESS_BURST * 3; i++) expect(check(`user${i}`, "160.79.104.10", { accepted: `user_${i}` }, t)).toBe("drawn");
   });
 
-  it("checks a token accepted in the last day without drawing on any bucket", () => {
+  it("asks nothing for 2 s after Clerk failed to answer, and does not hold the failure against the address", () => {
+    const t = 1_700_000;
+    expect(check("x", "203.0.113.3", "failed", t)).toBe("drawn");
+    expect(drawForToken("y", "203.0.113.4", t + 1_999)).toBe("refused");
+    for (let i = 0; i < ADDRESS_BURST; i++) expect(check(`z${i}`, "203.0.113.3", "failed", t + 2_000 + i * 2_000)).toBe("drawn");
+  });
+
+  it("checks a known token again on its account's bucket, not the address's", () => {
     const t = 2_000_000;
-    expect(drawForToken("good", "203.0.113.5", t)).toBe("drawn");
-    settleToken("good", "203.0.113.5", "accepted", t);
-    for (let i = 0; i < ADDRESS_BURST; i++) {
-      drawForToken(`bad${i}`, "203.0.113.5", t);
-      settleToken(`bad${i}`, "203.0.113.5", "rejected", t);
-    }
+    check("good", "203.0.113.5", { accepted: "user_a" }, t);
+    for (let i = 0; i < ADDRESS_BURST; i++) check(`bad${i}`, "203.0.113.5", "rejected", t);
     expect(drawForToken("bad-more", "203.0.113.5", t)).toBe("refused");
     expect(drawForToken("good", "203.0.113.5", t)).toBe("known");
+  });
+
+  it("caps the rechecks of one account's many known tokens", () => {
+    const t = 2_200_000;
+    // One account with more tokens than the route keeps verified: each recheck draws on the account.
+    for (let i = 0; i < ACCOUNT_BURST + 5; i++) check(`many${i}`, `198.51.100.${i}`, { accepted: "user_many" }, t);
+    let known = 0;
+    for (let i = 0; i < ACCOUNT_BURST + 5; i++) if (drawForToken(`many${i}`, "198.51.100.1", t) === "known") known++;
+    expect(known).toBe(ACCOUNT_BURST);
+    expect(drawForToken("many0", "198.51.100.1", t + 3_000)).toBe("known");
+  });
+
+  it("forgets a known token Clerk now rejects: its next check draws on the address again", () => {
+    const t = 2_400_000;
+    check("revoked", "203.0.113.8", { accepted: "user_r" }, t);
+    expect(drawForToken("revoked", "203.0.113.8", t)).toBe("known");
+    settleToken("revoked", "203.0.113.8", "known", "rejected", t);
+    expect(drawForToken("revoked", "203.0.113.8", t)).toBe("drawn");
   });
 
   it("caps unknown tokens on the whole server, whatever the addresses, and refills at 20 a second", () => {
@@ -163,53 +202,55 @@ describe("Clerk budget", () => {
     expect(drawForToken("t-later", "192.0.2.1", t + 50)).toBe("drawn");
   });
 
-  it("keeps a reserve for addresses Clerk accepted a token from, which unknown addresses cannot spend", () => {
+  it("keeps a reserve for an address trusted by three accounts, which unknown addresses cannot spend", () => {
     const t = 3_500_000;
-    expect(drawForToken("claude", "160.79.104.10", t)).toBe("drawn");
-    settleToken("claude", "160.79.104.10", "accepted", t);
+    for (const user of ["user_1", "user_2", "user_3"]) check(`${user}-token`, "160.79.104.10", { accepted: user }, t);
     // Random tokens from many fresh addresses spend the open bucket…
     for (let i = 0; i < SERVER_BURST; i++) drawForToken(`r${i}`, `198.51.${i >> 8}.${i & 255}`, t);
     expect(drawForToken("r-more", "192.0.2.1", t)).toBe("refused");
-    // …while a new user's first token from an address that proved itself still reaches Clerk.
+    // …while a new user's first token from the trusted address still reaches Clerk.
     expect(drawForToken("new-user", "160.79.104.10", t)).toBe("drawn");
-    for (let i = 0; i < TRUSTED_BURST - 1; i++) {
-      drawForToken(`new${i}`, `160.79.104.10`, t);
-      settleToken(`new${i}`, "160.79.104.10", "accepted", t);
-    }
+    for (let i = 0; i < TRUSTED_BURST - 1; i++) check(`new${i}`, "160.79.104.10", { accepted: `user_new${i}` }, t);
     expect(drawForToken("one-too-many", "160.79.104.10", t)).toBe("refused");
   });
 
-  it("forgets a known token Clerk now rejects: its next check draws again", () => {
+  it("does not trust an address on one account's word, and an account vouches for 3 addresses at most", () => {
     const t = 3_700_000;
-    drawForToken("revoked", "203.0.113.8", t);
-    settleToken("revoked", "203.0.113.8", "accepted", t);
-    expect(drawForToken("revoked", "203.0.113.8", t)).toBe("known");
-    forgetToken("revoked");
-    expect(drawForToken("revoked", "203.0.113.8", t)).toBe("drawn");
+    // One free account's tokens from one address leave it an open address.
+    for (let i = 0; i < 5; i++) check(`solo${i}`, "203.0.113.40", { accepted: "user_solo" }, t);
+    // Three accounts make addresses trusted, but each counts for its first 3 addresses only.
+    for (const address of ["203.0.113.41", "203.0.113.42", "203.0.113.43", "203.0.113.44"])
+      for (const user of ["user_x", "user_y", "user_z"]) check(`${user}@${address}`, address, { accepted: user }, t);
+    // With the open bucket spent, only the trusted addresses reach Clerk.
+    for (let i = 0; i < SERVER_BURST; i++) drawForToken(`r${i}`, `198.51.${i >> 8}.${i & 255}`, t);
+    expect(drawForToken("from-solo", "203.0.113.40", t)).toBe("refused");
+    expect(drawForToken("from-43", "203.0.113.43", t)).toBe("drawn");
+    expect(drawForToken("from-44", "203.0.113.44", t)).toBe("refused");
   });
 
-  it("lets an address through a handshake or refresh 5 times, then one every 10 s; the server 50 times", () => {
-    const t = 3_900_000;
-    for (let i = 0; i < HANDSHAKE_BURST; i++) expect(mayLetClerkCall("203.0.113.20", t)).toBe(true);
-    expect(mayLetClerkCall("203.0.113.20", t)).toBe(false);
-    expect(mayLetClerkCall("203.0.113.20", t + 10_000)).toBe(true);
-    // The server's 50 refilled meanwhile (one a second): 49 more addresses spend them.
-    for (let i = 0; i < 49; i++) expect(mayLetClerkCall(`198.51.100.${i}`, t + 10_000)).toBe(true);
-    expect(mayLetClerkCall("192.0.2.200", t + 10_000)).toBe(false);
-  });
-
-  it("counts an IPv6 /64 as one address", () => {
+  it("counts an IPv6 /64 as one address, and a /48 for handshakes", () => {
     expect(addressKey("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2::/64");
     expect(addressKey("2001:0db8:0001:0002:ffff:ffff:ffff:ffff")).toBe("2001:db8:1:2::/64");
     expect(addressKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(addressKey("2001:db8:1:2:aaaa::1", 3)).toBe("2001:db8:1::/48");
     expect(addressKey("::ffff:203.0.113.7")).toBe("203.0.113.7");
     expect(addressKey("203.0.113.7")).toBe("203.0.113.7");
     const t = 4_000_000;
-    for (let i = 0; i < ADDRESS_BURST; i++) {
-      drawForToken(`v6-${i}`, `2001:db8:1:2::${i.toString(16)}`, t);
-      settleToken(`v6-${i}`, `2001:db8:1:2::${i.toString(16)}`, "rejected", t);
-    }
+    for (let i = 0; i < ADDRESS_BURST; i++) check(`v6-${i}`, `2001:db8:1:2::${i.toString(16)}`, "rejected", t);
     expect(drawForToken("v6-more", "2001:db8:1:2:ffff::9", t)).toBe("refused");
+  });
+
+  it("lets an address through a handshake or refresh 5 times, then one every 10 s; the server 100, then 5 a second", () => {
+    const t = 4_500_000;
+    for (let i = 0; i < HANDSHAKE_BURST; i++) expect(mayLetClerkCall("203.0.113.20", t)).toBe(true);
+    expect(mayLetClerkCall("203.0.113.20", t)).toBe(false);
+    // Rotating through a /48 is one address.
+    for (let i = 0; i < HANDSHAKE_BURST; i++) mayLetClerkCall(`2001:db8:5:${i}::1`, t);
+    expect(mayLetClerkCall("2001:db8:5:ff::1", t)).toBe(false);
+    expect(mayLetClerkCall("203.0.113.20", t + 10_000)).toBe(true);
+    for (let i = 0; i < HANDSHAKE_SERVER_BURST; i++) mayLetClerkCall(`198.51.${i >> 4}.${i & 15}`, t + 10_000);
+    expect(mayLetClerkCall("192.0.2.200", t + 10_000)).toBe(false);
+    expect(mayLetClerkCall("192.0.2.200", t + 10_200)).toBe(true);
   });
 
   it("reads the client address from Cloudflare's header, else the first forwarded hop", () => {

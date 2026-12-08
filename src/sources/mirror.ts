@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Structure } from "@/src/mirror/structure";
 import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
@@ -71,10 +72,68 @@ export class MirrorRefusal extends SourceError {
   }
 }
 
+/**
+ * Requests to the mirror one account may have running at once. The mirror
+ * API has 8 Postgres connections a worker; one account's calls in parallel
+ * (one caselaw_search sends up to 9 requests) could hold them all, and every
+ * other account then waited 3 s for a 504 for as long as it kept on (the
+ * 12/2026 security review). A request over the limit waits for one of the
+ * account's own to end, at most MIRROR_SLOT_WAIT_MS, and is otherwise that
+ * call's refusal. Requests outside a tool call (the status page) are not
+ * counted.
+ */
+export const MIRROR_ACCOUNT_SLOTS = 9;
+export const MIRROR_SLOT_WAIT_MS = 10_000;
+const mirrorAccount = new AsyncLocalStorage<string>();
+const slots = new Map<string, { running: number; waiting: Array<() => void> }>();
+
+/** Run `fn` (a tool call's mirror requests) as `account`'s. */
+export function withMirrorAccount<T>(account: string, fn: () => Promise<T>): Promise<T> {
+  return mirrorAccount.run(account, fn);
+}
+
+/** A slot for one request of the current account: its release, or null when none came free in time. */
+async function takeSlot(): Promise<(() => void) | null> {
+  const account = mirrorAccount.getStore();
+  if (account === undefined) return () => {};
+  let entry = slots.get(account);
+  if (!entry) slots.set(account, (entry = { running: 0, waiting: [] }));
+  const own = entry;
+  const release = () => {
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      // The slot passes straight to the next request waiting, else is given back.
+      const next = own.waiting.shift();
+      if (next) next();
+      else if (--own.running === 0) slots.delete(account);
+    };
+  };
+  if (own.running < MIRROR_ACCOUNT_SLOTS) {
+    own.running += 1;
+    return release();
+  }
+  const handed = await new Promise<boolean>((resolve) => {
+    const wake = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      const at = own.waiting.indexOf(wake);
+      if (at >= 0) own.waiting.splice(at, 1);
+      resolve(false);
+    }, MIRROR_SLOT_WAIT_MS);
+    own.waiting.push(wake);
+  });
+  return handed ? release() : null;
+}
+
 /** Tests only. */
 export function resetMirrorBreaker(): void {
   pausedUntil = 0;
   pauseReason = "";
+  slots.clear();
 }
 
 export interface MirrorConfig {
@@ -116,6 +175,8 @@ async function getJson<T>(path: string, timeoutMs: number, opts: { probe?: boole
       "The live court tools answer meanwhile.",
     );
   }
+  const release = await takeSlot();
+  if (!release) throw new MirrorRefusal(429, `this account already has ${MIRROR_ACCOUNT_SLOTS} mirror requests running`);
   try {
     const result = await fetchJson<T>(path, timeoutMs);
     // A probe that got through ends a pause early.
@@ -126,6 +187,8 @@ async function getJson<T>(path: string, timeoutMs: number, opts: { probe?: boole
     pausedUntil = Date.now() + MIRROR_PAUSE_MS;
     pauseReason = error instanceof Error ? error.message.replace(/^The case-law mirror did not answer: /, "").replace(/\.$/, "") : String(error);
     throw error;
+  } finally {
+    release();
   }
 }
 

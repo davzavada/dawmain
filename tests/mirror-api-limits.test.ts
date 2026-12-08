@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMirrorApi, databaseUnavailable, READ_DEADLINE_MS, SEARCH_DEADLINE_MS, SEARCH_TIMEOUT_MS } from "@/src/mirror/api/server";
+import { createMirrorApi, databaseUnavailable, READ_DEADLINE_MS, SEARCH_DEADLINE_MS, SEARCH_TIMEOUT_MS, STUCK_MS } from "@/src/mirror/api/server";
 import { READER_STATEMENT_TIMEOUT_MS, READER_WAIT_MS } from "@/src/mirror/db/client";
 import { MIRROR_READ_TIMEOUT_MS, MIRROR_SEARCH_TIMEOUT_MS } from "@/src/sources/mirror";
 
@@ -68,6 +68,24 @@ describe("mirror API limits", () => {
     });
     const response = await app.request("/v1/decisions/ns/x", { headers: auth });
     expect(response.status).toBe(504);
+  });
+
+  it("answers a wait for a connection with 503 once the pool has given none back for 15 s: Postgres is stuck", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const listeners: Array<() => void> = [];
+    const db = {
+      query: async () => {
+        throw new Error("timeout exceeded when trying to connect");
+      },
+      on: (event: string, listener: () => void) => event === "release" && listeners.push(listener),
+    };
+    const app = createMirrorApi({ db: db as never, token: TOKEN });
+    expect((await app.request("/v1/decisions/ns/x", { headers: auth })).status).toBe(504);
+    vi.advanceTimersByTime(STUCK_MS + 1);
+    expect((await app.request("/v1/decisions/ns/x", { headers: auth })).status).toBe(503);
+    for (const listener of listeners) listener();
+    expect((await app.request("/v1/decisions/ns/x", { headers: auth })).status).toBe(504);
   });
 
   it("answers a database it cannot reach with 503, so the client pauses the mirror", async () => {

@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { getPublicOrigin } from "mcp-handler";
 import { authForced, forwardedHostTrusted, productionOrigin } from "@/src/runtime";
 import { TtlCache } from "@/src/sources/shared/cache";
-import { ClerkBusy, clientAddress, drawForToken, forgetToken, resetClerkBudget, settleToken, warnSparingly } from "./clerk-budget";
+import { ClerkBusy, clientAddress, drawForToken, resetClerkBudget, settleToken, warnSparingly } from "./clerk-budget";
 import { clerkConfigured, getBearerToken, getClerkPublishableKey, tokenMatches } from "./config";
 
 /**
@@ -87,7 +87,9 @@ export function authMode(): AuthMode {
  * cached for in src/files/access.ts.
  */
 const VERIFIED_TTL_MS = 60_000;
-let verifiedTokens = new TtlCache<AuthInfo>(VERIFIED_TTL_MS, 500);
+/** Enough that tokens in use are not pushed out (each push-out is a check with Clerk), a few MB at most. */
+const VERIFIED_MAX = 5_000;
+let verifiedTokens = new TtlCache<AuthInfo>(VERIFIED_TTL_MS, VERIFIED_MAX);
 
 function tokenKey(token: string): string {
   return createHash("sha256").update(token).digest("base64");
@@ -95,7 +97,7 @@ function tokenKey(token: string): string {
 
 /** Tests: forget every verified token, and how many unknown ones were checked. */
 export function resetVerifiedTokens(): void {
-  verifiedTokens = new TtlCache<AuthInfo>(VERIFIED_TTL_MS, 500);
+  verifiedTokens = new TtlCache<AuthInfo>(VERIFIED_TTL_MS, VERIFIED_MAX);
   resetClerkBudget();
 }
 
@@ -108,41 +110,52 @@ const checking = new Map<string, Promise<AuthInfo | undefined>>();
  * loop of random tokens would exhaust. Throws ClerkBusy when the budget
  * says no.
  */
+/**
+ * authenticateRequest (instead of the middleware-backed auth()) keeps
+ * verification self-contained in this route AND surfaces the concrete
+ * rejection reason, which auth() swallows — without it a failing
+ * deployment logs nothing but "Invalid OAuth access token".
+ */
+async function askClerk(request: Request) {
+  const client = await clerkClient();
+  return client.authenticateRequest(request, { acceptsToken: "oauth_token" });
+}
+
 async function checkWithClerk(request: Request, bearerToken: string, key: string): Promise<AuthInfo | undefined> {
   const address = clientAddress(request);
   const draw = drawForToken(key, address);
   if (draw === "refused") {
-    warnSparingly("Clerk not asked: too many rejected tokens from this address, or too many unknown tokens on this server — 503.");
+    warnSparingly("Clerk not asked: over the budget for this address, account or server, or Clerk just failed — 503.");
     throw new ClerkBusy();
   }
-  const settle = (outcome: "accepted" | "rejected" | "failed") => {
-    if (draw === "drawn" || outcome === "accepted") settleToken(key, address, outcome);
-    else if (outcome === "rejected") forgetToken(key);
-  };
+  const settle = (outcome: { accepted: string } | "rejected" | "failed") => settleToken(key, address, draw, outcome);
+  let state: Awaited<ReturnType<typeof askClerk>>;
   try {
-    // authenticateRequest (instead of the middleware-backed auth()) keeps
-    // verification self-contained in this route AND surfaces the concrete
-    // rejection reason, which auth() swallows — without it a failing
-    // deployment logs nothing but "Invalid OAuth access token".
-    const client = await clerkClient();
-    const state = await client.authenticateRequest(request, { acceptsToken: "oauth_token" });
-    if (!state.isAuthenticated) {
-      // Clerk reports its own trouble (a 5xx, 429 or network error; a wrong secret key) as signed out, not as a throw.
-      settle(state.reason === "unexpected-error" || state.reason === "secret-key-invalid" ? "failed" : "rejected");
-      warnSparingly(`Clerk rejected the OAuth token: ${state.reason ?? "?"} — ${state.message ?? ""}`);
-      return undefined;
-    }
-    const info = verifyClerkToken(state.toAuth(), bearerToken) ?? undefined;
-    if (info) verifiedTokens.set(key, info);
-    settle(info ? "accepted" : "rejected");
-    return info;
+    state = await askClerk(request);
   } catch (error) {
     settle("failed");
-    // A throw means something operational (Clerk unreachable, bad secret
-    // key) rather than a bad token. Either way: 401.
+    // Clerk unreachable, or a bad secret key: the token could not be checked, so 503 — a 401 would make
+    // the client drop a token that may be valid and send its user through the sign-in again.
     warnSparingly(`Clerk token verification failed unexpectedly: ${error instanceof Error ? error.message : String(error)}`);
+    throw new ClerkBusy();
+  }
+  if (!state.isAuthenticated) {
+    // Clerk reports its own trouble (a 5xx, 429 or network error; a wrong secret key) as signed out, not as a throw.
+    const failed = state.reason === "unexpected-error" || state.reason === "secret-key-invalid";
+    settle(failed ? "failed" : "rejected");
+    warnSparingly(`Clerk ${failed ? "could not check" : "rejected"} the OAuth token: ${state.reason ?? "?"} — ${state.message ?? ""}`);
+    if (failed) throw new ClerkBusy();
     return undefined;
   }
+  const info = verifyClerkToken(state.toAuth(), bearerToken) ?? undefined;
+  if (!info) {
+    settle("rejected");
+    return undefined;
+  }
+  verifiedTokens.set(key, info);
+  // The account the token belongs to: its rechecks share one bucket, and it vouches for the address.
+  settle({ accepted: typeof info.extra?.userId === "string" ? info.extra.userId : `client:${info.clientId}` });
+  return info;
 }
 
 /**

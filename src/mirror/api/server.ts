@@ -155,6 +155,8 @@ export const SEARCH_DEADLINE_MS = 14_000;
 export const READ_DEADLINE_MS = 8_000;
 /** pg-pool's error when no connection came free within connectionTimeoutMillis. */
 const POOL_WAIT = "timeout exceeded when trying to connect";
+/** No connection given back for this long while requests wait for one: Postgres is stuck. */
+export const STUCK_MS = 15_000;
 
 /**
  * Whether the error says Postgres cannot be reached or takes no connections:
@@ -243,6 +245,12 @@ export function createMirrorApi(options: {
   // Glass 15 s): a request the caller times out pauses the mirror for every account, a 504 is about
   // this one query. The search's statements may take 12 s, a read's 5 s, a wait for a connection 3 s.
   const late = () => new HTTPException(504, { message: "query timed out" });
+  // A wait for a connection is a busy moment while the pool still gives connections back; when it has given
+  // none back for STUCK_MS (each statement ends within 12 s), Postgres stopped answering: 503, which pauses.
+  let lastRelease = Date.now();
+  (db as { on?: (event: string, listener: () => void) => unknown }).on?.("release", () => {
+    lastRelease = Date.now();
+  });
   app.use("/v1/search", timeout(SEARCH_DEADLINE_MS, late));
   app.use("/v1/provisions", timeout(SEARCH_DEADLINE_MS, late));
   app.use("/v1/decisions/*", timeout(READ_DEADLINE_MS, late));
@@ -255,6 +263,10 @@ export function createMirrorApi(options: {
       return c.json({ error: error.message }, 504);
     // 57014: statement_timeout (5 s, the search 12 s) — the query, not the server, failed;
     // so did a wait for one of the reader pool's busy connections (db/client.ts).
+    if (error instanceof Error && error.message === POOL_WAIT && Date.now() - lastRelease > STUCK_MS) {
+      console.error("mirror-api: database unavailable: no connection given back for 15 s");
+      return c.json({ error: "database unavailable" }, 503);
+    }
     if ((error as { code?: string }).code === "57014" || (error instanceof Error && error.message === POOL_WAIT))
       return c.json({ error: "query timed out" }, 504);
     // Postgres down or refusing connections: the mirror cannot answer anything, and 503 says so

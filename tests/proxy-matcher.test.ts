@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { NextRequest, type NextFetchEvent } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
-import { asksForRefresh, config } from "@/proxy";
+import { asksForRefresh, clerkCookies, config } from "@/proxy";
 import nextConfig from "@/next.config";
 
 /**
@@ -68,7 +68,7 @@ describe("proxy with Clerk configured", () => {
     }
   });
 
-  it("refuses a Clerk handshake on an API route, and lets the admin pages have one only within a budget per address", async () => {
+  it("refuses a Clerk handshake on an API fetch, lets a navigation have one, and keeps both within a budget per address", async () => {
     vi.resetModules();
     vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_test_Y2xlcmsuZXhhbXBsZS5jb20k");
     vi.stubEnv("CLERK_SECRET_KEY", "sk_test_placeholder");
@@ -77,21 +77,24 @@ describe("proxy with Clerk configured", () => {
     try {
       const { default: proxy } = await import("@/proxy");
       const budget = await import("@/src/mcp/clerk-budget");
-      const ask = async (path: string, init: { cookie?: string; ip?: string } = {}) =>
-        (await proxy(
-          new NextRequest(`https://dawmain.example${path}`, {
-            headers: { "cf-connecting-ip": init.ip ?? "203.0.113.60", ...(init.cookie ? { cookie: init.cookie } : {}) },
-          }),
-          {} as NextFetchEvent,
-        )) as Response;
+      const ask = async (path: string, headers: Record<string, string> = {}) =>
+        (await proxy(new NextRequest(`https://dawmain.example${path}`, { headers: { "cf-connecting-ip": "203.0.113.60", ...headers } }), {} as NextFetchEvent)) as Response;
       expect((await ask("/api/files/summary?__clerk_handshake_nonce=abc")).status).toBe(400);
       expect((await ask("/api/zotero/status?__clerk_handshake=eyJ")).status).toBe(400);
-      expect((await ask("/api/files/summary", { cookie: "__clerk_handshake_nonce=abc" })).status).toBe(400);
-      // An address that spent its handshakes gets 429 on the admin pages before Clerk is asked.
+      // Read as Clerk reads cookies: a value that does not decode, a tab before the name.
+      for (const cookie of ["__clerk_handshake_nonce=abc", "__clerk_handshake_nonce=%ZZ", "a=b;\t__clerk_handshake_nonce=abc", "a=b; __clerk_handshake=x; __clerk_handshake=y"]) {
+        expect((await ask("/api/files/summary", { cookie })).status, cookie).toBe(400);
+      }
+      // An address that spent its handshakes gets 429 on the admin pages and on the Zotero callback.
       for (let i = 0; i < budget.HANDSHAKE_BURST; i++) budget.mayLetClerkCall("203.0.113.61");
-      const refused = await ask("/sprava?__clerk_handshake_nonce=abc", { ip: "203.0.113.61" });
+      const refused = await ask("/sprava?__clerk_handshake_nonce=abc", { "cf-connecting-ip": "203.0.113.61" });
       expect(refused.status).toBe(429);
       expect(refused.headers.get("retry-after")).toBe("10");
+      const callback = await ask("/api/zotero/callback?oauth_token=t&oauth_verifier=v&__clerk_handshake_nonce=abc", {
+        "cf-connecting-ip": "203.0.113.61",
+        "sec-fetch-dest": "document",
+      });
+      expect(callback.status).toBe(429);
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();
@@ -99,12 +102,54 @@ describe("proxy with Clerk configured", () => {
       vi.resetModules();
     }
   });
+
+  it("passes the Zotero sign-in's return through Clerk's handshake when the address has budget", async () => {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_test_Y2xlcmsuZXhhbXBsZS5jb20k");
+    vi.stubEnv("CLERK_SECRET_KEY", "sk_test_placeholder");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { headers: { "content-type": "application/json" } })));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { default: proxy } = await import("@/proxy");
+      const request = new NextRequest("https://dawmain.example/api/zotero/callback?oauth_token=t&oauth_verifier=v&__clerk_handshake_nonce=abc", {
+        headers: { "cf-connecting-ip": "203.0.113.62", "sec-fetch-dest": "document" },
+      });
+      const response = (await proxy(request, {} as NextFetchEvent)) as Response | undefined;
+      expect(response?.status ?? 200).not.toBe(400);
+      expect(response?.status ?? 200).not.toBe(429);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      vi.resetModules();
+    }
+  });
+});
+
+describe("clerkCookies", () => {
+  it("parses the Cookie header as Clerk's cookie@1 does", () => {
+    const cookies = clerkCookies("a=1; \tb = 2 ;c=%ZZ; a=3; flag; d=%41");
+    expect(cookies.get("a")).toBe("1");
+    expect(cookies.get("b")).toBe("2");
+    expect(cookies.get("c")).toBe("%ZZ");
+    expect(cookies.get("d")).toBe("A");
+    expect(cookies.has("flag")).toBe(false);
+    expect(clerkCookies("").size).toBe(0);
+  });
 });
 
 describe("asksForRefresh", () => {
   const jwt = (payload: object) => `${Buffer.from('{"alg":"RS256"}').toString("base64url")}.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.c2ln`;
   const request = (cookie: string, method = "GET") => new NextRequest("https://dawmain.example/sprava", { method, headers: { cookie } });
   const now = 1_800_000_000_000;
+
+  it("counts what Clerk reads: the first of two session cookies, a value that is not a fresh JWT, a refresh cookie that does not decode", () => {
+    const expired = jwt({ exp: now / 1000 - 5, sid: "sess_1" });
+    const future = jwt({ exp: now / 1000 + 3_600 });
+    expect(asksForRefresh(request(`__refresh_abc=r; __session=${expired}; __session=${future}`), now)).toBe(true);
+    expect(asksForRefresh(request(`__refresh_abc=%ZZ; __session=${expired}`), now)).toBe(true);
+    expect(asksForRefresh(request("__refresh_abc=r; __session=garbage"), now)).toBe(true);
+  });
 
   it("is a GET with a __refresh cookie and an expired session token", () => {
     expect(asksForRefresh(request(`__refresh_abc=r; __session=${jwt({ exp: now / 1000 - 5, sid: "sess_1" })}`), now)).toBe(true);
@@ -115,6 +160,6 @@ describe("asksForRefresh", () => {
     expect(asksForRefresh(request(`__refresh_abc=r; __session=${jwt({ exp: now / 1000 + 60 })}`), now)).toBe(false);
     expect(asksForRefresh(request(`__session=${jwt({ exp: now / 1000 - 5 })}`), now)).toBe(false);
     expect(asksForRefresh(request(`__refresh_abc=r; __session=${jwt({ exp: now / 1000 - 5 })}`, "POST"), now)).toBe(false);
-    expect(asksForRefresh(request("__refresh_abc=r; __session=garbage"), now)).toBe(false);
+    expect(asksForRefresh(request(`__session=${jwt({ exp: now / 1000 - 5 })}; __refresh_abc=`), now)).toBe(false);
   });
 });

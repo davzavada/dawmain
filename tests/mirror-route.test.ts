@@ -1,7 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MIRROR_TOOLS } from "@/src/mcp/tools/mirror-route";
 import { JUSTICE_COURT_CODES } from "@/src/sources/justice";
-import { markedExcerpt, mirrorConfig, MirrorRefusal, mirrorProvisions, resetMirrorBreaker, searchMirror } from "@/src/sources/mirror";
+import {
+  markedExcerpt,
+  MIRROR_ACCOUNT_SLOTS,
+  MIRROR_SLOT_WAIT_MS,
+  mirrorApiStatus,
+  mirrorConfig,
+  MirrorRefusal,
+  mirrorProvisions,
+  resetMirrorBreaker,
+  searchMirror,
+  withMirrorAccount,
+} from "@/src/sources/mirror";
 
 const HIT = {
   source: "ns",
@@ -153,6 +164,44 @@ describe("mirror client", () => {
     await searchMirror({ q: "újma" }).catch(() => null);
     expect(await searchMirror({ q: "újma" }).catch((error: unknown) => (error as Error).message)).toContain("paused");
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("one account has at most 9 requests at the mirror; the next waits for one of them, another account does not", async () => {
+    const answers: Array<(response: Response) => void> = [];
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => answers.push(resolve)));
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    };
+    const first = Array.from({ length: MIRROR_ACCOUNT_SLOTS }, () => withMirrorAccount("user_a", () => mirrorApiStatus()));
+    await settle();
+    expect(answers).toHaveLength(MIRROR_ACCOUNT_SLOTS);
+    const waiting = withMirrorAccount("user_a", () => mirrorApiStatus());
+    const other = withMirrorAccount("user_b", () => mirrorApiStatus());
+    await settle();
+    expect(answers).toHaveLength(MIRROR_ACCOUNT_SLOTS + 1);
+    answers[0](json({ ok: true }));
+    await first[0];
+    await settle();
+    expect(answers).toHaveLength(MIRROR_ACCOUNT_SLOTS + 2);
+    for (const answer of answers.slice(1)) answer(json({ ok: true }));
+    await Promise.all([...first, waiting, other]);
+  });
+
+  it("refuses an account's request when none of its own ends in time — that call only, the mirror is not paused", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+      for (let i = 0; i < MIRROR_ACCOUNT_SLOTS; i++) void withMirrorAccount("user_c", () => mirrorApiStatus()).catch(() => null);
+      const late = withMirrorAccount("user_c", () => searchMirror({ q: "újma" })).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(MIRROR_SLOT_WAIT_MS + 10);
+      const refused = await late;
+      expect(refused).toBeInstanceOf(MirrorRefusal);
+      expect((refused as MirrorRefusal).message).toContain(`already has ${MIRROR_ACCOUNT_SLOTS} mirror requests running`);
+      fetchMock.mockImplementation(async () => json({ hits: [], channel: null, terms: [] }));
+      await expect(withMirrorAccount("user_d", () => searchMirror({ q: "újma" }))).resolves.toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a query too long for the mirror (414, 431) is refused for that call only; 401 still pauses", async () => {

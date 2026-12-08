@@ -25,7 +25,7 @@ import { zoteroConfigured } from "@/src/zotero/config";
 import { styled, type DescriptionStyle } from "../guide-hint";
 import { trackToolCall } from "../usage";
 import { admitToolCall, dailyLimitRefusal } from "../daily-limit";
-import { mirrorConfigured } from "@/src/sources/mirror";
+import { mirrorConfigured, withMirrorAccount } from "@/src/sources/mirror";
 import { callerFromCtx } from "../caller";
 import { MIRROR_TOOLS, type MirrorAnswer } from "./mirror-route";
 import { mirrorOnlyRefusal, mirrorOnlySet } from "./decided";
@@ -150,6 +150,12 @@ async function withinBudget(name: string, run: () => Promise<ToolResult>): Promi
  * per-account switch any more (removed 11/2026). Every other tool, and a
  * deployment without the mirror, goes straight to the live handler.
  */
+/** Whose share of the mirror a call spends: the signed-in account, else the kind of caller. */
+function mirrorAccountOf(ctx: unknown): string {
+  const caller = callerFromCtx(ctx);
+  return caller.kind === "user" ? caller.userId : caller.kind;
+}
+
 async function routed(name: string, handler: ToolHandler, args: unknown[]): Promise<ToolResult> {
   const viaMirror = MIRROR_TOOLS[name];
   // Filters only the mirror can answer: the live court would ignore them and answer unfiltered.
@@ -158,7 +164,10 @@ async function routed(name: string, handler: ToolHandler, args: unknown[]): Prom
   let answer: MirrorAnswer;
   try {
     // The live tool is handed along for what the mirror does not hold (the CJEU lane of caselaw_search).
-    answer = await viaMirror((args[0] ?? {}) as Record<string, unknown>, (liveArgs) => handler(liveArgs, ...args.slice(1)));
+    // The account's requests to the mirror count against its share of the mirror's connections.
+    answer = await withMirrorAccount(mirrorAccountOf(args[1]), () =>
+      viaMirror((args[0] ?? {}) as Record<string, unknown>, (liveArgs) => handler(liveArgs, ...args.slice(1))),
+    );
   } catch (error) {
     answer = { fallback: `the mirror failed (${error instanceof Error ? error.message : String(error)})` };
   }

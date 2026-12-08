@@ -147,13 +147,17 @@ describe("verified OAuth tokens are remembered for a minute", () => {
   });
 
   it("never remembers a rejection, a Clerk failure, or another token", async () => {
+    vi.useFakeTimers();
     expect(await verifyRequestAuth(oauth("oat_bad"), "oat_bad")).toBeUndefined();
     clerk.accepted.add("oat_bad");
     expect(await verifyRequestAuth(oauth("oat_bad"), "oat_bad")).toBeDefined();
 
+    // Clerk down: the token could not be checked, so ClerkBusy (503), and nothing is asked for 2 s.
     clerk.down = true;
-    expect(await verifyRequestAuth(oauth("oat_other"), "oat_other")).toBeUndefined();
+    await expect(verifyRequestAuth(oauth("oat_other"), "oat_other")).rejects.toBeInstanceOf(ClerkBusy);
     clerk.down = false;
+    await expect(verifyRequestAuth(oauth("oat_other"), "oat_other")).rejects.toBeInstanceOf(ClerkBusy);
+    vi.advanceTimersByTime(2_000);
     expect(await verifyRequestAuth(oauth("oat_other"), "oat_other")).toBeUndefined();
     expect(clerk.asked).toEqual(["oat_bad", "oat_bad", "oat_other", "oat_other"]);
   });
@@ -196,9 +200,13 @@ describe("verified OAuth tokens are remembered for a minute", () => {
   });
 
   it("does not hold Clerk's own failures against an address", async () => {
+    vi.useFakeTimers();
     const from = (token: string) => new Request("http://localhost/api/mcp", { headers: { authorization: `Bearer ${token}`, "cf-connecting-ip": "160.79.104.11" } });
     clerk.down = true;
-    for (let i = 0; i < ADDRESS_BURST + 5; i++) await verifyRequestAuth(from(`oat_during_outage${i}`), `oat_during_outage${i}`);
+    for (let i = 0; i < ADDRESS_BURST + 5; i++) {
+      await verifyRequestAuth(from(`oat_during_outage${i}`), `oat_during_outage${i}`).catch(() => undefined);
+      vi.advanceTimersByTime(2_000);
+    }
     clerk.down = false;
     expect(await verifyRequestAuth(from("oat_good"), "oat_good")).toBeDefined();
   });
