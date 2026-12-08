@@ -16,6 +16,9 @@
  *   npx tsx scripts/mirror.ts acts import [--skip-eu]  act registry from e-Sbírka and Cellar
  *   npx tsx scripts/mirror.ts ns-categories [--from 1990-01-01] [--to YYYY-MM-DD] [--days 30]
  *                                                   NS "Kategorie rozhodnutí" of stored decisions from search rows
+ *   npx tsx scripts/mirror.ts us-rows [--quarters 1994Q1,2003Q2] [--from 1993Q1] [--to 2026Q4]
+ *                                                   ÚS soudce zpravodaj and citation of stored decisions from search rows,
+ *                                                   then their judges again (no decision is downloaded)
  *   npx tsx scripts/mirror.ts provisions [--source us] [--limit N]  cited § / články of new, changed or stale decisions
  *   npx tsx scripts/mirror.ts outcomes [--source us] [--limit N]  how new, changed or stale decisions came out (no network)
  *   npx tsx scripts/mirror.ts contested [--source us] [--limit N]  which decisions new, changed or stale decisions review (no network)
@@ -47,7 +50,7 @@ import { loadActLookup } from "../src/mirror/legal/lookup";
 import type { ActLookup } from "../src/mirror/legal/provisions";
 import { retrySource, syncSource } from "../src/mirror/sync";
 import { MIRROR_SOURCES, type MirrorSource } from "../src/mirror/types";
-import { backfillUs, newUsPacer } from "../src/mirror/crawl/us";
+import { backfillUs, currentQuarter, fillUsRows, newUsPacer, nextQuarter, quarterRange, US_FIRST_QUARTER } from "../src/mirror/crawl/us";
 import { fetchRawMissing } from "../src/mirror/raw";
 import { backfillNs, fillNsCategories } from "../src/mirror/crawl/ns";
 import { backfillNss } from "../src/mirror/crawl/nss";
@@ -388,6 +391,24 @@ async function main(argv: string[]): Promise<number> {
         const result = await fillNsCategories({ ...ctx, pacer: newPacer(rate("ns", ctx.log).rps) }, { from, to, days }, counts);
         ctx.log(`ns: kategorie hotovo — ${result.unknown} rozhodnutí z hledání v zrcadle chybí`);
       });
+    }
+    if (command === "us-rows") {
+      let quarters = option(args, "--quarters")?.split(",").map((q) => q.trim());
+      const from = option(args, "--from");
+      const to = option(args, "--to");
+      if (quarters && (from || to)) throw new Error("--quarters or --from/--to, not both");
+      for (const q of quarters ?? [from ?? US_FIRST_QUARTER, to ?? currentQuarter()]) quarterRange(q); // throws on anything but 2024Q1
+      if (!quarters && (from ?? US_FIRST_QUARTER) > (to ?? currentQuarter())) throw new Error("--from must not come after --to (or after this quarter)");
+      if (!quarters) {
+        quarters = [];
+        for (let q = from ?? US_FIRST_QUARTER; q <= (to ?? currentQuarter()); q = nextQuarter(q)) quarters.push(q);
+      }
+      const listed = await runTracked("us", "backfill", async (ctx, counts) => {
+        const result = await fillUsRows({ ...ctx, pacer: newUsPacer(rate("us", ctx.log).rps) }, quarters, counts);
+        ctx.log(`us: řádky hotovo — zpravodaj nově u ${result.judges} rozhodnutí, ${result.missing} rozhodnutí z výpisu v zrcadle chybí`);
+      });
+      // What the rows changed, read for its judges (no network).
+      return Math.max(listed, await runJudges("us"));
     }
     if (command === "provisions") {
       const only = option(args, "--source");

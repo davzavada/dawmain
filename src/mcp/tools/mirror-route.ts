@@ -709,7 +709,9 @@ const COURT_SEARCH: Record<string, CourtSearchSpec> = {
   us_search: {
     court: "us",
     // `only_published` is not here yet: whether a decision is in a Sbírka stands in NALUS's citation line,
-    // which the mirror holds for a few hundred decisions only (same cause as the NSS `area`).
+    // which gains its SbNU reference only when the volume comes out, months or years after the decision.
+    // The mirror reads the line when it stores the decision (and `mirror us-rows` when run), so it would
+    // leave out what was published since.
     handled: [...COMMON, "page", "sort", "types", "ecli", "include_dissents"],
     defaults: {},
     page: (args) => {
