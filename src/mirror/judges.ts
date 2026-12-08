@@ -652,6 +652,13 @@ export function judgesOf(input: {
     const seated =
       byKey.get(key) ??
       (key.length >= SLIP_MIN_LENGTH ? [...byKey.values()].find((j) => j.resolved && distance(j.key, key, 2) <= 2) : undefined);
+    // The court's record names the zpravodaj of the case. Where the text names another as the one who
+    // reported on this decision (a judge standing in; a decision on podjatost, whose record names the
+    // judge objected to), the text decides, and the record's judge stays only as the member they sat as.
+    if (n.via === "metadata" && n.mention.rapporteur) {
+      const reported = [...byKey.values()].find((j) => j.rapporteur && j.resolved);
+      if (reported && reported !== seated) continue;
+    }
     let role = n.mention.role;
     // A bench of several: the one who signs alone is its member, not a samosoudce.
     if (several && role === "samosoudce") role = "clen";

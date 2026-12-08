@@ -463,8 +463,9 @@ publication date as the decision date.
 ## ÚS (NALUS): pole
 
 `us_search` exposes the NALUS form's main dimensions. Czech queries. Every hit carries
-its citation as NALUS gives it (a published decision with its SbNU or Sb. reference)
-and the id (`sz`) that `caselaw_get_decision` takes; the first page of a decision opens with its
+the id (`sz`) that `caselaw_get_decision` takes, and a hit from the live NALUS its
+citation as NALUS gives it (a published decision with its SbNU or Sb. reference); the
+first page of a decision opens with its
 právní věta (and the abstract, where NALUS has one).
 
 | Chci | Parametr |
@@ -486,9 +487,9 @@ decisions reviewing that act — no keywords needed.
 
 **Soudce and výsledek are answered from the mirror.** `judge` finds a judge in any
 seat, also without a query. `judge_role: "zpravodaj"` keeps the decisions they
-reported — the zpravodaj is known for nine decisions in ten from 2015 and for half or
-fewer of the older ones, so before 2015 leave the role out. `outcome` reads the
-výrok: `vyhoveno` (the nález found a violation or granted the petition), `zruseno`
+reported, back to 1993: NALUS's record names the zpravodaj of every decision, and
+where the text names another (a judge standing in, a ruling on podjatost) the text
+decides. `outcome` reads the výrok: `vyhoveno` (the nález found a violation or granted the petition), `zruseno`
 (a decision or a provision set aside), `zamitnuto`, `odmitnuto`, `zastaveno`. An ÚS
 decision never carries `potvrzeno`, `zmeneno`, `vina` or `zprosteni`.
 

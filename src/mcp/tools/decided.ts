@@ -22,7 +22,7 @@ export const decidedParams = {
     .enum(["predseda", "zpravodaj", "samosoudce"])
     .optional()
     .describe(
-      "With judge: only the decisions where they presided (predseda), sat alone (samosoudce) or were the soudce zpravodaj (zpravodaj). The zpravodaj is known only where the decision names one — NSS from 2011, nine in ten ÚS decisions from 2015 and half or fewer of the older ones, never at NS or the obecné soudy — so leave the role out to find the judge in any seat.",
+      "With judge: only the decisions where they presided (predseda), sat alone (samosoudce) or were the soudce zpravodaj (zpravodaj). The zpravodaj is known for virtually every ÚS decision (NALUS's record; where the text names another, the text) and for NSS from 2011, never at NS or the obecné soudy — there leave the role out to find the judge in any seat.",
     ),
   outcome: z
     .array(z.enum(OUTCOME_CODES))
