@@ -8,7 +8,12 @@ import {
   drawForToken,
   HANDSHAKE_BURST,
   HANDSHAKE_SERVER_BURST,
+  KNOWN_BURST,
+  LOOKUP_BURST,
+  LOOKUP_SERVER_BURST,
   mayLetClerkCall,
+  mayLookUpAccount,
+  NEW_TOKENS_BURST,
   resetClerkBudget,
   SERVER_BURST,
   settleToken,
@@ -156,17 +161,22 @@ describe("Clerk budget", () => {
     expect(drawForToken("bad-later2", "203.0.113.1", t + 2_001)).toBe("refused");
   });
 
-  it("gives an address its draw back for an accepted token", () => {
+  it("gives an address its draw back for an accepted token, while its account's new tokens last", () => {
     const t = 1_500_000;
-    // Many users behind claude.ai's few addresses, each with a valid token.
-    for (let i = 0; i < ADDRESS_BURST * 3; i++) expect(check(`user${i}`, "160.79.104.10", { accepted: `user_${i}` }, t)).toBe("drawn");
+    // Many users behind claude.ai's few addresses, each with a valid token (past the address's burst).
+    for (let i = 0; i < ADDRESS_BURST + 10; i++) expect(check(`user${i}`, "160.79.104.10", { accepted: `user_${i}` }, t)).toBe("drawn");
+    // One account minting token after token: after NEW_TOKENS_BURST the address pays for them.
+    for (let i = 0; i < NEW_TOKENS_BURST + ADDRESS_BURST; i++) check(`mint${i}`, "203.0.113.70", { accepted: "user_mint" }, t);
+    expect(drawForToken("mint-more", "203.0.113.70", t)).toBe("refused");
   });
 
-  it("asks nothing for 2 s after Clerk failed to answer, and does not hold the failure against the address", () => {
+  it("holds Clerk's own failures against an untrusted address only, and never pauses the others", () => {
     const t = 1_700_000;
-    expect(check("x", "203.0.113.3", "failed", t)).toBe("drawn");
-    expect(drawForToken("y", "203.0.113.4", t + 1_999)).toBe("refused");
-    for (let i = 0; i < ADDRESS_BURST; i++) expect(check(`z${i}`, "203.0.113.3", "failed", t + 2_000 + i * 2_000)).toBe("drawn");
+    for (let i = 0; i < ADDRESS_BURST; i++) expect(check(`z${i}`, "203.0.113.3", "failed", t)).toBe("drawn");
+    expect(drawForToken("z-more", "203.0.113.3", t)).toBe("refused");
+    expect(drawForToken("y", "203.0.113.4", t)).toBe("drawn");
+    for (const user of ["user_1", "user_2", "user_3"]) check(`${user}-t`, "160.79.104.12", { accepted: user }, t);
+    for (let i = 0; i < ADDRESS_BURST + 5; i++) expect(check(`outage${i}`, "160.79.104.12", "failed", t)).toBe("drawn");
   });
 
   it("checks a known token again on its account's bucket, not the address's", () => {
@@ -195,11 +205,27 @@ describe("Clerk budget", () => {
     expect(drawForToken("revoked", "203.0.113.8", t)).toBe("drawn");
   });
 
-  it("caps unknown tokens on the whole server, whatever the addresses, and refills at 20 a second", () => {
+  it("caps unknown tokens on the whole server, whatever the addresses, and refills at 12 a second", () => {
     const t = 3_000_000;
     for (let i = 0; i < SERVER_BURST; i++) expect(drawForToken(`t${i}`, `198.51.${i >> 8}.${i & 255}`, t)).toBe("drawn");
     expect(drawForToken("t-more", "192.0.2.1", t)).toBe("refused");
-    expect(drawForToken("t-later", "192.0.2.1", t + 50)).toBe("drawn");
+    expect(drawForToken("t-soon", "192.0.2.1", t + 50)).toBe("refused");
+    expect(drawForToken("t-later", "192.0.2.1", t + 84)).toBe("drawn");
+  });
+
+  it("lets the web look an account up 10 times, then one every 6 s; the server 30 times, then 3 a second", () => {
+    const t = 3_200_000;
+    for (let i = 0; i < LOOKUP_BURST; i++) expect(mayLookUpAccount("user_loop", t)).toBe(true);
+    expect(mayLookUpAccount("user_loop", t)).toBe(false);
+    expect(mayLookUpAccount("user_loop", t + 6_000)).toBe(true);
+    for (let i = 0; i < LOOKUP_SERVER_BURST; i++) mayLookUpAccount(`user_${i}`, t + 6_000);
+    expect(mayLookUpAccount("user_other", t + 6_000)).toBe(false);
+  });
+
+  it("stays under the instance's 1 000 calls in any 10 s, bursts included", () => {
+    // Every bucket that lets a request call Clerk: its burst plus 10 s of refill.
+    const window = SERVER_BURST + 120 + TRUSTED_BURST + 100 + KNOWN_BURST + 150 + HANDSHAKE_SERVER_BURST + 50 + LOOKUP_SERVER_BURST + 30;
+    expect(window).toBeLessThanOrEqual(800);
   });
 
   it("keeps a reserve for an address trusted by three accounts, which unknown addresses cannot spend", () => {

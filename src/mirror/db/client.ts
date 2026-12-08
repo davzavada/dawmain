@@ -1,5 +1,5 @@
 import { accessSync, constants } from "node:fs";
-import { Pool } from "pg";
+import { Client, Pool } from "pg";
 
 /**
  * Connections of the case-law mirror (docs/infra/v1-plan.md). It runs on the
@@ -95,6 +95,23 @@ export function mirrorPool(role: Exclude<MirrorRole, "owner">): Pool {
     pools.set(role, pool);
   }
   return pool;
+}
+
+/**
+ * Whether Postgres answers a fresh connection within 2 s, outside the pool:
+ * the API asks before it takes a full pool for a stuck database.
+ */
+export async function databaseAnswers(role: Exclude<MirrorRole, "owner"> = "reader"): Promise<boolean> {
+  const client = new Client({ connectionString: mirrorUrl(role), connectionTimeoutMillis: 2_000, query_timeout: 2_000, application_name: "mirror-probe" });
+  try {
+    await client.connect();
+    await client.query("SELECT 1");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await client.end().catch(() => undefined);
+  }
 }
 
 export async function closeMirrorPools(): Promise<void> {

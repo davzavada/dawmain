@@ -1,6 +1,7 @@
 import "server-only";
 import { clerkClient } from "@clerk/nextjs/server";
 import { clerkStatus } from "@/src/files/errors";
+import { mayLookUpAccount } from "@/src/mcp/clerk-budget";
 import { currentUserId, requireAdmin } from "./server";
 import { applyTeamChange } from "./teams";
 import { cleanTeamName, TEAM_ID, TEAM_ROLES, type TeamRole } from "./teams-model";
@@ -93,6 +94,8 @@ async function rights(teamId: string): Promise<{ client: Client; me: string; sit
   if (!TEAM_ID.test(teamId)) return null;
   const me = await currentUserId();
   if (!me) return null;
+  // Any signed-in account can ask about any team id: each ask is a call to Clerk, so it draws on the account's budget.
+  if (!mayLookUpAccount(me)) return null;
   const client = await clerkClient();
   const [siteAdmin, members] = await Promise.all([requireAdmin().then((id) => id === me), loadMembers(client, teamId)]);
   const manager = members.some((m) => m.userId === me && m.role === "org:admin");

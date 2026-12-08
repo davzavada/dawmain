@@ -164,10 +164,7 @@ async function routed(name: string, handler: ToolHandler, args: unknown[]): Prom
   let answer: MirrorAnswer;
   try {
     // The live tool is handed along for what the mirror does not hold (the CJEU lane of caselaw_search).
-    // The account's requests to the mirror count against its share of the mirror's connections.
-    answer = await withMirrorAccount(mirrorAccountOf(args[1]), () =>
-      viaMirror((args[0] ?? {}) as Record<string, unknown>, (liveArgs) => handler(liveArgs, ...args.slice(1))),
-    );
+    answer = await viaMirror((args[0] ?? {}) as Record<string, unknown>, (liveArgs) => handler(liveArgs, ...args.slice(1)));
   } catch (error) {
     answer = { fallback: `the mirror failed (${error instanceof Error ? error.message : String(error)})` };
   }
@@ -212,7 +209,10 @@ function textOnly(server: McpServer, style: DescriptionStyle): McpServer {
           // placed without it — the sources answer in under a second, yet a call takes seconds end to end.
           const startedAt = Date.now();
           const waited = startedAt - callStartedAt();
-          const { structuredContent: _dropped, ...result } = await withinBudget(name, () => routed(name, handler, args));
+          // Every tool's requests to the mirror (caselaw_citations too) count against the account's share of its connections.
+          const { structuredContent: _dropped, ...result } = await withinBudget(name, () =>
+            withMirrorAccount(mirrorAccountOf(args[1]), () => routed(name, handler, args)),
+          );
           console.info(`mcp tool ${name}: ${Date.now() - startedAt} ms (waited ${waited} ms before it)${result.isError ? " error" : ""}`);
           return result;
         },

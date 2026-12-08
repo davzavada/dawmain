@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { NextRequest, type NextFetchEvent } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
-import { asksForRefresh, clerkCookies, config } from "@/proxy";
+import { generateKeyPairSync } from "node:crypto";
+import { asksForRefresh, clerkCookies, clerkJwtKey, config } from "@/proxy";
 import nextConfig from "@/next.config";
 
 /**
@@ -161,5 +162,25 @@ describe("asksForRefresh", () => {
     expect(asksForRefresh(request(`__session=${jwt({ exp: now / 1000 - 5 })}`), now)).toBe(false);
     expect(asksForRefresh(request(`__refresh_abc=r; __session=${jwt({ exp: now / 1000 - 5 })}`, "POST"), now)).toBe(false);
     expect(asksForRefresh(request(`__session=${jwt({ exp: now / 1000 - 5 })}; __refresh_abc=`), now)).toBe(false);
+  });
+});
+
+describe("clerkJwtKey", () => {
+  const pem = (bits: number) => generateKeyPairSync("rsa", { modulusLength: bits }).publicKey.export({ type: "spki", format: "pem" }).toString();
+
+  it("passes an RSA-2048 PEM on, its line breaks written as \\n in an env file too", () => {
+    const key = pem(2048);
+    expect(clerkJwtKey(key)).toBe(key.trim());
+    expect(clerkJwtKey(key.trim().replace(/\n/g, "\\n"))).toBe(key.trim());
+    expect(clerkJwtKey(undefined)).toBeUndefined();
+    expect(clerkJwtKey("  ")).toBeUndefined();
+  });
+
+  it("leaves out, with an error in the log, what Clerk could not use: every session would read as badly signed", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(clerkJwtKey('{"kty":"RSA","n":"abc","e":"AQAB"}')).toBeUndefined();
+    expect(clerkJwtKey(pem(1024))).toBeUndefined();
+    expect(error).toHaveBeenCalledTimes(2);
+    error.mockRestore();
   });
 });

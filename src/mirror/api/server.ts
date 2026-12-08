@@ -155,7 +155,7 @@ export const SEARCH_DEADLINE_MS = 14_000;
 export const READ_DEADLINE_MS = 8_000;
 /** pg-pool's error when no connection came free within connectionTimeoutMillis. */
 const POOL_WAIT = "timeout exceeded when trying to connect";
-/** No connection given back for this long while requests wait for one: Postgres is stuck. */
+/** No connection handed out or taken back for this long while requests wait for one: Postgres may be stuck. */
 export const STUCK_MS = 15_000;
 
 /**
@@ -226,6 +226,8 @@ function stale<T>(load: () => Promise<T>, ttl: number, name: string) {
 export function createMirrorApi(options: {
   db: Queryable;
   token: string;
+  /** Whether Postgres answers outside the pool (db/client.ts databaseAnswers); without it a full pool is always 504. */
+  databaseAnswers?: () => Promise<boolean>;
 }): Hono {
   if (options.token.length < 32)
     throw new Error("MIRROR_API_TOKEN must be at least 32 characters");
@@ -245,26 +247,36 @@ export function createMirrorApi(options: {
   // Glass 15 s): a request the caller times out pauses the mirror for every account, a 504 is about
   // this one query. The search's statements may take 12 s, a read's 5 s, a wait for a connection 3 s.
   const late = () => new HTTPException(504, { message: "query timed out" });
-  // A wait for a connection is a busy moment while the pool still gives connections back; when it has given
-  // none back for STUCK_MS (each statement ends within 12 s), Postgres stopped answering: 503, which pauses.
-  let lastRelease = Date.now();
-  (db as { on?: (event: string, listener: () => void) => unknown }).on?.("release", () => {
-    lastRelease = Date.now();
-  });
+  // A wait for a connection is a busy moment while the pool still hands connections out or takes them back.
+  // When it has done neither for STUCK_MS and a fresh connection outside it gets no answer either, Postgres
+  // stopped answering: 503, which pauses the mirror. The fresh connection is asked at most every 5 s.
+  let lastMove = Date.now();
+  const moved = () => {
+    lastMove = Date.now();
+  };
+  const pool = db as { on?: (event: string, listener: () => void) => unknown };
+  pool.on?.("acquire", moved);
+  pool.on?.("release", moved);
+  let probe: { at: number; answers: Promise<boolean> } | null = null;
+  const stuck = async (): Promise<boolean> => {
+    if (!options.databaseAnswers || Date.now() - lastMove <= STUCK_MS) return false;
+    if (!probe || Date.now() - probe.at > 5_000) probe = { at: Date.now(), answers: options.databaseAnswers().catch(() => false) };
+    return !(await probe.answers);
+  };
   app.use("/v1/search", timeout(SEARCH_DEADLINE_MS, late));
   app.use("/v1/provisions", timeout(SEARCH_DEADLINE_MS, late));
   app.use("/v1/decisions/*", timeout(READ_DEADLINE_MS, late));
   app.use("/v1/by-case", timeout(READ_DEADLINE_MS, late));
 
-  app.onError((error, c) => {
+  app.onError(async (error, c) => {
     if (error instanceof BadRequest || error instanceof UnsupportedSearch)
       return c.json({ error: error.message }, 400);
     if (error instanceof HTTPException && error.status === 504)
       return c.json({ error: error.message }, 504);
     // 57014: statement_timeout (5 s, the search 12 s) — the query, not the server, failed;
     // so did a wait for one of the reader pool's busy connections (db/client.ts).
-    if (error instanceof Error && error.message === POOL_WAIT && Date.now() - lastRelease > STUCK_MS) {
-      console.error("mirror-api: database unavailable: no connection given back for 15 s");
+    if (error instanceof Error && error.message === POOL_WAIT && (await stuck())) {
+      console.error("mirror-api: database unavailable: the pool has not moved for 15 s and a fresh connection gets no answer");
       return c.json({ error: "database unavailable" }, 503);
     }
     if ((error as { code?: string }).code === "57014" || (error instanceof Error && error.message === POOL_WAIT))

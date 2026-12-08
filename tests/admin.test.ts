@@ -18,7 +18,8 @@ vi.mock("@clerk/nextjs/server", () => ({
 }));
 
 import { dayBefore, formatDay, metadataPatch, roleFrom, toAdminUser } from "@/src/admin/model";
-import { applyChange, isEnvAdmin, listAdminUsers, requireAdmin } from "@/src/admin/server";
+import { applyChange, isEnvAdmin, listAdminUsers, requireAdmin, resetAdminLookups } from "@/src/admin/server";
+import { LOOKUP_BURST, resetClerkBudget } from "@/src/mcp/clerk-budget";
 import { __setAccessLoaderForTests, buildAccess, emptyAccess, ukazOn } from "@/src/files/access";
 import { doctrineRefusal } from "@/src/mcp/doctrine-gate";
 import { changeUserAction } from "@/app/sprava/actions";
@@ -28,6 +29,8 @@ const OTHER = "user_other2";
 const ctxOf = (userId: string) => ({ http: { authInfo: { clientId: "client", scopes: [], extra: { userId } } } });
 
 beforeEach(() => {
+  resetAdminLookups();
+  resetClerkBudget();
   clerk.userId = null;
   clerk.getUser.mockReset();
   clerk.updateUserMetadata.mockReset();
@@ -104,14 +107,51 @@ describe("who is an admin", () => {
     clerk.userId = OTHER;
     clerk.getUser.mockResolvedValue({ id: OTHER, publicMetadata: { role: "admin" } });
     expect(await requireAdmin()).toBe(OTHER);
+    resetAdminLookups();
     clerk.getUser.mockResolvedValue({ id: OTHER, publicMetadata: { role: "admin" }, banned: true });
     expect(await requireAdmin()).toBeNull();
+    resetAdminLookups();
     clerk.getUser.mockResolvedValue({ id: OTHER, publicMetadata: { pro: true } });
     expect(await requireAdmin()).toBeNull();
+    resetAdminLookups();
     clerk.getUser.mockRejectedValue(new Error("down"));
     expect(await requireAdmin()).toBeNull();
     clerk.userId = null;
     expect(await requireAdmin()).toBeNull();
+  });
+
+  it("asks Clerk about an account once a minute for a no, every 15 s for a yes, and within the account's budget", async () => {
+    vi.useFakeTimers();
+    try {
+      clerk.userId = OTHER;
+      clerk.getUser.mockResolvedValue({ id: OTHER, publicMetadata: { pro: true } });
+      // A free account looping the admin pages: one call to Clerk, then answers from memory.
+      const answers = await Promise.all(Array.from({ length: 50 }, () => requireAdmin()));
+      expect(answers.every((a) => a === null)).toBe(true);
+      expect(clerk.getUser).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(60_001);
+      await requireAdmin();
+      expect(clerk.getUser).toHaveBeenCalledTimes(2);
+
+      clerk.userId = ME;
+      clerk.getUser.mockResolvedValue({ id: ME, publicMetadata: { role: "admin" } });
+      expect(await requireAdmin()).toBe(ME);
+      expect(await requireAdmin()).toBe(ME);
+      expect(clerk.getUser).toHaveBeenCalledTimes(3);
+      vi.advanceTimersByTime(15_001);
+      expect(await requireAdmin()).toBe(ME);
+      expect(clerk.getUser).toHaveBeenCalledTimes(4);
+
+      // Over the account's budget Clerk is not asked, and the answer is no.
+      resetAdminLookups();
+      resetClerkBudget();
+      clerk.userId = "user_looper3";
+      clerk.getUser.mockRejectedValue(new Error("down"));
+      for (let i = 0; i < LOOKUP_BURST + 5; i++) await requireAdmin();
+      expect(clerk.getUser).toHaveBeenCalledTimes(4 + LOOKUP_BURST);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("lists every page of accounts", async () => {

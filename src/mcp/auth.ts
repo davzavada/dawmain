@@ -116,9 +116,11 @@ const checking = new Map<string, Promise<AuthInfo | undefined>>();
  * rejection reason, which auth() swallows — without it a failing
  * deployment logs nothing but "Invalid OAuth access token".
  */
-async function askClerk(request: Request) {
+async function askClerk(request: Request, bearerToken: string) {
   const client = await clerkClient();
-  return client.authenticateRequest(request, { acceptsToken: "oauth_token" });
+  // The token alone: the request's cookies would be read too, and a malformed __session made Clerk throw.
+  const bare = new Request(request.url, { headers: { authorization: `Bearer ${bearerToken}` } });
+  return client.authenticateRequest(bare, { acceptsToken: "oauth_token" });
 }
 
 async function checkWithClerk(request: Request, bearerToken: string, key: string): Promise<AuthInfo | undefined> {
@@ -131,16 +133,17 @@ async function checkWithClerk(request: Request, bearerToken: string, key: string
   const settle = (outcome: { accepted: string } | "rejected" | "failed") => settleToken(key, address, draw, outcome);
   let state: Awaited<ReturnType<typeof askClerk>>;
   try {
-    state = await askClerk(request);
+    state = await askClerk(request, bearerToken);
   } catch (error) {
-    settle("failed");
-    // Clerk unreachable, or a bad secret key: the token could not be checked, so 503 — a 401 would make
-    // the client drop a token that may be valid and send its user through the sign-in again.
-    warnSparingly(`Clerk token verification failed unexpectedly: ${error instanceof Error ? error.message : String(error)}`);
-    throw new ClerkBusy();
+    // authenticateRequest throws only on what it reads locally (a token it cannot parse): a bad token, 401.
+    settle("rejected");
+    warnSparingly(`Clerk could not read the OAuth token: ${error instanceof Error ? error.message : String(error)}`);
+    return undefined;
   }
   if (!state.isAuthenticated) {
-    // Clerk reports its own trouble (a 5xx, 429 or network error; a wrong secret key) as signed out, not as a throw.
+    // Clerk reports its own trouble (a 5xx, 429 or network error; a wrong secret key) as signed out, not as a
+    // throw. The token could not be checked, so 503 for this request: a 401 would make the client drop a token
+    // that may be valid and send its user through the sign-in again.
     const failed = state.reason === "unexpected-error" || state.reason === "secret-key-invalid";
     settle(failed ? "failed" : "rejected");
     warnSparingly(`Clerk ${failed ? "could not check" : "rejected"} the OAuth token: ${state.reason ?? "?"} — ${state.message ?? ""}`);

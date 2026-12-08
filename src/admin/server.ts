@@ -2,6 +2,8 @@ import "server-only";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { adminEnvIds, USER_ID_RE } from "@/src/files/config";
 import { clerkStatus } from "@/src/files/errors";
+import { mayLookUpAccount } from "@/src/mcp/clerk-budget";
+import { TtlCache } from "@/src/sources/shared/cache";
 import { metadataPatch, roleFrom, toAdminUser, type AdminChange, type AdminUser } from "./model";
 
 /**
@@ -10,7 +12,8 @@ import { metadataPatch, roleFrom, toAdminUser, type AdminChange, type AdminUser 
  * An admin is an account in ADMIN_USER_IDS / FILES_OPERATOR_IDS (the server's
  * env file: the first admin and the way back), or one whose `publicMetadata.role` is
  * "admin" and that is not banned. Every page load and every action asks
- * again; a Server Function is a public endpoint.
+ * again (Clerk's answer is kept 15 s, a "no" a minute — clerkSaysAdmin);
+ * a Server Function is a public endpoint.
  */
 
 /** Accounts listed on the page (Clerk answers up to 500 per request). */
@@ -28,18 +31,52 @@ export async function currentUserId(): Promise<string | null> {
   }
 }
 
+/**
+ * Clerk's answer on whether an account is an admin, for a while: every look
+ * is a call to Clerk's Backend API (1 000 per 10 s for the whole instance,
+ * sign-ins included), and any free account could loop the admin pages or
+ * their Server Functions (the 12/2026 security review). A "no" is kept a
+ * minute, a "yes" 15 s — a demoted admin keeps the pages that long. A look
+ * Clerk is not asked for (over the account's budget) is a "no" this time.
+ */
+let admins = new TtlCache<true>(15_000, 100);
+let notAdmins = new TtlCache<true>(60_000, 10_000);
+const looking = new Map<string, Promise<boolean>>();
+
+async function clerkSaysAdmin(userId: string): Promise<boolean> {
+  if (admins.get(userId)) return true;
+  if (notAdmins.get(userId)) return false;
+  const running = looking.get(userId);
+  if (running) return running;
+  if (!mayLookUpAccount(userId)) return false;
+  const look = (async () => {
+    try {
+      const client = await clerkClient();
+      const user = await client.users.getUser(userId);
+      const admin = roleFrom(user.publicMetadata) === "admin" && !user.banned && !user.locked;
+      (admin ? admins : notAdmins).set(userId, true);
+      return admin;
+    } catch {
+      return false;
+    }
+  })().finally(() => looking.delete(userId));
+  looking.set(userId, look);
+  return look;
+}
+
+/** Tests: forget every answer. */
+export function resetAdminLookups(): void {
+  admins = new TtlCache<true>(15_000, 100);
+  notAdmins = new TtlCache<true>(60_000, 10_000);
+  looking.clear();
+}
+
 /** The signed-in admin's user id, or null for everyone else (and for a Clerk failure). */
 export async function requireAdmin(): Promise<string | null> {
   const userId = await currentUserId();
   if (!userId || !USER_ID_RE.test(userId)) return null;
   if (isEnvAdmin(userId)) return userId;
-  try {
-    const client = await clerkClient();
-    const user = await client.users.getUser(userId);
-    return roleFrom(user.publicMetadata) === "admin" && !user.banned && !user.locked ? userId : null;
-  } catch {
-    return null;
-  }
+  return (await clerkSaysAdmin(userId)) ? userId : null;
 }
 
 export async function listAdminUsers(): Promise<AdminUser[]> {

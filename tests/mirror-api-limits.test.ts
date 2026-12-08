@@ -70,22 +70,34 @@ describe("mirror API limits", () => {
     expect(response.status).toBe(504);
   });
 
-  it("answers a wait for a connection with 503 once the pool has given none back for 15 s: Postgres is stuck", async () => {
+  it("answers a wait for a connection with 503 only when the pool has not moved for 15 s and Postgres does not answer outside it", async () => {
     vi.useFakeTimers();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const listeners: Array<() => void> = [];
+    const listeners = new Map<string, () => void>();
     const db = {
       query: async () => {
         throw new Error("timeout exceeded when trying to connect");
       },
-      on: (event: string, listener: () => void) => event === "release" && listeners.push(listener),
+      on: (event: string, listener: () => void) => listeners.set(event, listener),
     };
-    const app = createMirrorApi({ db: db as never, token: TOKEN });
-    expect((await app.request("/v1/decisions/ns/x", { headers: auth })).status).toBe(504);
+    let answers = true;
+    const probe = vi.fn(async () => answers);
+    const app = createMirrorApi({ db: db as never, token: TOKEN, databaseAnswers: probe });
+    const status = async () => (await app.request("/v1/decisions/ns/x", { headers: auth })).status;
+    // A busy pool that moved lately: 504, and Postgres is not even asked.
+    expect(await status()).toBe(504);
+    expect(probe).not.toHaveBeenCalled();
+    // A quiet worker whose first burst fills the pool: Postgres answers, so still 504.
     vi.advanceTimersByTime(STUCK_MS + 1);
-    expect((await app.request("/v1/decisions/ns/x", { headers: auth })).status).toBe(503);
-    for (const listener of listeners) listener();
-    expect((await app.request("/v1/decisions/ns/x", { headers: auth })).status).toBe(504);
+    expect(await status()).toBe(504);
+    // Postgres gives no answer outside the pool either: 503 (asked again at most every 5 s).
+    answers = false;
+    vi.advanceTimersByTime(5_001);
+    expect(await status()).toBe(503);
+    expect(probe).toHaveBeenCalledTimes(2);
+    // A connection handed out counts as the pool moving.
+    listeners.get("acquire")?.();
+    expect(await status()).toBe(504);
   });
 
   it("answers a database it cannot reach with 503, so the client pauses the mirror", async () => {

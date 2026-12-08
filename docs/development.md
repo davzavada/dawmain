@@ -408,12 +408,16 @@ Endpoint přijímá dvě credentials naráz (stačí kterákoli); logika žije v
    `/api/zotero/callback`) a obnova session čerpají rozpočet podle adresy
    (`src/mcp/clerk-budget.ts`, jinak 429). Cookies proxy čte stejným
    parserem jako Clerk (`clerkCookies`). Tokeny na `/api/mcp` čerpají z
-   téhož souboru: neznámý token 30 na adresu (pak jeden za 2 s) a 200 na
-   server, adresy, odkud Clerk přijal tokeny tří účtů, mají rezervu 100;
+   téhož souboru: neznámý token 30 na adresu (pak jeden za 2 s) a 100 na
+   server, adresy, odkud Clerk přijal tokeny tří účtů, mají rezervu 50;
    opakované ověření známého tokenu jde z rozpočtu jeho účtu (20, pak jeden
    za 3 s). Přes rozpočet nebo při výpadku Clerku route odpoví 503 s
-   `Retry-After`, ne 401. Instance Clerku má na backend API 1 000 volání za
-   10 s včetně přihlašování na webu. `CLERK_JWT_KEY` (veřejný klíč instance)
+   `Retry-After`, ne 401. Clerku posílá jen token, bez cookies požadavku.
+   Dotazy webu na účet (je admin? členové týmu) čerpají rozpočet účtu (10,
+   pak jeden za 6 s) a `requireAdmin` si odpověď pamatuje (ne 60 s, ano
+   15 s). Všechny rozpočty dohromady pustí nejvýš 780 volání za 10 s.
+   Instance Clerku má na backend API 1 000 volání za 10 s včetně
+   přihlašování na webu. `CLERK_JWT_KEY` (veřejný klíč instance)
    předává proxy Clerku výslovně, protože ho `@clerk/nextjs` sám nečte; Clerk
    pak ověří session JWT bez stahování klíčů, i když nese neznámé `kid`.
    Přijatý token se pamatuje 60 s na instanci (podle

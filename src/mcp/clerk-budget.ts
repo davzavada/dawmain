@@ -9,42 +9,46 @@ import { TtlCache } from "@/src/sources/shared/cache";
  * Bearer tokens on /api/mcp (auth.ts):
  * - A token Clerk accepted in the last 24 hours is checked again once its
  *   minute in auth.ts runs out. Those checks draw on its account's bucket
- *   (20, one more every 3 s) and a server bucket (300, +30 a second): a real
+ *   (20, one more every 3 s) and a server bucket (100, +15 a second): a real
  *   client's few tokens need one a minute each, and one account's thousand
  *   tokens cannot buy unlimited checks. A token Clerk now rejects is
  *   forgotten.
  * - Any other token draws on its address's bucket (30, one more every 2 s)
- *   and on a server bucket: trusted addresses share one (100, +10 a
- *   second), every other address another (200, +20 a second), so random
- *   tokens from fresh addresses cannot spend the share of the clients that
- *   proved themselves. An address is trusted once Clerk accepted tokens of
- *   3 different accounts from it in a day (claude.ai's few addresses, a
+ *   and on a server bucket: trusted addresses share one (50, +10 a second),
+ *   every other address another (100, +12 a second), so random tokens from
+ *   fresh addresses cannot spend the share of the clients that proved
+ *   themselves. An address is trusted once Clerk accepted tokens of 3
+ *   different accounts from it in a day (claude.ai's few addresses, a
  *   household); one account counts towards at most 3 addresses. A token
- *   Clerk accepts gives the address its draw back, and so does a check
- *   Clerk failed to answer; a rejected one does not. An address is an IPv4
- *   address or an IPv6 /64.
- * - When Clerk fails to answer (its outage or its own rate limit), nothing
- *   is asked for 2 s.
- *
- * At most 30 + 20 + 10 = 60 checks a second, with the handshakes below 65 —
- * 650 per 10 s, under the instance's 1 000.
+ *   Clerk accepts gives the address its draw back, as long as its account
+ *   has not had more than 10 new tokens accepted (one more a minute); a
+ *   rejected one does not, nor one Clerk failed to answer unless the address
+ *   is trusted. An address is an IPv4 address or an IPv6 /64.
  *
  * Requests on the web's cookie routes that make clerkMiddleware call Clerk
  * whatever the answer (a handshake, a session refresh — proxy.ts) draw on a
  * bucket of their own: 5 per address (IPv6 by /48) and one more every 10 s,
- * 100 per server and 5 more a second.
+ * 50 per server and 5 more a second. The web's own lookups for a signed-in
+ * account (is it an admin, the members of a team it asks about) draw on the
+ * account (10, one more every 6 s) and the server (30, +3 a second).
+ *
+ * All together at most 100 + 50 + 100 + 50 + 30 = 330 at once and
+ * 12 + 10 + 15 + 5 + 3 = 45 a second after that: 780 in any 10 s, under the
+ * instance's 1 000, which also serves the sign-ins themselves.
  */
 export const ADDRESS_BURST = 30;
-export const SERVER_BURST = 200;
-export const TRUSTED_BURST = 100;
+export const SERVER_BURST = 100;
+export const TRUSTED_BURST = 50;
 export const ACCOUNT_BURST = 20;
-export const KNOWN_BURST = 300;
+export const NEW_TOKENS_BURST = 10;
+export const KNOWN_BURST = 100;
 export const HANDSHAKE_BURST = 5;
-export const HANDSHAKE_SERVER_BURST = 100;
+export const HANDSHAKE_SERVER_BURST = 50;
+export const LOOKUP_BURST = 10;
+export const LOOKUP_SERVER_BURST = 30;
 /** Accounts whose accepted tokens make an address trusted, and addresses one account can vouch for. */
 export const TRUST_VOTES = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const CLERK_FAILURE_PAUSE_MS = 2_000;
 /** Keys tracked at once; a flood of new ones starts the count afresh, and the server's buckets still hold. */
 const MAX_KEYS = 10_000;
 
@@ -85,19 +89,21 @@ class Buckets {
 const newState = () => ({
   addresses: new Buckets(ADDRESS_BURST, 1 / 2_000),
   accounts: new Buckets(ACCOUNT_BURST, 1 / 3_000),
+  newTokens: new Buckets(NEW_TOKENS_BURST, 1 / 60_000),
   servers: {
-    open: new Buckets(SERVER_BURST, 20 / 1_000),
+    open: new Buckets(SERVER_BURST, 12 / 1_000),
     trusted: new Buckets(TRUSTED_BURST, 10 / 1_000),
-    known: new Buckets(KNOWN_BURST, 30 / 1_000),
+    known: new Buckets(KNOWN_BURST, 15 / 1_000),
   },
   handshakeAddresses: new Buckets(HANDSHAKE_BURST, 1 / 10_000),
   handshakeServer: new Buckets(HANDSHAKE_SERVER_BURST, 5 / 1_000),
+  lookupAccounts: new Buckets(LOOKUP_BURST, 1 / 6_000),
+  lookupServer: new Buckets(LOOKUP_SERVER_BURST, 3 / 1_000),
   /** Tokens Clerk accepted in the last day, by hash: whose they are. */
   accepted: new TtlCache<string>(DAY_MS, 20_000),
   /** Per address, the accounts Clerk accepted a token of from there; per account, the addresses it counts for. */
   voters: new TtlCache<Set<string>>(DAY_MS, 5_000),
   vouched: new TtlCache<Set<string>>(DAY_MS, 20_000),
-  clerkFailingUntil: 0,
 });
 let state = newState();
 
@@ -137,7 +143,6 @@ export class ClerkBusy extends Error {
  * it with settleToken) or "refused".
  */
 export function drawForToken(tokenHash: string, address: string, now = Date.now()): "known" | "drawn" | "refused" {
-  if (now < state.clerkFailingUntil) return "refused";
   const account = state.accepted.get(tokenHash);
   if (account !== undefined) {
     if (!state.accounts.has(account, now) || !state.servers.known.has("all", now)) return "refused";
@@ -161,9 +166,9 @@ function trusted(key: string): boolean {
 /**
  * What Clerk answered on a token: an accepted one is remembered for a day
  * with its account, which vouches for the address (up to TRUST_VOTES
- * addresses an account). On a drawn token, an acceptance or Clerk's own
- * failure gives the address its draw back. A known token Clerk now rejects
- * is unknown again; Clerk's failure pauses every check for 2 s.
+ * addresses an account). On a drawn token, an acceptance gives the address
+ * its draw back while the account's new tokens are within their bucket. A
+ * known token Clerk now rejects is unknown again.
  */
 export function settleToken(
   tokenHash: string,
@@ -172,14 +177,19 @@ export function settleToken(
   outcome: { accepted: string } | "rejected" | "failed",
   now = Date.now(),
 ): void {
-  const key = addressKey(address);
-  if (outcome === "failed") state.clerkFailingUntil = now + CLERK_FAILURE_PAUSE_MS;
   if (outcome === "rejected" && draw === "known") state.accepted.delete(tokenHash);
-  if (typeof outcome === "object") {
-    state.accepted.set(tokenHash, outcome.accepted);
-    if (draw === "drawn") vouch(outcome.accepted, key);
+  // Clerk's own failure is not held against a trusted address (claude.ai's, during an outage); an untrusted
+  // one could provoke failures to check tokens for free.
+  if (outcome === "failed" && draw === "drawn" && trusted(addressKey(address))) state.addresses.give(addressKey(address), now);
+  if (typeof outcome !== "object") return;
+  state.accepted.set(tokenHash, outcome.accepted);
+  if (draw !== "drawn") return;
+  const key = addressKey(address);
+  vouch(outcome.accepted, key);
+  if (state.newTokens.has(outcome.accepted, now)) {
+    state.newTokens.take(outcome.accepted, now);
+    state.addresses.give(key, now);
   }
-  if (draw === "drawn" && outcome !== "rejected") state.addresses.give(key, now);
 }
 
 function vouch(account: string, key: string): void {
@@ -201,6 +211,18 @@ export function mayLetClerkCall(address: string, now = Date.now()): boolean {
   if (!state.handshakeAddresses.has(key, now) || !state.handshakeServer.has("all", now)) return false;
   state.handshakeAddresses.take(key, now);
   state.handshakeServer.take("all", now);
+  return true;
+}
+
+/**
+ * Whether the web may ask Clerk about a signed-in account now (is it an
+ * admin, the members of a team it asks to manage); counts it when so. A
+ * free account looping the admin pages made one call a request.
+ */
+export function mayLookUpAccount(userId: string, now = Date.now()): boolean {
+  if (!state.lookupAccounts.has(userId, now) || !state.lookupServer.has("all", now)) return false;
+  state.lookupAccounts.take(userId, now);
+  state.lookupServer.take("all", now);
   return true;
 }
 

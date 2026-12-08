@@ -1,3 +1,4 @@
+import { createPublicKey } from "node:crypto";
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { NextResponse, type NextMiddleware, type NextRequest } from "next/server";
 import { clientAddress, mayLetClerkCall } from "@/src/mcp/clerk-budget";
@@ -135,8 +136,28 @@ function fresh(token: string, now: number): boolean {
   }
 }
 
+/**
+ * CLERK_JWT_KEY as Clerk needs it, or undefined: the PEM with real line
+ * breaks (an env file keeps "\n" as two characters, and Clerk would then
+ * reject every session as badly signed — everyone signed out), and an RSA
+ * key of 2 048 bits, the only kind Clerk's loader reads. A key that is not
+ * one is logged and left out: Clerk then fetches its keys as before.
+ */
+export function clerkJwtKey(value = process.env.CLERK_JWT_KEY): string | undefined {
+  const pem = value?.trim().replace(/\\n/g, "\n");
+  if (!pem) return undefined;
+  try {
+    const key = createPublicKey(pem);
+    if (key.asymmetricKeyType === "rsa" && key.asymmetricKeyDetails?.modulusLength === 2048) return pem;
+  } catch {
+    // reported below
+  }
+  console.error("CLERK_JWT_KEY is not an RSA-2048 public key in PEM form (Clerk Dashboard → API keys → JWKS / PEM public key) — left out.");
+  return undefined;
+}
+
 function withClerk(): NextMiddleware {
-  const clerk = clerkMiddleware({ jwtKey: process.env.CLERK_JWT_KEY?.trim() || undefined });
+  const clerk = clerkMiddleware({ jwtKey: clerkJwtKey() });
   return (request, event) => {
     if (request.headers.has("authorization")) {
       return NextResponse.json({ error: "unauthorized", message: "This route takes the web session, not a token." }, { status: 401 });
