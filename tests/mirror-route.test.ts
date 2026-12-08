@@ -141,6 +141,22 @@ describe("mirror client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it("a query too long for the mirror (414, 431) is refused for that call only; 401 still pauses", async () => {
+    for (const status of [414, 431]) {
+      fetchMock.mockResolvedValueOnce(new Response("", { status }));
+      const refused = await searchMirror({ q: "x".repeat(9_000) }).catch((error: unknown) => error);
+      expect(refused, String(status)).toBeInstanceOf(MirrorRefusal);
+      expect((refused as MirrorRefusal).message).toContain(`HTTP ${status}`);
+    }
+    fetchMock.mockResolvedValueOnce(json({ hits: [], channel: null, terms: [] }));
+    await searchMirror({ q: "újma" });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    fetchMock.mockResolvedValueOnce(json({ error: "unauthorized" }, 401));
+    expect(await searchMirror({ q: "újma" }).catch((error: unknown) => error)).not.toBeInstanceOf(MirrorRefusal);
+    expect(await searchMirror({ q: "újma" }).catch((error: unknown) => (error as Error).message)).toContain("paused");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
   it("marks highlights", () => {
     expect(markedExcerpt({ excerpt: "o náhradě újmy", highlights: [[2, 9]] })).toBe("o «náhradě» újmy");
   });

@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { getPublicOrigin } from "mcp-handler";
 import { authForced, forwardedHostTrusted, productionOrigin } from "@/src/runtime";
 import { TtlCache } from "@/src/sources/shared/cache";
+import { clientAddress, mayAskClerk, noteRejected, resetClerkBudget, warnSparingly } from "./clerk-budget";
 import { clerkConfigured, getBearerToken, getClerkPublishableKey, tokenMatches } from "./config";
 
 /**
@@ -92,9 +93,10 @@ function tokenKey(token: string): string {
   return createHash("sha256").update(token).digest("base64");
 }
 
-/** Tests: forget every verified token. */
+/** Tests: forget every verified token, and how many unknown ones were checked. */
 export function resetVerifiedTokens(): void {
   verifiedTokens = new TtlCache<AuthInfo>(VERIFIED_TTL_MS, 500);
+  resetClerkBudget();
 }
 
 /**
@@ -122,6 +124,12 @@ export async function verifyRequestAuth(
     const key = tokenKey(bearerToken);
     const known = verifiedTokens.get(key);
     if (known) return known;
+    // Every token not seen before is a call to Clerk's Backend API, which a loop of random tokens would exhaust.
+    const address = clientAddress(request);
+    if (!mayAskClerk(address)) {
+      warnSparingly("Clerk not asked: too many rejected tokens from this client, or too many checks on this server — 401.");
+      return undefined;
+    }
     try {
       // authenticateRequest (instead of the middleware-backed auth()) keeps
       // verification self-contained in this route AND surfaces the concrete
@@ -130,7 +138,8 @@ export async function verifyRequestAuth(
       const client = await clerkClient();
       const state = await client.authenticateRequest(request, { acceptsToken: "oauth_token" });
       if (!state.isAuthenticated) {
-        console.warn(`Clerk rejected the OAuth token: ${state.reason ?? "?"} — ${state.message ?? ""}`);
+        noteRejected(address);
+        warnSparingly(`Clerk rejected the OAuth token: ${state.reason ?? "?"} — ${state.message ?? ""}`);
         return undefined;
       }
       const info = verifyClerkToken(state.toAuth(), bearerToken) ?? undefined;
@@ -139,7 +148,7 @@ export async function verifyRequestAuth(
     } catch (error) {
       // A throw means something operational (Clerk unreachable, bad secret
       // key) rather than a bad token. Either way: 401.
-      console.warn("Clerk token verification failed unexpectedly:", error);
+      warnSparingly(`Clerk token verification failed unexpectedly: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
     }
   }

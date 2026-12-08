@@ -1,5 +1,6 @@
 import { withMcpAuth } from "mcp-handler";
 import { authRequired, challengeOrigin, verifyRequestAuth } from "@/src/mcp/auth";
+import { boundedBody } from "@/src/mcp/body-limit";
 import { withCurrentToolNames } from "@/src/mcp/legacy-tools";
 import { mcpHandler } from "@/src/mcp/server";
 import { runWithCallClock } from "@/src/mcp/tools";
@@ -29,6 +30,11 @@ const authed = withMcpAuth(mcpHandler, verifyRequestAuth, {
  * sources (found by the pre-release audit, 11/2026).
  */
 const handler = (request: Request): Promise<Response> =>
-  runWithCallClock(async () => authed(await withCurrentToolNames(request)));
+  runWithCallClock(async () => {
+    // The body is read here, before authentication and before anything parses it, and only up to its bound.
+    const bounded = await boundedBody(request);
+    if (bounded instanceof Response) return bounded;
+    return authed(await withCurrentToolNames(bounded));
+  });
 
 export { handler as GET, handler as POST, handler as DELETE };

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clerkConfigured, tokenMatches } from "@/src/mcp/config";
 import { authMode, resetVerifiedTokens, verifyRequestAuth } from "@/src/mcp/auth";
+import { CLIENT_LIMIT } from "@/src/mcp/clerk-budget";
 
 /** Clerk's backend, scripted: which tokens it accepts, and how often it was asked. */
 const clerk = vi.hoisted(() => ({ accepted: new Set<string>(), asked: [] as string[], down: false }));
@@ -155,5 +156,21 @@ describe("verified OAuth tokens are remembered for a minute", () => {
     clerk.down = false;
     expect(await verifyRequestAuth(oauth("oat_other"), "oat_other")).toBeUndefined();
     expect(clerk.asked).toEqual(["oat_bad", "oat_bad", "oat_other", "oat_other"]);
+  });
+
+  it("stops asking Clerk for a client whose tokens it rejected too often; valid tokens never count", async () => {
+    const from = (token: string, ip: string) =>
+      new Request("http://localhost/api/mcp", { headers: { authorization: `Bearer ${token}`, "cf-connecting-ip": ip } });
+    clerk.accepted = new Set(Array.from({ length: CLIENT_LIMIT + 5 }, (_, i) => `oat_user${i}`));
+    // Many users behind one address (claude.ai), each with a valid token: all get in.
+    for (let i = 0; i < CLIENT_LIMIT + 5; i++) expect(await verifyRequestAuth(from(`oat_user${i}`, "160.79.104.10"), `oat_user${i}`)).toBeDefined();
+    // Random tokens from another address: asked until the rejections reach the limit, then not.
+    for (let i = 0; i < CLIENT_LIMIT; i++) await verifyRequestAuth(from(`oat_random${i}`, "203.0.113.1"), `oat_random${i}`);
+    const asked = clerk.asked.length;
+    expect(await verifyRequestAuth(from("oat_random_more", "203.0.113.1"), "oat_random_more")).toBeUndefined();
+    expect(clerk.asked).toHaveLength(asked);
+    // The shared address keeps its budget.
+    expect(await verifyRequestAuth(from("oat_x", "160.79.104.10"), "oat_x")).toBeUndefined();
+    expect(clerk.asked).toHaveLength(asked + 1);
   });
 });

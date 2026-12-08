@@ -1,7 +1,7 @@
 import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 import { htmlToText } from "./shared/html";
-import { czechToIso, foldText } from "./shared/text";
+import { czechToIso, foldText, parseInput } from "./shared/text";
 import { DOCUMENT_TTL_MS, SEARCH_TTL_MS, TtlCache, memoKey } from "./shared/cache";
 import { extractDocument, PDF_PAGES_PER_CALL, type ExtractedDocument } from "./shared/documents";
 import { SLOVLEX_GATEWAY, SLOVLEX_SUDY, SLOVLEX_WEB, parseActCitation, slovlexJson } from "./slovlex-base";
@@ -184,7 +184,7 @@ export function parseDecisionId(raw: string): { kind: "sudy" | "judikat" | "usta
 
 /** "30 Ek 2848/2026", "30Ek/2848/2026", "6 Cdo 138/2016" → parts; Roman ÚS marks ("II. ÚS 307/2014") → null. */
 function splitCaseNumber(raw: string): { senate: string; registry: string; number: string; year: string } | null {
-  const m = /^\s*(\d{1,3})?\s*(\p{L}+)\s*[\s/]\s*(\d+)\s*\/\s*(\d{4})\b/u.exec(raw);
+  const m = /^\s*(\d{1,3})?\s*(\p{L}+)\s*[\s/]\s*(\d+)\s*\/\s*(\d{4})\b/u.exec(parseInput(raw));
   if (!m) return null;
   return { senate: m[1] ?? "", registry: m[2], number: m[3], year: m[4] };
 }
@@ -226,7 +226,7 @@ export function predpisReference(act: string, section?: string): string {
   }
   const base = `/SK/ZZ/${parsed.year}/${parsed.number}`;
   if (!section) return base;
-  const m = SECTION.exec(section);
+  const m = SECTION.exec(parseInput(section));
   if (!m) {
     throw new SourceError(
       SOURCE,

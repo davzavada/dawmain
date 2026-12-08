@@ -141,6 +141,12 @@ async function fetchJson<T>(path: string, timeoutMs: number): Promise<T | null> 
     const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
     throw new MirrorRefusal(response.status, typeof body?.error === "string" ? body.error : `HTTP ${response.status}`);
   }
+  // Every other 4xx but the locks (401, 403) and the rate limit (429) is about this call too — a query too
+  // long for the URL (414) or its headers (431) — and must not pause the mirror for every account.
+  if (response.status > 400 && response.status < 500 && ![401, 403, 429].includes(response.status)) {
+    await response.body?.cancel().catch(() => {});
+    throw new MirrorRefusal(400, `HTTP ${response.status}`);
+  }
   const type = response.headers.get("content-type") ?? "";
   if (!response.ok || !type.includes("application/json")) {
     // Cloudflare Access answers a missing/wrong service token with its own

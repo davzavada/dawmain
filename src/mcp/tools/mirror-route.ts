@@ -1,7 +1,7 @@
 import { SourceError, toToolError } from "@/src/sources/shared/errors";
 import { justiceCourtCode } from "@/src/sources/justice";
 import { withHighlight } from "@/src/sources/ns";
-import { DOC_PAGE_CHARS, interleave, uniqueQueries } from "@/src/sources/shared/text";
+import { DOC_PAGE_CHARS, interleave, parseInput, uniqueQueries } from "@/src/sources/shared/text";
 import {
   getMirrorDecision,
   judgesLine,
@@ -617,11 +617,12 @@ export function euCelex(kind: "R" | "L", value: string): string | null {
 
 /**
  * "17(2)(a)" → "17 odst. 2 písm. a)" — the compact form nss_search takes for a
- * provision; anything else as it is. Pure.
+ * provision; anything else as it is, its whitespace collapsed. Pure — exported for the tests.
  */
-function expandCompactProvision(value: string): string {
-  const m = /^\s*(\d+[a-z]?)\s*(?:\((\d+)\))?\s*(?:\(([a-z]{1,2})\))?\s*$/i.exec(value);
-  if (!m || (!m[2] && !m[3])) return value.trim();
+export function expandCompactProvision(value: string): string {
+  const input = parseInput(value);
+  const m = /^(\d+[a-z]?) ?(?:\((\d+)\))? ?(?:\(([a-z]{1,2})\))?$/i.exec(input);
+  if (!m || (!m[2] && !m[3])) return input;
   return `${m[1]}${m[2] ? ` odst. ${m[2]}` : ""}${m[3] ? ` písm. ${m[3]})` : ""}`;
 }
 

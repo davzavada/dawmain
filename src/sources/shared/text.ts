@@ -469,3 +469,18 @@ export function pageOrExcerpt(text: string, page: number, find?: string): Docume
   }
   return { mode: "page", ...charPage(text, page) };
 }
+
+/** Longest input an anchored parser reads (a citation, a provision, a spisová značka, a page range). */
+export const PARSE_INPUT_CHARS = 200;
+
+/**
+ * Input for an anchored parser: whitespace runs as one space, trimmed, at
+ * most `max` characters. The parsers' patterns put optional parts between
+ * `\s*`s; over a long run of whitespace they try every split of it and take
+ * cubic time (the 12/2026 security review: "1" and 8 000 spaces held the
+ * server's one thread for minutes). With no two spaces in a row and a
+ * bounded length they cannot. Linear. Pure.
+ */
+export function parseInput(value: string, max = PARSE_INPUT_CHARS): string {
+  return value.replace(/\s+/g, " ").trim().slice(0, max);
+}
