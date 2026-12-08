@@ -922,7 +922,7 @@ const INSTANCES_SHOWN = 8;
 export function instanceLines(instances: MirrorInstances): string[] {
   const lines: string[] = [];
   for (const c of instances.contested.slice(0, INSTANCES_SHOWN)) {
-    const what = [c.kind ? (CONTESTED_KIND[c.kind] ?? c.kind) : null, c.court, c.date, `${c.date ? "č. j." : "sp. zn."} ${c.reference}`].filter(Boolean).join(", ");
+    const what = [c.kind ? (CONTESTED_KIND[c.kind] ?? c.kind) : null, c.court, c.date, `${c.relation === "predchozi" && !c.date ? "sp. zn." : "č. j."} ${c.reference}`].filter(Boolean).join(", ");
     const held = c.decisions[0];
     lines.push(`${REVIEWS[c.relation] ?? REVIEWS.prezkum}: ${what}${held ? ` → ${readCall(held.source, held.id)}` : " (v zrcadle není)"}`);
   }
