@@ -280,7 +280,8 @@ export function registerGuide(server: McpServer): void {
         // A client holding the schema from before `topics` existed sends it as
         // a string — '["ns", "justice"]' or 'ns, justice' — so take that too.
         topics: z
-          .preprocess(topicsFromString, z.array(z.enum(["all", ...TOPIC_NAMES])))
+          // .max: a string of 5 000 items would otherwise come back as 5 000 enum errors (the 12/2026 security review).
+          .preprocess(topicsFromString, z.array(z.enum(["all", ...TOPIC_NAMES])).max(20))
           .optional()
           .describe("Source references to return instead of the core manual: esbirka, psp, ns, nss, us, justice, infosoud, sdeu, sk; or \"all\" for the whole manual."),
       }),

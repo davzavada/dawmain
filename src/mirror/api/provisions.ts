@@ -68,14 +68,15 @@ export function normalizeAct(value: string): string | null {
 
 /** "par:2913/o1", or a citation's provision ("§ 2913 odst. 1 písm. b)") → the key, or null. */
 export function normalizeProvision(value: string): string | null {
-  const v = value.trim();
+  // One space for every run and a bounded length: the citation patterns cannot backtrack far then.
+  const v = value.replace(/\s+/g, " ").trim().slice(0, 120);
   if (/^(?:par|cl):[0-9a-z]+(?:\/(?:o\d+|p[a-z]{1,2}|b\d+|v(?:\d|posl|pred|za)))*$/.test(v)) return v;
   return extractProvisions(v)[0]?.provision ?? null;
 }
 
 /** A whole citation ("§ 2913 odst. 1 zákona č. 89/2012 Sb.", "čl. 6 GDPR") → act and key of its first reference. */
 export function parseCitation(cite: string, lookup: ActLookup | null): { act: string; provision: string } | null {
-  const first = extractProvisions(cite, lookup, null)[0];
+  const first = extractProvisions(cite.replace(/\s+/g, " ").trim().slice(0, 300), lookup, null)[0];
   return first ? { act: first.act, provision: first.provision } : null;
 }
 

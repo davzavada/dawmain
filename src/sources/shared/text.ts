@@ -469,3 +469,34 @@ export function pageOrExcerpt(text: string, page: number, find?: string): Docume
   }
   return { mode: "page", ...charPage(text, page) };
 }
+
+/** Longest input an anchored parser reads (a citation, a provision, a spisová značka, a page range). */
+export const PARSE_INPUT_CHARS = 200;
+
+/**
+ * Input for an anchored parser: whitespace runs as one space, trimmed, at
+ * most `max` characters. The parsers' patterns put optional parts between
+ * `\s*`s; over a long run of whitespace they try every split of it and take
+ * cubic time (the 12/2026 security review: "1" and 8 000 spaces held the
+ * server's one thread for minutes). With no two spaces in a row and a
+ * bounded length they cannot. Linear. Pure.
+ */
+export function parseInput(value: string, max = PARSE_INPUT_CHARS): string {
+  return value.replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/**
+ * `token` without what comes before its first and after its last character
+ * matching `keep` (a test of one character, without the g flag). The regex
+ * form /^[^…]+|[^…]+$/g is quadratic on a long run of other characters
+ * inside the token ("x", 10 000 dashes, "x"): it tries every start in the run
+ * and reads to its end. Linear. Pure.
+ */
+export function stripEdges(token: string, keep: RegExp): string {
+  const chars = Array.from(token);
+  let start = 0;
+  let end = chars.length;
+  while (start < end && !keep.test(chars[start])) start += 1;
+  while (end > start && !keep.test(chars[end - 1])) end -= 1;
+  return start === 0 && end === chars.length ? token : chars.slice(start, end).join("");
+}

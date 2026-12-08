@@ -135,8 +135,10 @@ zůstávají, ale kdyby se zdroje otevřely, stejně by se psaly znovu.
 ```
 app/api/mcp/route.ts        HTTP route + autentizace (OAuth přes Clerk / sdílený kód)
 app/.well-known/…/route.ts  RFC 9728/8414 metadata — jak si klient najde OAuth login
-proxy.ts                    Clerk proxy (stránky kvůli nabídce účtu, /api, /__clerk;
-                            no-op bez klíčů)
+proxy.ts                    Clerk proxy (cookie API routy a /sprava; token v Authorization
+                            a handshake na /api odmítne; no-op bez klíčů)
+src/mcp/clerk-budget.ts     kolikrát se smí server ptát Clerku (neznámé tokeny, handshake)
+src/mcp/body-limit.ts       meze těla MCP požadavku (256 KiB, pole a klíče po 100, dávka 10)
 src/mcp/auth.ts             ověřování tokenů (Clerk OAuth, sdílený kód), metadata
 src/mcp/caller.ts           kdo volá: OAuth uživatel / sdílený kód / anonym
 src/mcp/tools/<zdroj>.ts    tenké MCP nástroje (schema → klient → tvar odpovědi)
@@ -398,9 +400,33 @@ Endpoint přijímá dvě credentials naráz (stačí kterákoli); logika žije v
    (`verifyClerkToken`), k čemuž potřebuje secret key. MCP route ověřuje
    token sama — `authenticateRequest` přes `clerkClient()` v
    `src/mcp/auth.ts`, ne přes `auth()` z middlewaru — takže na `proxy.ts`
-   nezávisí. `proxy.ts` (Clerk middleware na stránkách, `/api` a `/__clerk`;
-   bez `protect()`, takže nic nezamyká) slouží stránkám (nabídka účtu); bez
-   klíčů je no-op. Přijatý token se pamatuje 60 s na instanci (podle
+   nezávisí. `proxy.ts` (Clerk middleware na cookie API routách, `/sprava`
+   a Server Functions na `/soubory`, tedy dialogu týmu; bez `protect()`,
+   takže nic nezamyká) slouží `auth()` na serveru; bez
+   klíčů je no-op. Požadavek s hlavičkou `Authorization` odmítne dřív, než
+   se Clerku zeptá, handshake u API požadavku, který není načtením stránky,
+   také (400). Handshake při navigaci (`/sprava`, návrat ze Zotera na
+   `/api/zotero/callback`) a obnova session čerpají rozpočet podle adresy
+   (`src/mcp/clerk-budget.ts`, jinak 429). Cookies proxy čte stejným
+   parserem jako Clerk (`clerkCookies`). Tokeny na `/api/mcp` čerpají z
+   téhož souboru: neznámý token 30 na adresu (pak jeden za 2 s) a 100 na
+   server, adresy, odkud Clerk přijal tokeny tří účtů, mají rezervu 50;
+   opakované ověření známého tokenu jde z rozpočtu jeho účtu (20, pak jeden
+   za 3 s). Přes rozpočet nebo při výpadku Clerku route odpoví 503 s
+   `Retry-After`, ne 401. Clerku posílá jen token, bez cookies požadavku.
+   Dotazy webu na účet čerpají rozpočet účtu (10, pak jeden za 6 s) a
+   serveru (20, +2/s), zvlášť „je admin?“ a zvlášť členové týmu; účet, který
+   Clerk za poslední den potvrdil jako admina, čerpá jen ze svého.
+   `requireAdmin` si odpověď pamatuje (ne 60 s, ano 15 s) a změna role na
+   `/sprava` ji hned zapomene. Všechny rozpočty dohromady pustí nejvýš 800
+   volání za 10 s. Ostatní cookie routy čtou účet z Clerku s mezí na účet:
+   přístup se pamatuje 60 s, připojení Zotera 2 s, odpojení Zotera a
+   přepínání knihoven mají hodinový limit (10 a 60).
+   Instance Clerku má na backend API 1 000 volání za 10 s včetně
+   přihlašování na webu. `CLERK_JWT_KEY` (veřejný klíč instance)
+   předává proxy Clerku výslovně, protože ho `@clerk/nextjs` sám nečte; Clerk
+   pak ověří session JWT bez stahování klíčů, i když nese neznámé `kid`.
+   Přijatý token se pamatuje 60 s na instanci (podle
    SHA-256, jen přijetí, nikdy odmítnutí): token Clerku je neprůhledný a
    jeho ověření je dotaz na backend API Clerku, který by bezstavový
    transport platil u každého HTTP požadavku (initialize, tools/list, každé

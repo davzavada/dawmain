@@ -116,8 +116,10 @@ export const LIMITS = Object.freeze({
   searchCacheMaxBytes: 256 * 1024,
   /** Tool calls per user per hour (own bucket, not the files_* one). */
   toolCallsPerHour: 120,
-  /** Connect attempts per user per hour. */
+  /** Connect attempts per user per hour; disconnects too. */
   connectsPerHour: 10,
+  /** Library switches per user per hour (each re-reads and writes the account in Clerk). */
+  togglesPerHour: 60,
   /** zotero_save: new items per user per hour (inside toolCallsPerHour; its own, tighter bucket). */
   savesPerHour: 30,
   /** zotero_save: the JSON of one new item, at most (Zotero's own cap is far higher; a citation record is a few kB). */

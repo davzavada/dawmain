@@ -25,7 +25,7 @@ import { zoteroConfigured } from "@/src/zotero/config";
 import { styled, type DescriptionStyle } from "../guide-hint";
 import { trackToolCall } from "../usage";
 import { admitToolCall, dailyLimitRefusal } from "../daily-limit";
-import { mirrorConfigured } from "@/src/sources/mirror";
+import { mirrorConfigured, withMirrorAccount } from "@/src/sources/mirror";
 import { callerFromCtx } from "../caller";
 import { MIRROR_TOOLS, type MirrorAnswer } from "./mirror-route";
 import { mirrorOnlyRefusal, mirrorOnlySet } from "./decided";
@@ -150,6 +150,12 @@ async function withinBudget(name: string, run: () => Promise<ToolResult>): Promi
  * per-account switch any more (removed 11/2026). Every other tool, and a
  * deployment without the mirror, goes straight to the live handler.
  */
+/** Whose share of the mirror a call spends: the signed-in account, else the kind of caller. */
+function mirrorAccountOf(ctx: unknown): string {
+  const caller = callerFromCtx(ctx);
+  return caller.kind === "user" ? caller.userId : caller.kind;
+}
+
 async function routed(name: string, handler: ToolHandler, args: unknown[]): Promise<ToolResult> {
   const viaMirror = MIRROR_TOOLS[name];
   // Filters only the mirror can answer: the live court would ignore them and answer unfiltered.
@@ -203,7 +209,10 @@ function textOnly(server: McpServer, style: DescriptionStyle): McpServer {
           // placed without it — the sources answer in under a second, yet a call takes seconds end to end.
           const startedAt = Date.now();
           const waited = startedAt - callStartedAt();
-          const { structuredContent: _dropped, ...result } = await withinBudget(name, () => routed(name, handler, args));
+          // Every tool's requests to the mirror (caselaw_citations too) count against the account's share of its connections.
+          const { structuredContent: _dropped, ...result } = await withinBudget(name, () =>
+            withMirrorAccount(mirrorAccountOf(args[1]), () => routed(name, handler, args)),
+          );
           console.info(`mcp tool ${name}: ${Date.now() - startedAt} ms (waited ${waited} ms before it)${result.isError ? " error" : ""}`);
           return result;
         },

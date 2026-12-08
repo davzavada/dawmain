@@ -174,6 +174,10 @@ describe("GET /v1/search", () => {
     expect((await get("/v1/search?q=x&source=ns,eu")).status).toBe(400);
     expect((await get("/v1/search?q=x&from=2025-13-40")).status).toBe(400);
     expect((await get("/v1/search?q=x&limit=500")).status).toBe(400);
+    // A value Postgres cannot take (a NUL byte) is the request's fault: 400, not 500 — a 500 would pause the mirror for every account.
+    const nul = await get("/v1/search?q=x&court=Nejvy%C5%A1%C5%A1%C3%AD%00soud");
+    expect(nul.status).toBe(400);
+    expect(((await nul.json()) as { error: string }).error).toContain("cannot read");
   });
 });
 

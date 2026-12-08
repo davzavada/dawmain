@@ -205,7 +205,8 @@ export function registerCzCaselaw(server: McpServer): void {
         date_to: isoDate.optional(),
         per_source_limit: lenientInt(1, 10, 5),
         sources: z
-          .preprocess(sourcesFromInput(SOURCE_ALIASES), z.array(z.enum(SOURCES)).optional())
+          // .max: a string of 5 000 items would otherwise come back as 5 000 enum errors (the 12/2026 security review).
+          .preprocess(sourcesFromInput(SOURCE_ALIASES), z.array(z.enum(SOURCES)).max(10).optional())
           .describe("Restrict to these courts (us = Ústavní soud, sdeu = CJEU). Default: the three Czech courts (plus sdeu with include_eu)."),
         include_eu: lenientBool(false).describe("Also search the CJEU (InfoCuria) in the same parallel fan-out."),
         eu_court: z

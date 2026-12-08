@@ -1,7 +1,7 @@
 import { SourceError } from "./shared/errors";
 import { CookieSession, fetchUpstream } from "./shared/http";
 import { decodeBody, htmlToText, loadHtml, looksLikeHtml } from "./shared/html";
-import { czechToIso } from "./shared/text";
+import { czechToIso, parseInput } from "./shared/text";
 import { DECISION_TTL_MS, DOCUMENT_TTL_MS, SEARCH_TTL_MS, TtlCache, memoKey } from "./shared/cache";
 
 /**
@@ -237,7 +237,7 @@ export interface NssActRef {
  */
 export function parseNssActRef(ref: string, euStyle: boolean): NssActRef {
   const m = /^\s*(?:č\.\s*)?(\d{1,4})\s*\/\s*(\d{1,4})(?:\s*\/?\s*(EU|ES|EHS|EURATOM))?(?:\s*Sb\.?(?:\s*m\.?\s*s\.?)?)?\s*$/i.exec(
-    ref,
+    parseInput(ref),
   );
   const isYear = (part: string) => /^\d{4}$/.test(part) && Number(part) >= 1900 && Number(part) <= 2099;
   if (m) {

@@ -37,7 +37,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { migrate } from "./db-migrate.mjs";
-import { closeMirrorPools, loadMirrorEnv, mirrorPool, mirrorUrl, poolDb, type Db } from "../src/mirror/db/client";
+import { closeMirrorPools, databaseAnswers, loadMirrorEnv, mirrorPool, mirrorUrl, poolDb, type Db } from "../src/mirror/db/client";
 import { finishRun, startRun, updateRun, type RunCounts, type RunMode } from "../src/mirror/db/store";
 import { reindexSource } from "../src/mirror/reindex";
 import { backfillCitations } from "../src/mirror/citations";
@@ -341,7 +341,7 @@ async function runApi(): Promise<number> {
   const token = process.env.MIRROR_API_TOKEN?.trim() ?? "";
   const hostname = process.env.MIRROR_API_HOST?.trim() || "127.0.0.1";
   const port = Number(process.env.MIRROR_API_PORT ?? "8080");
-  const app = createMirrorApi({ db: mirrorPool("reader"), token });
+  const app = createMirrorApi({ db: mirrorPool("reader"), token, databaseAnswers: () => databaseAnswers("reader") });
   const server = serve({ fetch: app.fetch, hostname, port }, (info) =>
     console.log(`mirror-api: listening on http://${info.address}:${info.port}`),
   );

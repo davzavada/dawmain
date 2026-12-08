@@ -1,4 +1,5 @@
 import { justiceSectionTexts } from "@/src/sources/justice";
+import { stripEdges } from "@/src/sources/shared/text";
 import { findDissents } from "./index";
 
 /**
@@ -93,7 +94,7 @@ function opensReasons(folded: string): boolean {
   if (ODUVODNENI.test(folded)) return true;
   // In quotation marks it is the heading of a text the decision words ("…se opravuje tak, že zní: "Odůvodnění: …").
   if (/^["„“”‚‘']/.test(folded)) return false;
-  const word = folded.replace(/^\[obrázek\]/, "").replace(/^(?:[ivx]{1,5}|\d{1,2})\./, "").replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
+  const word = stripEdges(folded.replace(/^\[obrázek\]/, "").replace(/^(?:[ivx]{1,5}|\d{1,2})\./, ""), /\p{L}/u);
   // "Odškodnění" is a word of its own, two letters away.
   return word.length >= 8 && word.length <= 12 && /^l?od/.test(word) && word !== "odškodnění" && distance(word, "odůvodnění") <= 2;
 }

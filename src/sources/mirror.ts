@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Structure } from "@/src/mirror/structure";
 import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
@@ -23,10 +24,13 @@ export const MIRROR_SOURCE_LABEL = "Zrcadlo judikatury";
 export type MirrorCourt = "ns" | "nss" | "us" | "justice";
 export const MIRROR_COURTS: readonly MirrorCourt[] = ["ns", "nss", "us", "justice"];
 
-// One attempt, short: the live tool answers when the mirror does not, and
-// the call's whole budget is 54 s (src/mcp/tools/index.ts).
-const SEARCH_TIMEOUT_MS = 8_000;
-const READ_TIMEOUT_MS = 8_000;
+// One attempt: the live tool answers when the mirror does not, and the
+// call's whole budget is 54 s (src/mcp/tools/index.ts). Each is longer than
+// the API's own deadline for the route (14 s, 8 s — src/mirror/api/server.ts),
+// so a slow query comes back as a 504 about itself; only a mirror that does
+// not answer at all runs into these and pauses.
+export const MIRROR_SEARCH_TIMEOUT_MS = 16_000;
+export const MIRROR_READ_TIMEOUT_MS = 10_000;
 /** After a failure the mirror is skipped for this long (every account goes straight live). */
 export const MIRROR_PAUSE_MS = 60_000;
 
@@ -41,10 +45,10 @@ let pauseReason = "";
 
 /**
  * The mirror answered and refused this one call: HTTP 400 (a parameter it
- * cannot read — the message says which) or 504 (this query ran past its
- * statement timeout). The mirror is up, so the breaker stays shut: one
- * unreadable § or one heavy query must not send every account live for a
- * minute.
+ * cannot read — the message says which), 504 (this query ran past its
+ * statement timeout) or 500 (it failed on this query). The mirror is up, so
+ * the breaker stays shut: one unreadable §, one heavy query or one value
+ * that trips the mirror must not send every account live for a minute.
  */
 export class MirrorRefusal extends SourceError {
   constructor(
@@ -54,16 +58,82 @@ export class MirrorRefusal extends SourceError {
     super(
       MIRROR_SOURCE_LABEL,
       status === 400 ? "INPUT_INVALID" : "UPSTREAM_ERROR",
-      status === 400 ? `The case-law mirror could not read the request: ${reason}.` : "The case-law mirror ran out of time on this query.",
-      status === 400 ? "Correct the parameter and call again." : "Narrow the call (a date range, one court) and call again.",
+      status === 400
+        ? `The case-law mirror could not read the request: ${reason}.`
+        : status === 504
+          ? "The case-law mirror ran out of time on this query."
+          : `The case-law mirror failed on this query (${reason}).`,
+      status === 400
+        ? "Correct the parameter and call again."
+        : status === 504
+          ? "Narrow the call (a date range, one court) and call again."
+          : "The live court tools answer it.",
     );
   }
+}
+
+/**
+ * Requests to the mirror one account may have running at once. The mirror
+ * API has 8 Postgres connections a worker; one account's calls in parallel
+ * (one caselaw_search sends up to 9 requests) could hold them all, and every
+ * other account then waited 3 s for a 504 for as long as it kept on (the
+ * 12/2026 security review). A request over the limit waits for one of the
+ * account's own to end, at most MIRROR_SLOT_WAIT_MS, and is otherwise that
+ * call's refusal. Requests outside a tool call (the status page) are not
+ * counted.
+ */
+export const MIRROR_ACCOUNT_SLOTS = 9;
+export const MIRROR_SLOT_WAIT_MS = 10_000;
+const mirrorAccount = new AsyncLocalStorage<string>();
+const slots = new Map<string, { running: number; waiting: Array<() => void> }>();
+
+/** Run `fn` (a tool call's mirror requests) as `account`'s. */
+export function withMirrorAccount<T>(account: string, fn: () => Promise<T>): Promise<T> {
+  return mirrorAccount.run(account, fn);
+}
+
+/** A slot for one request of the current account: its release, or null when none came free in time. */
+async function takeSlot(): Promise<(() => void) | null> {
+  const account = mirrorAccount.getStore();
+  if (account === undefined) return () => {};
+  let entry = slots.get(account);
+  if (!entry) slots.set(account, (entry = { running: 0, waiting: [] }));
+  const own = entry;
+  const release = () => {
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      // The slot passes straight to the next request waiting, else is given back.
+      const next = own.waiting.shift();
+      if (next) next();
+      else if (--own.running === 0) slots.delete(account);
+    };
+  };
+  if (own.running < MIRROR_ACCOUNT_SLOTS) {
+    own.running += 1;
+    return release();
+  }
+  const handed = await new Promise<boolean>((resolve) => {
+    const wake = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      const at = own.waiting.indexOf(wake);
+      if (at >= 0) own.waiting.splice(at, 1);
+      resolve(false);
+    }, MIRROR_SLOT_WAIT_MS);
+    own.waiting.push(wake);
+  });
+  return handed ? release() : null;
 }
 
 /** Tests only. */
 export function resetMirrorBreaker(): void {
   pausedUntil = 0;
   pauseReason = "";
+  slots.clear();
 }
 
 export interface MirrorConfig {
@@ -105,6 +175,8 @@ async function getJson<T>(path: string, timeoutMs: number, opts: { probe?: boole
       "The live court tools answer meanwhile.",
     );
   }
+  const release = await takeSlot();
+  if (!release) throw new MirrorRefusal(429, `this account already has ${MIRROR_ACCOUNT_SLOTS} mirror requests running`);
   try {
     const result = await fetchJson<T>(path, timeoutMs);
     // A probe that got through ends a pause early.
@@ -115,6 +187,8 @@ async function getJson<T>(path: string, timeoutMs: number, opts: { probe?: boole
     pausedUntil = Date.now() + MIRROR_PAUSE_MS;
     pauseReason = error instanceof Error ? error.message.replace(/^The case-law mirror did not answer: /, "").replace(/\.$/, "") : String(error);
     throw error;
+  } finally {
+    release();
   }
 }
 
@@ -132,14 +206,20 @@ async function fetchJson<T>(path: string, timeoutMs: number): Promise<T | null> 
     headers: headers(config),
     timeoutMs,
     retry: false,
-    // 400 and 504 are answers about this one call (MirrorRefusal), read below.
-    passStatus: (status) => status === 400 || status === 504,
+    // 400, 500 and 504 are answers about this one call (MirrorRefusal), read below.
+    passStatus: (status) => status === 400 || status === 500 || status === 504,
   });
   // A 404 is an answer (no such decision), not the mirror being down.
   if (response.status === 404) return null;
-  if (response.status === 400 || response.status === 504) {
+  if (response.status === 400 || response.status === 500 || response.status === 504) {
     const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
     throw new MirrorRefusal(response.status, typeof body?.error === "string" ? body.error : `HTTP ${response.status}`);
+  }
+  // Every other 4xx but the locks (401, 403) and the rate limit (429) is about this call too — a query too
+  // long for the URL (414) or its headers (431) — and must not pause the mirror for every account.
+  if (response.status > 400 && response.status < 500 && ![401, 403, 429].includes(response.status)) {
+    await response.body?.cancel().catch(() => {});
+    throw new MirrorRefusal(400, `HTTP ${response.status}`);
   }
   const type = response.headers.get("content-type") ?? "";
   if (!response.ok || !type.includes("application/json")) {
@@ -275,7 +355,7 @@ function searchQuery(params: MirrorSearchParams): URLSearchParams {
 }
 
 export async function searchMirror(params: MirrorSearchParams): Promise<MirrorSearchResult> {
-  const result = await getJson<MirrorSearchResult>(`/v1/search?${searchQuery(params)}`, SEARCH_TIMEOUT_MS);
+  const result = await getJson<MirrorSearchResult>(`/v1/search?${searchQuery(params)}`, MIRROR_SEARCH_TIMEOUT_MS);
   return result ?? { hits: [], channel: null, terms: [] };
 }
 
@@ -400,13 +480,13 @@ interface DecisionPageJson extends Omit<MirrorDecision, "text"> {
 /** One decision with its whole text (the API pages it by 45k; the pages are fetched in parallel). */
 export async function getMirrorDecision(source: MirrorCourt, id: string): Promise<MirrorDecision | null> {
   const base = `/v1/decisions/${source}/${encodeURIComponent(id)}`;
-  const first = await getJson<DecisionPageJson>(base, READ_TIMEOUT_MS);
+  const first = await getJson<DecisionPageJson>(base, MIRROR_READ_TIMEOUT_MS);
   if (!first) return null;
   const { text: firstPage, ...meta } = first;
   if (!firstPage) return { ...meta, text: null };
   const rest = await Promise.all(
     Array.from({ length: Math.max(0, firstPage.total_pages - 1) }, (_, i) =>
-      getJson<DecisionPageJson>(`${base}?page=${i + 2}`, READ_TIMEOUT_MS),
+      getJson<DecisionPageJson>(`${base}?page=${i + 2}`, MIRROR_READ_TIMEOUT_MS),
     ),
   );
   const text = [firstPage.text, ...rest.map((page) => page?.text?.text ?? "")].join("");
@@ -448,7 +528,7 @@ export interface MirrorCitations {
 export async function mirrorDecisionsByCase(caseNumber: string, sources?: MirrorCourt[]): Promise<MirrorLinkedDecision[]> {
   const qs = new URLSearchParams({ case: caseNumber.trim() });
   for (const court of sources ?? []) qs.append("source", court);
-  const result = await getJson<{ decisions: MirrorLinkedDecision[] }>(`/v1/by-case?${qs}`, READ_TIMEOUT_MS);
+  const result = await getJson<{ decisions: MirrorLinkedDecision[] }>(`/v1/by-case?${qs}`, MIRROR_READ_TIMEOUT_MS);
   return result?.decisions ?? [];
 }
 
@@ -463,7 +543,7 @@ export async function getMirrorCitations(
   qs.set("limit", String(Math.min(100, Math.max(1, options.limit ?? 20))));
   if (options.offset) qs.set("offset", String(Math.max(0, options.offset)));
   for (const court of options.citedBySources ?? []) qs.append("source", court);
-  return getJson<MirrorCitations>(`/v1/decisions/${source}/${encodeURIComponent(id)}/citations?${qs}`, READ_TIMEOUT_MS);
+  return getJson<MirrorCitations>(`/v1/decisions/${source}/${encodeURIComponent(id)}/citations?${qs}`, MIRROR_READ_TIMEOUT_MS);
 }
 
 export interface MirrorProvisionHit {
@@ -521,7 +601,7 @@ export async function mirrorProvisions(
   if (params.sort) qs.set("sort", params.sort);
   qs.set("limit", String(Math.min(50, Math.max(1, params.limit ?? 20))));
   if (params.offset) qs.set("offset", String(Math.max(0, params.offset)));
-  const result = await getJson<MirrorProvisionResult>(`/v1/provisions?${qs}`, SEARCH_TIMEOUT_MS);
+  const result = await getJson<MirrorProvisionResult>(`/v1/provisions?${qs}`, MIRROR_SEARCH_TIMEOUT_MS);
   return result ?? { act: "act" in params ? params.act : "", provision: "provision" in params ? params.provision : "", total: 0, hits: [] };
 }
 
