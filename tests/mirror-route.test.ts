@@ -461,8 +461,8 @@ describe("mirror routing", () => {
     expect(await MIRROR_TOOLS.us_search({ query: "x", popular_name: "Data retention" })).toEqual({ fallback: 'the mirror has no "popular_name" filter' });
     expect(await MIRROR_TOOLS.us_search({ contested_act_number: "106/1999" })).toEqual({ fallback: 'the mirror has no "contested_act_number" filter' });
     expect(await MIRROR_TOOLS.us_search({ query: "x", dissenting_judge: "Šimíček" })).toEqual({ fallback: 'the mirror has no "dissenting_judge" filter' });
-    // And two filters whose metadata the mirror holds for part of the decisions only: answering them
-    // from it would silently leave the rest out.
+    // And two filters whose metadata the mirror holds for part of the decisions only, or not current
+    // (a SbNU reference comes with the volume): answering them from it would silently leave the rest out.
     expect(await MIRROR_TOOLS.nss_search({ query: "x", area: "Pobyt cizinců" })).toEqual({ fallback: 'the mirror has no "area" filter' });
     expect(await MIRROR_TOOLS.us_search({ query: "x", only_published: true })).toEqual({ fallback: 'the mirror has no "only_published" filter' });
     // A call with nothing to search for and nothing to filter by: the live tool says what it needs.
