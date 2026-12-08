@@ -215,6 +215,58 @@ describe("judgesOf", () => {
     ).toEqual(["Radovan Havelec/predseda/podpis", "Petr Šuránek/clen+z/metadata", "Jana Vyklického/clen/zahlavi?"]);
   });
 
+  it("lets the text name the zpravodaj where the record names the case's (a judge standing in, a decision on podjatost)", () => {
+    // I. ÚS 82/94: Holeček decided as soudce zpravodaj; NALUS names Güttler, the case's zpravodaj, who did not sit.
+    expect(
+      judges({
+        source: "us",
+        body: "Ústavní soud rozhodl dnešního dne soudcem zpravodajem JUDr. Milošem Holečkem ve věci ústavní stížnosti stěžovatele V. D., takto: Ústavní stížnost se odmítá. … V Brně dne 29. 8. 1994 JUDr. Miloš Holeček soudce zpravodaj",
+        meta: { judge: "Güttler Vojen" },
+      }),
+    ).toEqual(["Miloš Holeček/samosoudce+z/podpis"]);
+    // IV. ÚS 253/07 #1, a decision on podjatost: NALUS names Židlická, the judge objected to.
+    expect(
+      judges({
+        source: "us",
+        body: "Ústavní soud rozhodl v senátu složeném z předsedy Vladimíra Kůrky (soudce zpravodaje) a soudců Jiřího Muchy a Jana Musila o námitce podjatosti, vznesené proti soudkyni Michaele Židlické … V Brně dne 20. června 2007 Vladimír Kůrka předseda senátu",
+        meta: { judge: "Židlická Michaela" },
+        dictionary,
+      }),
+    ).toEqual(["Vladimír Kůrka/predseda+z/podpis", "Jiřího Muchy/clen/zahlavi?", "Jana Musila/clen/zahlavi?"]);
+    // NSS: the record names the předseda; the záhlaví says who reported. He keeps his seat, not the role.
+    expect(
+      judges({
+        source: "nss",
+        body: "Krajský soud v Plzni rozhodl v senátě složeném z předsedy JUDr. Alexandra Krysla a soudců Mgr. Jaroslava Škopka a Mgr. Lukáše Pišvejce (soudce zpravodaj) ve věci žalobce … V Plzni dne 7. 3. 2018 JUDr. Alexandr Krysl předseda senátu",
+        meta: { "Soudce zpravodaj": "KRYSL Alexandr" },
+        dictionary: buildDictionary([{ words: ["Lukáš", "Pišvejc"], count: 50 }]),
+      }),
+    ).toEqual(["Alexandr Krysl/predseda/podpis", "Jaroslava Škopka/clen/zahlavi?", "Lukáš Pišvejc/clen+z/zahlavi"]);
+    // A zpravodaj the text names in a form no name is known for proves nothing: the record stands beside it.
+    expect(
+      judges({
+        source: "nss",
+        body: "Krajský soud v Plzni rozhodl v senátě složeném z předsedy JUDr. Alexandra Krysla a soudců Mgr. Jaroslava Škopka a Mgr. Lukáše Pišvejce (soudce zpravodaj) ve věci žalobce … V Plzni dne 7. 3. 2018 JUDr. Alexandr Krysl předseda senátu",
+        meta: { "Soudce zpravodaj": "KRYSL Alexandr" },
+      }),
+    ).toEqual(["Alexandr Krysl/predseda+z/podpis", "Jaroslava Škopka/clen/zahlavi?", "Lukáše Pišvejce/clen+z/zahlavi?"]);
+  });
+
+  it("takes the record's zpravodaj where the text names none, or none it could read", () => {
+    // The same person as the text's zpravodaj: one judge.
+    expect(
+      judges({
+        source: "us",
+        body: "Ústavní soud rozhodl soudcem zpravodajem JUDr. Ivanou Janů ve věci ústavní stížnosti … V Brně 18.6.2001 JUDr. Ivana Janů soudce zpravodaj",
+        meta: { judge: "Janů Ivana" },
+      }),
+    ).toEqual(["Ivana Janů/samosoudce+z/podpis"]);
+    // The předseda signs without a word on who reported.
+    expect(
+      judges({ source: "us", body: "Ústavní soud České republiky rozhodl ve věci navrhovatele P. G., takto: Řízení se zastavuje. … V Brně dne 22. března 1994. JUDr. Vladimír Klokočka, DrSc. předseda senátu Ústavního soudu ČR", meta: { judge: "Güttler Vojen" } }),
+    ).toEqual(["Vladimír Klokočka/predseda/podpis", "Vojen Güttler/clen+z/metadata"]);
+  });
+
   it("lets the záhlaví say who presides, and takes a signature a letter off for the same judge", () => {
     expect(
       judges({
