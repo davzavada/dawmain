@@ -173,6 +173,25 @@ describe("mirror routing", () => {
     expect(textOf(await MIRROR_TOOLS.ns_search({ query: "újma" }))).toContain("(usnesení, 2017-12-13) → caselaw_get_decision source: ns");
   });
 
+  it("a hit line says how the case came out, so a dovolání rejected is told from a judgment set aside", async () => {
+    const { outcomeNote } = await import("@/src/mcp/tools/mirror-route");
+    expect(outcomeNote(["zruseno", "odmitnuto"])).toBe("zrušeno, odmítnuto");
+    // Procedural, or nothing the rules read: no word rather than "jiný výsledek" on every eighth NS hit.
+    expect(outcomeNote(["jine"])).toBeNull();
+    expect(outcomeNote([])).toBeNull();
+    expect(outcomeNote(null)).toBeNull();
+    fetchMock.mockImplementation(async () => json({ hits: [{ ...HIT, chars: 100_000, citedBy: 37, outcome: ["odmitnuto"] }], channel: "and", terms: [] }));
+    const out = textOf(await MIRROR_TOOLS.ns_search({ query: "náhrada újmy" }));
+    expect(out).toContain("1. 7 Tdo 1517/2017 [C] (usnesení, 2017-12-13) · odmítnuto · ~3 str. · cit. 37× → caselaw_get_decision source: ns");
+    expect(out).toContain("how the case came out, read from its výrok");
+    // caselaw_search and a list by spisová značka carry it the same way.
+    expect(textOf(await MIRROR_TOOLS.caselaw_search({ query: "újma", per_source_limit: 1 }))).toContain("(usnesení, 2017-12-13) · odmítnuto · ~3 str.");
+    fetchMock.mockImplementation(async () =>
+      json({ decisions: [{ source: "ns", id: "AB", caseNumber: "26 Cdo 4249/2016", court: "Nejvyšší soud", form: "rozsudek", date: "2017-01-18", chars: 5400, citedBy: 12, outcome: ["zruseno"] }] }),
+    );
+    expect(textOf(await MIRROR_TOOLS.ns_search({ case_number: "26 Cdo 4249/2016" }))).toContain("(rozsudek, 2017-01-18) · zrušeno · 1 str. · cit. 12× →");
+  });
+
   it("says when no decision held all the words of any variant, and when the list is full", async () => {
     fetchMock.mockImplementation(async () => json({ hits: [HIT], channel: "or", terms: [] }));
     const loose = textOf(await MIRROR_TOOLS.caselaw_search({ query: "výpověď z nájmu bytu neplacení nájemného", per_source_limit: 1 }));
@@ -678,6 +697,53 @@ describe("mirror routing", () => {
     expect(outline).toContain("· II. Posouzení věci — body 3–4");
     expect(outline).toContain("An outline, not a reading");
     expect(outline).not.toContain("Dovolání není důvodné");
+  });
+
+  it("get_decision: an obecný soud's outline shows the výrok the mirror stores — its text alone does not mark it", async () => {
+    const { deriveStructure, justiceParts } = await import("@/src/mirror/structure");
+    // justice.cz gives the parts as fields; the mirrored text is those joined, with no "takto:" and no "Odůvodnění:".
+    const parts = {
+      header: "Okresní soud v Mostě rozhodl samosoudkyní Mgr. Janou Čermákovou ve věci\nžalobkyně: A\nproti\nžalovanému: B\no 1 215 Kč s příslušenstvím",
+      verdict: "I. Žalovaný je povinen zaplatit žalobkyni částku 1 215 Kč.\nII. Žalovaný je povinen zaplatit žalobkyni náhradu nákladů řízení.",
+      justification: "1. Žalobkyně se domáhala zaplacení jízdného.\n2. Soud vzal za prokázané, že žalovaný cestoval bez platné jízdenky.",
+      information: "Proti tomuto rozsudku není odvolání přípustné.",
+    };
+    const body = [parts.header, parts.verdict, parts.justification, parts.information].join("\n\n");
+    const sections = justiceParts(body, parts);
+    expect(sections?.map((section) => section.kind)).toEqual(["zahlavi", "vyrok", "oduvodneni", "pouceni"]);
+    const structure = deriveStructure(body, sections ?? undefined);
+    const decision = {
+      source: "justice",
+      id: "11111111-2222-3333-4444-555555555555",
+      caseNumber: "61 C 99/2021",
+      caseNumbers: ["61 C 99/2021"],
+      court: "Okresní soud v Mostě",
+      form: "rozsudek",
+      category: null,
+      date: "2021-07-15",
+      published: null,
+      ecli: null,
+      legalSentence: null,
+      url: "https://rozhodnuti.justice.cz/rozhodnuti/?id=11111111-2222-3333-4444-555555555555",
+      goneAt: null,
+    };
+    const call = { source: "justice", id: decision.id, page: 1 };
+    fetchMock.mockImplementation(async () => json({ ...decision, structure, text: { text: body, page: 1, total_pages: 1, total_chars: body.length } }));
+    const outline = textOf(await MIRROR_TOOLS.caselaw_get_decision({ ...call, outline: true }));
+    expect(outline).toContain("■ záhlaví");
+    expect(outline).toContain("■ výrok — 125 znaků\nI. Žalovaný je povinen zaplatit žalobkyni částku 1 215 Kč.\nII. Žalovaný je povinen zaplatit žalobkyni náhradu nákladů řízení.");
+    expect(outline).toMatch(/■ odůvodnění — \d+ znaků, body 1–2/);
+    expect(outline).toContain("■ poučení");
+    expect(textOf(await MIRROR_TOOLS.caselaw_get_decision({ ...call, paragraphs: "2" }))).toContain("2. Soud vzal za prokázané");
+    // An API that predates the stored parts: the lines are read, and they do not show a výrok here.
+    fetchMock.mockImplementation(async () => json({ ...decision, text: { text: body, page: 1, total_pages: 1 } }));
+    expect(textOf(await MIRROR_TOOLS.caselaw_get_decision({ ...call, outline: true }))).not.toContain("■ výrok");
+    // Stored parts that do not fit the text that came (a page lost on the way) are not used either.
+    fetchMock.mockImplementation(async () => json({ ...decision, structure, text: { text: body.slice(0, 200), page: 1, total_pages: 1, total_chars: body.length } }));
+    expect(textOf(await MIRROR_TOOLS.caselaw_get_decision({ ...call, outline: true }))).not.toContain("■ výrok");
+    const beyond = { ...structure, sections: structure.sections.map((section) => ({ ...section, end: section.end + body.length })) };
+    fetchMock.mockImplementation(async () => json({ ...decision, structure: beyond, text: { text: body, page: 1, total_pages: 1 } }));
+    expect(textOf(await MIRROR_TOOLS.caselaw_get_decision({ ...call, outline: true }))).not.toContain("■ výrok");
   });
 
   it("an Access refusal reads as such and goes live", async () => {

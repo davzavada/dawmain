@@ -1,5 +1,6 @@
 import { canonicalCaseNumber, findIdentSpans, queryIdentKeys } from "@/src/files/index/identifiers";
 import type { Queryable } from "../db/client";
+import type { OutcomeCode } from "../outcome";
 import type { DecisionType, MirrorSource } from "../types";
 
 /**
@@ -146,26 +147,40 @@ export async function citedBySummary(db: Queryable, source: MirrorSource, id: st
   return summaryOf(rows);
 }
 
+/** What a hit list says of each decision beside its match. */
+export interface DecisionFacts {
+  /** Length of the text; null without one. */
+  chars: number | null;
+  /** How many mirrored decisions cite it. */
+  citedBy: number;
+  /** How it came out (decision_outcome); null when not known. */
+  outcome: OutcomeCode[] | null;
+}
+
 /**
  * What a hit list says of each decision beside its match: how long the text is
- * (so every page can be asked for at once) and how many decisions cite it (so
- * the leading one stands out). Keyed "source:id"; a decision not found is absent.
+ * (so every page can be asked for at once), how many decisions cite it (so
+ * the leading one stands out) and how it came out (so a dovolání rejected is
+ * told from a judgment set aside before either is read). Keyed "source:id";
+ * a decision not found is absent.
  */
-export async function factsOfDecisions(
-  db: Queryable,
-  refs: Array<{ source: MirrorSource; id: string }>,
-): Promise<Map<string, { chars: number | null; citedBy: number }>> {
-  const out = new Map<string, { chars: number | null; citedBy: number }>();
+export async function factsOfDecisions(db: Queryable, refs: Array<{ source: MirrorSource; id: string }>): Promise<Map<string, DecisionFacts>> {
+  const out = new Map<string, DecisionFacts>();
   if (!refs.length) return out;
   const { rows } = await db.query<Record<string, unknown>>(
-    `SELECT d.source, d.source_id, length(t.body) AS chars, ${citedCount("d.id")} AS cited
+    `SELECT d.source, d.source_id, length(t.body) AS chars, ${citedCount("d.id")} AS cited,
+            (SELECT o.codes FROM mirror.decision_outcome o WHERE o.decision_id = d.id AND cardinality(o.codes) > 0) AS outcome
      FROM unnest($1::text[], $2::text[]) AS ref(source, source_id)
      JOIN mirror.decision d ON d.source = ref.source AND d.source_id = ref.source_id
      LEFT JOIN mirror.decision_text t ON t.decision_id = d.id`,
     [refs.map((r) => r.source), refs.map((r) => r.id)],
   );
   for (const r of rows) {
-    out.set(`${String(r.source)}:${String(r.source_id)}`, { chars: r.chars === null || r.chars === undefined ? null : Number(r.chars), citedBy: Number(r.cited) });
+    out.set(`${String(r.source)}:${String(r.source_id)}`, {
+      chars: r.chars === null || r.chars === undefined ? null : Number(r.chars),
+      citedBy: Number(r.cited),
+      outcome: (r.outcome as OutcomeCode[] | null) ?? null,
+    });
   }
   return out;
 }

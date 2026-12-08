@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { registerAllTools } from "@/src/mcp/tools";
+import { instanceLines } from "@/src/mcp/tools/mirror-route";
 import { JUSTICE_COURT_CODES } from "@/src/sources/justice";
 
 /**
@@ -82,6 +83,10 @@ describe("SKILL.md is pinned to the registered tool surface", () => {
       ["justice_search", "sort", ["published", "decided"]],
       ["nss_search", "court", ["rozsireny-senat", "krajske"]],
       ["us_search", "types", ["nález"]],
+      ["us_search", "outcome", ["vyhoveno", "zamitnuto", "odmitnuto", "zastaveno", "zruseno"]],
+      ["justice_search", "outcome", ["potvrzeno", "zmeneno", "zruseno", "zamitnuto"]],
+      ["ns_search", "judge_role", ["predseda", "zpravodaj"]],
+      ["justice_search", "judge_role", ["samosoudce"]],
       ["sdeu_search", "doc_type", ["judgment", "opinion", "avis"]],
       ["esbirka_search", "match", ["phrase", "all_words"]],
       ["sk_judikatura_search", "database", ["sudy", "judikaty"]],
@@ -119,6 +124,49 @@ describe("SKILL.md is pinned to the registered tool surface", () => {
     expect(SKILL).toContain("**Answered \"není zapnutá\"? Stop.**");
     expect(SKILL).toMatch(/\*\*Další zdroje\*\* — "Bylo by dobré projít i tyto zdroje:"/);
     expect(SKILL).toContain("never summarise what they say from an abstract");
+  });
+
+  it("teaches the judge and outcome filters in every court's reference, and no longer says the ÚS cannot be asked", () => {
+    const sections: Array<[string, string]> = [
+      ["## Nejvyšší soud", "## NSS: pole"],
+      ["## NSS: pole", "## ÚS (NALUS)"],
+      ["## ÚS (NALUS)", "## Obecné soudy"],
+      ["## Obecné soudy", "## infoSoud"],
+    ];
+    for (const [from, to] of sections) {
+      const section = SKILL.slice(SKILL.indexOf(from), SKILL.indexOf(to));
+      expect(section, from).toMatch(/`judge: "/);
+      expect(section, from).toMatch(/outcome: \["/);
+    }
+    for (const tool of ["ns_search", "nss_search", "us_search", "justice_search"]) {
+      for (const param of ["judge", "judge_role", "outcome"]) expect(tools[tool].params, `${tool}.${param}`).toContain(param);
+    }
+    // The filters NALUS really ignores are the ones the schema marks unsupported, and only those.
+    const us = SKILL.slice(SKILL.indexOf("## ÚS (NALUS)"), SKILL.indexOf("## Obecné soudy"));
+    for (const param of ["dissenting_judge", "petitioner", "contested_organ_type", "contested_act_kind"]) expect(us).toContain(`\`${param}\``);
+    expect(us).not.toMatch(/For outcomes, judge each hit/);
+    expect(us).not.toMatch(/soudce zpravodaj, disentující soudce,\s+výrok/);
+  });
+
+  it("names the header lines of the chain of instances as the tool prints them", () => {
+    const lines = instanceLines({
+      contested: [{ reference: "27 C 88/2020-66", court: "Okresní soud v Ostravě", date: "2021-09-22", kind: "rozsudek", relation: "prezkum", decisions: [] }],
+      reviewedBy: [
+        { source: "ns", id: "AB", caseNumber: "26 Cdo 2748/2022", court: "Nejvyšší soud", date: "2023-02-08", form: "usneseni", url: "https://x.test", outcome: ["odmitnuto"], relation: "prezkum" },
+        { source: "justice", id: "u-2", caseNumber: "27 C 88/2020", court: "Okresní soud v Ostravě", date: "2021-10-01", form: "usneseni", url: "https://x.test", outcome: null, relation: "oprava" },
+      ],
+    });
+    expect(lines).toEqual([
+      "Napadené rozhodnutí: rozsudek, Okresní soud v Ostravě, 2021-09-22, č. j. 27 C 88/2020-66 (v zrcadle není)",
+      "Přezkoumáno: [NS] 26 Cdo 2748/2022 (usnesení, 2023-02-08), výsledek: odmítnuto → caselaw_get_decision source: ns, id: AB",
+      "Opraveno: [JUSTICE] 27 C 88/2020 (usnesení, 2021-10-01) — Okresní soud v Ostravě → caselaw_get_decision source: justice, id: u-2",
+    ]);
+    const law = SKILL.slice(SKILL.indexOf("## Is it still good law?"), SKILL.indexOf("## When to stop"));
+    for (const label of ["Napadené rozhodnutí:", "Přezkoumáno:", "Opraveno:"]) {
+      expect(lines.some((line) => line.startsWith(label)), label).toBe(true);
+      expect(law).toContain(`\`${label}\``);
+    }
+    expect(SKILL.slice(SKILL.indexOf("## Obecné soudy"), SKILL.indexOf("## infoSoud"))).toContain("`Přezkoumáno:`");
   });
 
   it("reads the affects vocabulary the API actually returns", () => {

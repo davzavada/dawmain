@@ -2,6 +2,7 @@ import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { factsOfDecisions } from "@/src/mirror/api/citations";
 import { metaPredicates } from "@/src/mirror/api/filters";
 import { getDecision } from "@/src/mirror/api/queries";
 import type { Db } from "@/src/mirror/db/client";
@@ -126,5 +127,16 @@ describe("mirror outcomes", () => {
   it("gives the outcome with the decision, none where nothing was found", async () => {
     expect((await getDecision(db, "justice", "o4"))?.outcome).toEqual({ codes: ["vyhoveno", "zamitnuto"], label: "ZAMITNUTI" });
     expect((await getDecision(db, "ns", "o2"))?.outcome).toBeNull();
+  });
+
+  it("gives the outcome with a hit of a list too, none where nothing was found", async () => {
+    const facts = await factsOfDecisions(db, [
+      { source: "justice", id: "o4" },
+      { source: "ns", id: "o2" },
+      { source: "nss", id: "o3" },
+    ]);
+    expect(facts.get("justice:o4")).toMatchObject({ outcome: ["vyhoveno", "zamitnuto"], chars: 4, citedBy: 0 });
+    expect(facts.get("ns:o2")?.outcome).toBeNull();
+    expect(facts.get("nss:o3")?.outcome).toEqual(["zruseno"]);
   });
 });

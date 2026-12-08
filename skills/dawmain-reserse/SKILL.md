@@ -142,8 +142,9 @@ Names follow one pattern: `<zdroj>_search` finds, `<zdroj>_get_*` reads.
 |---|---|
 | Case law on a topic (start here) | `caselaw_search` — NSS + NS + ÚS in parallel; `include_eu` adds the CJEU, `include_regional` the krajské správní soudy |
 | Deeper digging in one court | `ns_search`, `nss_search`, `us_search` (Ústavní soud), `sdeu_search` (CJEU) |
+| Who decided, and how the case came out | `judge` (+ `judge_role`) and `outcome` on `ns_search`, `nss_search`, `us_search` and `justice_search` — with or without a query |
 | Who cites a decision, and what it cites (the citator) | `caselaw_citations {source, id}` or `{source, case_number}` — later decisions of NS, NSS, ÚS and obecné soudy naming it, the courts that bind first, each with the citing passage; `direction: "cites"` for what it relies on |
-| Full text of a decision | `caselaw_get_decision {source, id}` — `ns` / `nss` / `us` / `justice`, the id as the hit gives it, or `case_number`; CJEU: `sdeu_get_document {ecli}` |
+| Full text of a decision | `caselaw_get_decision {source, id}` — `ns` / `nss` / `us` / `justice`, the id as the hit gives it, or `case_number`; its header names the judges, the outcome and the chain of instances; CJEU: `sdeu_get_document {ecli}` |
 | Which act, and its wording | `esbirka_search` → `esbirka_get_act` → `esbirka_get_text` (one § via `section: "§ 12"`, one article via `section: "čl. 36"`; any date) |
 | Lower courts (okresní/krajské/vrchní) | `justice_search` → `caselaw_get_decision` — full text, spisová značka, soud, druh, data, and applied provision |
 | What became of a case — právní moc, appeals, hearings (infoSoud) | `infosoud_get_case {case_number, court}` — obecné soudy and the Nejvyšší soud |
@@ -227,6 +228,15 @@ so re-running a search after reading is cheap.
 - **NS**, **NSS**, **ÚS**, **obecné soudy**, **SDEU**, **e-Sbírka**, **doktrína** —
   each has its own section below: every search form's fields are exposed, and the
   sections say which of them turn 900 hits into five.
+- **Who decided, and how it came out** — `judge: "Šimíček"` (a surname or the full
+  name; `judge_role` keeps `predseda`, `zpravodaj` or `samosoudce`) and `outcome`
+  work in `ns_search`, `nss_search`, `us_search` and `justice_search`, alone or
+  beside a query. The outcome is read from the výrok, and a decision has every
+  outcome its výroky state: a claim granted in part is both `vyhoveno` and
+  `zamitnuto`, and a filter with two codes finds the decisions carrying either.
+  `outcome: ["zruseno"]` at NS or NSS keeps the decisions that set the ruling below
+  aside, `["vyhoveno"]` at ÚS the nálezy that found a violation — nine ÚS decisions
+  in ten are `odmitnuto`. Namesakes are not told apart: check the court and the years.
 - **NSS lane of `caselaw_search`** — NSS decisions only (the grand chamber included);
   `include_regional: true` lets the krajské správní soudy in, and every hit from a
   court other than the lane's own names it.
@@ -333,6 +343,8 @@ Using them is the difference between 900 hits and five.
 | judikatura ze Sbírky | `category: "A"` | `[kategorie_rozhodnuti1]` |
 | text rozhodnutí | `query` | `[ARozhodnutiRT]` |
 | jen jeden soud | `court: "Nejvyšší soud"` | `[SoudCreate]` |
+| rozhodnutí soudce X | `judge: "Krčmář"` (+ `judge_role: "predseda"`) | zrcadlo |
+| jak dovolání dopadlo | `outcome: ["zruseno"]` | zrcadlo |
 
 **Full-text results come by relevance**, and every hit shows its court and category —
 A (Sbírka) and B mark the decisions that carry weight; E is mostly procedural.
@@ -350,6 +362,12 @@ Cdo, Tdo, Odo, Nd, Cpjn, Tpjn are NS; Co, To, Cm, Ca and the like are lower cour
 
 **`type: "usnesení"` is mostly procedural** (odmítnutí dovolání); `"rozsudek"` is where
 the merits are. Filter to rozsudek when you want the holding, not the procedure.
+
+**`outcome` tells cassation from the mass of odmítnutí.** More than half of the NS
+decisions are `odmitnuto`, a dovolání rejected; `outcome: ["zruseno"]` keeps those that
+set the decision below aside, `["zamitnuto"]` those that dismissed the dovolání on
+the merits. `judge` finds a member of the senate in any seat; the NS names no soudce
+zpravodaj, so `judge_role: "zpravodaj"` finds nothing here.
 
 **`category: "A"` is a hard filter** — decisions selected for the Sbírka. If it empties
 an otherwise good result set, drop it: most decisions are not in the Sbírka.
@@ -412,6 +430,8 @@ it.
 | věcnou oblast | `area: "daň z přidané hodnoty"` (substring; špatná hodnota vrátí celý seznam) |
 | kdy soud rozhodl | `date_from` / `date_to` |
 | co NSS zveřejnil za poslední týden | `published_from` / `published_to` |
+| rozhodnutí soudce X | `judge: "Šimíček"` (+ `judge_role: "zpravodaj"`) |
+| úspěšné kasační stížnosti a žaloby | `outcome: ["zruseno"]` |
 | text rozhodnutí | `query` |
 
 **`applies_act` + `applies_provision` is the NSS citator** — it filters on the
@@ -425,6 +445,12 @@ combine Sb. with an EU act. Cross-check a thin result with the § as a full-text
 the most weight. And the same index holds the krajské správní soudy: `court: "krajske"`
 gives first-instance practice before the kasační filter, worth naming as such in the
 memo.
+
+**`outcome` at the správní soudy**: `zruseno` is the kasační stížnost (at a krajský
+soud the žaloba) that succeeded — whoever filed it, the authority included —
+`zamitnuto` the one dismissed on the merits, `odmitnuto` the one rejected without
+them. The soudce zpravodaj is known from 2011 on: for older decisions use `judge`
+without `judge_role`.
 
 **`applies_provision` syntax**: `"§ 17 odst. 2 písm. a"`, `"čl. 8 odst. 2"`, or compact
 `"17(2)(a)"` — a bare number means § for a Sb. act and čl. for treaties and EU acts.
@@ -447,6 +473,8 @@ právní věta (and the abstract, where NALUS has one).
 | jen nálezy (meritum) | `types: ["nález"]` |
 | přezkum zákona č. X | `contested_act_number: "106/1999"` (+ `contested_act_clause: "§ 17"`) |
 | stížnosti proti rozhodnutím konkrétního soudu či úřadu | `contested_organ: "Nejvyšší soud"` |
+| nálezy, jimiž ÚS vyhověl | `types: ["nález"], outcome: ["vyhoveno"]` |
+| rozhodnutí soudce X | `judge: "Šimíček"` (+ `judge_role: "zpravodaj"`) |
 | co soudce X napsal v disentu k Y | `query: "Y X", include_dissents: true` |
 | jen judikaturu ze Sbírky / SbNU | `only_published: true` |
 | co NALUS zpřístupnil za poslední týden | `published_from` / `published_to` |
@@ -456,14 +484,19 @@ právní věta (and the abstract, where NALUS has one).
 **`contested_act_*` is the abstract-review lookup**: number `106/1999` lists the
 decisions reviewing that act — no keywords needed.
 
-**NALUS ignores its číselník filters** — soudce zpravodaj, disentující soudce,
-výrok, navrhovatel, druh napadeného aktu, typ dotčeného orgánu come back
-unfiltered, so `us_search` refuses them. Every hit line names its soudce
-zpravodaj: screen the list by it. For a judge's dissents, put the name and the
-topic into `query` with `include_dissents: true` (the full text then reaches into
-the dissents) and read the hits. For outcomes, judge each hit by its citation
-(nález vs usnesení) and its výrok. A dissent is not the law — cite it as
-argument, never as authority.
+**Soudce and výsledek are answered from the mirror.** `judge` finds a judge in any
+seat, also without a query. `judge_role: "zpravodaj"` keeps the decisions they
+reported — the zpravodaj is known for nine decisions in ten from 2015 and for half or
+fewer of the older ones, so before 2015 leave the role out. `outcome` reads the
+výrok: `vyhoveno` (the nález found a violation or granted the petition), `zruseno`
+(a decision or a provision set aside), `zamitnuto`, `odmitnuto`, `zastaveno`. An ÚS
+decision never carries `potvrzeno`, `zmeneno`, `vina` or `zprosteni`.
+
+**NALUS ignores its other číselník filters** — `dissenting_judge`, `petitioner`,
+`contested_organ_type` and `contested_act_kind` come back unfiltered, so `us_search`
+refuses them. For a judge's dissents, put the name and the topic into `query` with
+`include_dissents: true` (the full text then reaches into the dissents) and read the
+hits. A dissent is not the law — cite it as argument, never as authority.
 
 **`types: ["nález"]`** still cuts the mass of odmítavá usnesení; a nález binds
 (čl. 89 odst. 2 Ústavy), an usnesení mostly does not.
@@ -482,6 +515,8 @@ the practice below the top courts, which no other tool here reaches. Czech queri
 | jen meritum | `types: ["JUDGEMENT"]` (rozsudek); `"RESOLUTION"` usnesení, `"ORDER_T"` trestní příkaz |
 | kdy soud rozhodl | `date_from` / `date_to` |
 | co přibylo za poslední týden | `published_from` / `published_to` |
+| jak věc dopadla | `outcome: ["zamitnuto"]`; u odvolání `["potvrzeno"]`, `["zmeneno"]`, `["zruseno"]` |
+| rozhodnutí soudce X | `judge: "Nováková"` (+ `judge_role: "samosoudce"`) |
 | pořadí | `sort: "decided"` místo výchozího `"published"` |
 
 **Read the two caveats into the memo, every time.** The index starts 10/2020 and is
@@ -512,14 +547,24 @@ This is the one question the top courts cannot answer — how a provision is app
 to day, in the ordinary case that never reaches dovolání. Pair it with `court_codes`
 for one region's practice, or with dates for the line since an amendment.
 
-**"mění/potvrzuje" tells you whether the ruling survived.** Every hit carries, on that
-line, what the decision did to the one below it: `CONFIRM` (potvrzeno), `CHANGE` (změněno), `CANCEL` (zrušeno),
-and the rarer `CORRECT`, `COMPLETE`, `REPLACE`, each with the lower court and its sp.
-zn. So an appellate hit tells you the fate of the first-instance decision without a
-second search — and a first-instance decision you are about to cite deserves a check
-that no odvolací soud changed it. Cite a reversed decision as reversed, or not at all.
-`caselaw_get_decision` opens with the same facts: soudce, výsledek, the provisions
-applied and the decisions it changed or confirmed.
+**Whether the ruling survived stands in the hit and in the header.** An appellate hit
+says what it did to the ruling below — potvrzeno, změněno, zrušeno — and `outcome:
+["zmeneno", "zruseno"]` lists the appeals that succeeded. The header of
+`caselaw_get_decision` names that ruling (`Napadené rozhodnutí:`, with its read call
+where the mirror holds it) and, on a first-instance decision, each decision that
+reviewed it, with its outcome (`Přezkoumáno:`). A first-instance decision you are
+about to cite deserves that look: cite a reversed decision as reversed, or not at
+all. A header without `Přezkoumáno` proves nothing — most appellate decisions are
+not in this database — so ask `infosoud_get_case` as well. When the court's own
+search answers in place of the mirror, the same facts stand on a "mění/potvrzuje"
+line in justice.cz's words: `CONFIRM`, `CHANGE`, `CANCEL`, `CORRECT`, `COMPLETE`,
+`REPLACE`.
+
+**`outcome` at first instance**: `vyhoveno` (the claim granted at least in part)
+stands on nine decisions in ten, so it narrows little; `zamitnuto` keeps the quarter
+where a claim failed at least in part. A member of an appellate senate may be listed
+the way the záhlaví declines the name („Jana Nováka [tvar ze záhlaví]“); `judge` with
+the name in the nominative still finds them.
 
 **Court codes follow a pattern**: `OS…` okresní, `OSPH01`–`OSPH10` obvodní soudy pro
 Prahu 1–10, `KS…` krajské, `MSPH`/`MSBR` městské, `VSPH`/`VSOL` vrchní, plus `NS`,
@@ -901,7 +946,8 @@ Zotero. A rate limit or a pause says when to come back; carry on without it mean
 
 Three different acts. Do not let one stand in for another.
 
-**Screen.** Every hit carries court, date, form (and at NS the category), and from the mirror one
+**Screen.** Every hit carries court, date, form (and at NS the category), and from the mirror how
+the case came out ("zrušeno", "vyhověno, zamítnuto"; none shown: procedural or not known), one
 line of the matching passage (terms marked «…»), its length ("~3 str.") and citing count
 ("cit. 37×"). A lane marked "no decision holds ALL the words" holds strays: shorten the query; `read_top` adds a few hundred characters around your terms from the
 leading hits. Judge from them
@@ -920,7 +966,9 @@ with the whole text and say so — that is a full reading; do not fetch page 1 a
 **Go back by bod.** `paragraphs: "24"` or `"24-31"` on
 `caselaw_get_decision` returns those numbered paragraphs alone — for a passage you
 already read, or the bod another decision cites. Never reload a page for one bod.
-`outline: true` lists the headings with their body — not a reading.
+`outline: true` returns the decision's parts, the výrok in full and the headings with
+their body: how the case ended and where the court's own assessment starts, in one short
+answer — not a reading.
 
 **Read whole — every decision the memo cites.** `page: 1`, then `page: 2`, `3` … until
 the answer no longer ends with the continuation line "(page N/M — …)". On your own:
@@ -976,10 +1024,17 @@ Precision has a time dimension — check it before you cite:
   with the date. Skip only for a pure lookup or a question wholly about the past.
 - **The break.** Case law decided under the previous wording (typically pre-2014 civil
   law) may still hold, but say which wording it was decided under.
-- **Was it reversed?** For obecné soudy, `justice_search` answers this directly: the
-  "mění/potvrzuje" line of an appellate hit names the decision below and what happened
-  to it (CONFIRM / CHANGE / CANCEL). Do not cite a first-instance rozsudek as practice
-  without checking that it stood.
+- **Was it reversed?** The header of `caselaw_get_decision` carries the chain of
+  instances. `Přezkoumáno:` names each mirrored decision that reviewed this one — the
+  odvolací soud, the NS on dovolání, the NSS on kasační stížnost, the ÚS on ústavní
+  stížnost — with its outcome and the call that reads it (`Opraveno:` / `Doplněno:`
+  likewise an opravné or doplňující usnesení); `Napadené rozhodnutí:` names what this
+  decision itself reviewed. A review that ended „zrušeno“ or „změněno“ took the
+  decision down, whole or in part: read it before you cite either, and cite a
+  reversed decision as reversed, or not at all. A header without `Přezkoumáno` is not proof
+  that the decision stood — the chain joins only decisions the mirror holds, and of
+  the obecné soudy it holds those from 10/2020, mostly first instance — so for an
+  okresní, krajský or vrchní soud look into infoSoud too (below).
 - **Later authority.** Every `caselaw_get_decision` header counts who cites the decision.
   For one the answer rests on, run
   `caselaw_citations {source: "ns", id}` (or `case_number: "31 Cdo 1945/2010"`):

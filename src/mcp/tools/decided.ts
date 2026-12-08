@@ -21,13 +21,15 @@ export const decidedParams = {
   judge_role: z
     .enum(["predseda", "zpravodaj", "samosoudce"])
     .optional()
-    .describe("With judge: only the decisions where they presided (predseda), were the soudce zpravodaj (zpravodaj — ÚS and NSS name one) or sat alone (samosoudce)."),
+    .describe(
+      "With judge: only the decisions where they presided (predseda), sat alone (samosoudce) or were the soudce zpravodaj (zpravodaj). The zpravodaj is known only where the decision names one — NSS from 2011, nine in ten ÚS decisions from 2015 and half or fewer of the older ones, never at NS or the obecné soudy — so leave the role out to find the judge in any seat.",
+    ),
   outcome: z
     .array(z.enum(OUTCOME_CODES))
     .max(5)
     .optional()
     .describe(
-      "How it came out, read from the výrok — any of: vyhoveno (the claim or petition succeeded at least in part; an ÚS nález finding a violation), zamitnuto (dismissed on the merits), odmitnuto (rejected without the merits), zastaveno (proceedings discontinued), potvrzeno / zmeneno / zruseno (the contested decision upheld / changed / set aside), vina, zprosteni, jine (procedural or none of these). A decision has every outcome its výroky state. Works without a query too. Answered from the Dawmain mirror only.",
+      "How it came out, read from the výrok — any of: vyhoveno (the claim or petition succeeded at least in part; an ÚS nález finding a violation), zamitnuto (dismissed on the merits), odmitnuto (rejected without the merits), zastaveno (proceedings discontinued), potvrzeno / zmeneno / zruseno (the contested decision upheld / changed / set aside), vina, zprosteni, jine (procedural or none of these). A decision has every outcome its výroky state. Works without a query too. Every hit names its outcome. Answered from the Dawmain mirror only.",
     ),
 };
 

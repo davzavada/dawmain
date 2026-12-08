@@ -19,7 +19,7 @@ import { REGISTRY_RE, hasMeta, type CourtClass, type JudgeRoleFilter, type MetaF
 import { judgeQuery } from "../judges";
 import { OUTCOME_CODES, type OutcomeCode } from "../outcome";
 import { renderDecisionHtml } from "./render";
-import { CITED_BY_MAX_LIMIT, citedBySummary, decisionsByCaseNumber, factsOfDecisions, linksOfDecision } from "./citations";
+import { CITED_BY_MAX_LIMIT, citedBySummary, decisionsByCaseNumber, factsOfDecisions, linksOfDecision, type DecisionFacts } from "./citations";
 import { instancesOf } from "./instances";
 import { originalOf } from "./original";
 import {
@@ -351,7 +351,7 @@ export function createMirrorApi(options: {
     };
     const run = (one: SearchInput) =>
       slow(db, (conn) => searchDecisions(conn, one), SEARCH_TIMEOUT_MS, SEARCH_WORK_MEM);
-    // Length and citing count of the hits shown — one more query, and a failure leaves the hits as they are.
+    // Length, citing count and outcome of the hits shown — one more query, and a failure leaves the hits as they are.
     const withFacts = async <T extends { source: MirrorSource; id: string }>(hits: T[]): Promise<T[]> => {
       try {
         const facts = await factsOfDecisions(db, hits);
@@ -428,8 +428,8 @@ export function createMirrorApi(options: {
     const value = c.req.query("case")?.trim();
     if (!value || value.length > 120) throw new BadRequest("case is required (a spisová značka or ECLI, at most 120 characters)");
     const decisions = await decisionsByCaseNumber(db, value, sources(c.req.queries("source")));
-    // Length and citing count, as on a search hit: a značka looked up is read next, and its pages are asked for at once.
-    const facts = await factsOfDecisions(db, decisions).catch(() => new Map<string, { chars: number | null; citedBy: number }>());
+    // Length, citing count and outcome, as on a search hit: a značka looked up is read next, and its pages are asked for at once.
+    const facts = await factsOfDecisions(db, decisions).catch(() => new Map<string, DecisionFacts>());
     return c.json({ decisions: decisions.map((d) => ({ ...d, ...(facts.get(`${d.source}:${d.id}`) ?? {}) })) });
   });
 
