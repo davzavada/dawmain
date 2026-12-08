@@ -13,6 +13,7 @@ import {
   LOOKUP_SERVER_BURST,
   mayLetClerkCall,
   mayLookUpAccount,
+  trackedAddresses,
   NEW_TOKENS_BURST,
   resetClerkBudget,
   SERVER_BURST,
@@ -213,19 +214,45 @@ describe("Clerk budget", () => {
     expect(drawForToken("t-later", "192.0.2.1", t + 84)).toBe("drawn");
   });
 
-  it("lets the web look an account up 10 times, then one every 6 s; the server 30 times, then 3 a second", () => {
+  it("lets the web look an account up 10 times, then one every 6 s; the server 20 times, then 2 a second", () => {
     const t = 3_200_000;
     for (let i = 0; i < LOOKUP_BURST; i++) expect(mayLookUpAccount("user_loop", t)).toBe(true);
     expect(mayLookUpAccount("user_loop", t)).toBe(false);
     expect(mayLookUpAccount("user_loop", t + 6_000)).toBe(true);
     for (let i = 0; i < LOOKUP_SERVER_BURST; i++) mayLookUpAccount(`user_${i}`, t + 6_000);
     expect(mayLookUpAccount("user_other", t + 6_000)).toBe(false);
+    expect(mayLookUpAccount("user_other", t + 6_500)).toBe(true);
+  });
+
+  it("keeps team asks off the admin checks, and a proven admin's checks off the server bucket", () => {
+    const t = 3_300_000;
+    for (let i = 0; i < LOOKUP_SERVER_BURST; i++) mayLookUpAccount(`user_team${i}`, t, { team: true });
+    expect(mayLookUpAccount("user_team_more", t, { team: true })).toBe(false);
+    expect(mayLookUpAccount("user_admin_check", t)).toBe(true);
+    for (let i = 0; i < LOOKUP_SERVER_BURST; i++) mayLookUpAccount(`user_noise${i}`, t);
+    expect(mayLookUpAccount("user_new_admin", t)).toBe(false);
+    expect(mayLookUpAccount("user_proven", t, { provenAdmin: true })).toBe(true);
   });
 
   it("stays under the instance's 1 000 calls in any 10 s, bursts included", () => {
     // Every bucket that lets a request call Clerk: its burst plus 10 s of refill.
-    const window = SERVER_BURST + 120 + TRUSTED_BURST + 100 + KNOWN_BURST + 150 + HANDSHAKE_SERVER_BURST + 50 + LOOKUP_SERVER_BURST + 30;
+    const window =
+      SERVER_BURST + 120 + TRUSTED_BURST + 100 + KNOWN_BURST + 150 + HANDSHAKE_SERVER_BURST + 50 + 2 * (LOOKUP_SERVER_BURST + 20);
     expect(window).toBeLessThanOrEqual(800);
+  });
+
+  it("stores no bucket for a refused draw: a flood of refused addresses leaves the drained ones as they are", () => {
+    const t = 3_400_000;
+    // One address spends its own bucket…
+    for (let i = 0; i < ADDRESS_BURST; i++) drawForToken(`a${i}`, "198.51.100.7", t);
+    expect(drawForToken("a-more", "198.51.100.7", t)).toBe("refused");
+    // …fresh addresses the server's…
+    for (let i = 0; i < SERVER_BURST - ADDRESS_BURST; i++) drawForToken(`s${i}`, `203.0.113.${i}`, t);
+    const stored = trackedAddresses();
+    // …and 12 000 more addresses, all refused, store nothing: the drained address is not handed back full.
+    for (let i = 0; i < 12_000; i++) expect(drawForToken(`flood${i}`, `2001:db8:0:${i.toString(16)}::1`, t)).toBe("refused");
+    expect(trackedAddresses()).toBe(stored);
+    expect(drawForToken("a-again", "198.51.100.7", t + 100)).toBe("refused");
   });
 
   it("keeps a reserve for an address trusted by three accounts, which unknown addresses cannot spend", () => {

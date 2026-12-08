@@ -1,12 +1,12 @@
 import { createPublicKey } from "node:crypto";
 import { clerkMiddleware } from "@clerk/nextjs/server";
-import { NextResponse, type NextMiddleware, type NextRequest } from "next/server";
+import { NextResponse, type NextMiddleware, type NextRequest, type ProxyConfig } from "next/server";
 import { clientAddress, mayLetClerkCall } from "@/src/mcp/clerk-budget";
 
 /**
  * Clerk's proxy is what makes `auth()` work on the server: in the Vlastní
- * zdroje and Zotero API routes (web session) and on the operator and admin
- * pages. Not in the MCP route, which verifies its OAuth tokens itself
+ * zdroje and Zotero API routes (web session), on the operator and admin
+ * pages and in the team Server Functions of /soubory. Not in the MCP route, which verifies its OAuth tokens itself
  * (src/mcp/auth.ts) and never reads auth(). Nowhere else: the pages are static and read the
  * account in the browser (ClerkProvider, app/_zdroje/clerk-bridge.tsx), so
  * the proxy only cost them time — a function call before every page, and
@@ -137,18 +137,20 @@ function fresh(token: string, now: number): boolean {
 }
 
 /**
- * CLERK_JWT_KEY as Clerk needs it, or undefined: the PEM with real line
- * breaks (an env file keeps "\n" as two characters, and Clerk would then
- * reject every session as badly signed — everyone signed out), and an RSA
- * key of 2 048 bits, the only kind Clerk's loader reads. A key that is not
- * one is logged and left out: Clerk then fetches its keys as before.
+ * CLERK_JWT_KEY as Clerk needs it, or undefined: an RSA key of 2 048 bits,
+ * the only kind Clerk's loader reads, handed over as an SPKI public-key PEM
+ * with real line breaks. An env file keeps "\n" as two characters, and
+ * Clerk's loader misreads a PKCS#1 "RSA PUBLIC KEY" or a certificate; either
+ * way it would reject every session as badly signed (everyone signed out).
+ * A key that is not one is logged and left out: Clerk then fetches its keys
+ * as before.
  */
 export function clerkJwtKey(value = process.env.CLERK_JWT_KEY): string | undefined {
   const pem = value?.trim().replace(/\\n/g, "\n");
   if (!pem) return undefined;
   try {
     const key = createPublicKey(pem);
-    if (key.asymmetricKeyType === "rsa" && key.asymmetricKeyDetails?.modulusLength === 2048) return pem;
+    if (key.asymmetricKeyType === "rsa" && key.asymmetricKeyDetails?.modulusLength === 2048) return key.export({ type: "spki", format: "pem" }).toString();
   } catch {
     // reported below
   }
@@ -180,7 +182,7 @@ function withClerk(): NextMiddleware {
 
 export default clerkConfigured ? withClerk() : () => NextResponse.next();
 
-export const config = {
+export const config: ProxyConfig = {
   matcher: [
     // The API routes that read the web session (/api/files/*, /api/zotero/*, /api/operator) —
     // not /api/status: public, static and served from Next's cache, which a proxy in front
@@ -190,5 +192,9 @@ export const config = {
     "/((?!api/(?:status|mcp|cron|webhooks)(?:/|$))(?:api|trpc).*)",
     // The admin pages with their Server Functions (auth() on the server); :path* includes the page itself.
     "/sprava/:path*",
+    // The team Server Functions of the files page (app/soubory/team-actions.ts): a Server Function is a POST
+    // to the page it is used on, and without the proxy auth() there throws (no user, no "Spravovat tým").
+    // Only those calls: the page itself stays static.
+    { source: "/soubory/:path*", has: [{ type: "header", key: "next-action" }] },
   ],
 };

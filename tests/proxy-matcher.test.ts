@@ -39,7 +39,16 @@ describe("proxy matcher", () => {
   it("leaves the static pages alone, and Clerk's proxy path (this deployment has none)", () => {
     expect(runs("/")).toBe(false);
     expect(runs("/vlastni-zdroje")).toBe(false);
+    expect(runs("/soubory")).toBe(false);
+    expect(runs("/soubory/tym/org_1")).toBe(false);
     expect(runs("/__clerk/v1/client")).toBe(false);
+  });
+
+  it("covers the Server Functions of /soubory (the team dialog reads auth()), not the page itself", () => {
+    const action = (url: string) => unstable_doesMiddlewareMatch({ config, nextConfig, url, headers: { "next-action": "7f00aa" } });
+    expect(action("/soubory")).toBe(true);
+    expect(action("/soubory/tym/org_1")).toBe(true);
+    expect(action("/vlastni-zdroje")).toBe(false);
   });
 });
 
@@ -170,10 +179,16 @@ describe("clerkJwtKey", () => {
 
   it("passes an RSA-2048 PEM on, its line breaks written as \\n in an env file too", () => {
     const key = pem(2048);
-    expect(clerkJwtKey(key)).toBe(key.trim());
-    expect(clerkJwtKey(key.trim().replace(/\n/g, "\\n"))).toBe(key.trim());
+    expect(clerkJwtKey(key)).toBe(key);
+    expect(clerkJwtKey(key.trim().replace(/\n/g, "\\n"))).toBe(key);
     expect(clerkJwtKey(undefined)).toBeUndefined();
     expect(clerkJwtKey("  ")).toBeUndefined();
+  });
+
+  it("hands Clerk an SPKI public key whatever PEM of the key it is given (its loader misreads PKCS#1)", () => {
+    const { publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const spki = publicKey.export({ type: "spki", format: "pem" }).toString();
+    expect(clerkJwtKey(publicKey.export({ type: "pkcs1", format: "pem" }).toString())).toBe(spki);
   });
 
   it("leaves out, with an error in the log, what Clerk could not use: every session would read as badly signed", () => {

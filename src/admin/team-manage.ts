@@ -89,15 +89,23 @@ async function loadMembers(client: Client, teamId: string): Promise<TeamPanelMem
   return members;
 }
 
-/** The caller, their rights in the team and its members; null for anyone who may not manage it. */
-async function rights(teamId: string): Promise<{ client: Client; me: string; siteAdmin: boolean; members: TeamPanelMember[] } | null> {
+const BUSY = "Příliš mnoho dotazů na týmy naráz. Zkuste to za pár sekund.";
+
+/**
+ * The caller, their rights in the team and its members; null for anyone who
+ * may not manage it, "busy" when Clerk may not be asked now. Any signed-in
+ * account can ask about any team id and each ask is a call to Clerk, so a
+ * caller who is not a site admin draws on the account's team budget — once
+ * per action: manageTeam reloads the members without asking again.
+ */
+async function rights(teamId: string): Promise<{ client: Client; me: string; siteAdmin: boolean; members: TeamPanelMember[] } | null | "busy"> {
   if (!TEAM_ID.test(teamId)) return null;
   const me = await currentUserId();
   if (!me) return null;
-  // Any signed-in account can ask about any team id: each ask is a call to Clerk, so it draws on the account's budget.
-  if (!mayLookUpAccount(me)) return null;
+  const siteAdmin = (await requireAdmin()) === me;
+  if (!siteAdmin && !mayLookUpAccount(me, Date.now(), { team: true })) return "busy";
   const client = await clerkClient();
-  const [siteAdmin, members] = await Promise.all([requireAdmin().then((id) => id === me), loadMembers(client, teamId)]);
+  const members = await loadMembers(client, teamId);
   const manager = members.some((m) => m.userId === me && m.role === "org:admin");
   return siteAdmin || manager ? { client, me, siteAdmin, members } : null;
 }
@@ -106,7 +114,7 @@ async function rights(teamId: string): Promise<{ client: Client; me: string; sit
 export async function teamPanel(teamId: string): Promise<TeamPanel | null> {
   try {
     const r = await rights(teamId);
-    if (!r) return null;
+    if (!r || r === "busy") return null;
     return { canManage: true, canRename: r.siteAdmin, me: r.me, members: r.members };
   } catch (error) {
     console.warn("team panel failed", clerkStatus(error));
@@ -123,6 +131,7 @@ export async function manageTeam(teamId: string, change: TeamManageChange): Prom
     console.warn("team manage failed", clerkStatus(error));
     return { ok: false, error: "Clerk neodpověděl. Zkuste to za chvíli." };
   }
+  if (r === "busy") return { ok: false, error: BUSY };
   if (!r) return { ok: false, error: "Tento tým spravovat nemůžete." };
   const { client, me, siteAdmin } = r;
 
@@ -152,7 +161,12 @@ export async function manageTeam(teamId: string, change: TeamManageChange): Prom
     result = await applyTeamChange(me, teamId, change);
   }
   if (!result.ok) return result;
-  const panel = await teamPanel(teamId);
-  // A site admin who removed themselves stays a site admin; a manager always keeps their membership.
-  return panel ? { ok: true, panel } : { ok: false, error: "Změna se uložila, ale tým se nepodařilo znovu načíst." };
+  // The rights stand: a site admin who removed themselves stays a site admin, a manager always keeps their membership.
+  try {
+    const members = await loadMembers(client, teamId);
+    return { ok: true, panel: { canManage: true, canRename: siteAdmin, me, members } };
+  } catch (error) {
+    console.warn("team reload failed", clerkStatus(error));
+    return { ok: false, error: "Změna se uložila, ale tým se nepodařilo znovu načíst." };
+  }
 }

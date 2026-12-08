@@ -29,12 +29,18 @@ import { TtlCache } from "@/src/sources/shared/cache";
  * whatever the answer (a handshake, a session refresh — proxy.ts) draw on a
  * bucket of their own: 5 per address (IPv6 by /48) and one more every 10 s,
  * 50 per server and 5 more a second. The web's own lookups for a signed-in
- * account (is it an admin, the members of a team it asks about) draw on the
- * account (10, one more every 6 s) and the server (30, +3 a second).
+ * account draw on the account (10, one more every 6 s) and the server (20,
+ * +2 a second) — whether it is an admin on one pair of buckets, the members
+ * of a team it asks to manage on another; an account Clerk confirmed as an
+ * admin in the last day only on its own.
  *
- * All together at most 100 + 50 + 100 + 50 + 30 = 330 at once and
- * 12 + 10 + 15 + 5 + 3 = 45 a second after that: 780 in any 10 s, under the
- * instance's 1 000, which also serves the sign-ins themselves.
+ * All together at most 100 + 50 + 100 + 50 + 20 + 20 = 340 at once and
+ * 12 + 10 + 15 + 5 + 2 + 2 = 46 a second after that: 800 in any 10 s (and
+ * the admins' own buckets), under the instance's 1 000, which also serves
+ * the sign-ins themselves. The other web routes that read a signed-in
+ * account from Clerk are bounded per account instead: its access (60 s) and
+ * Zotero connection (2 s) are cached, and the Zotero writes have hourly
+ * limits (src/zotero/web.ts).
  */
 export const ADDRESS_BURST = 30;
 export const SERVER_BURST = 100;
@@ -45,44 +51,60 @@ export const KNOWN_BURST = 100;
 export const HANDSHAKE_BURST = 5;
 export const HANDSHAKE_SERVER_BURST = 50;
 export const LOOKUP_BURST = 10;
-export const LOOKUP_SERVER_BURST = 30;
+export const LOOKUP_SERVER_BURST = 20;
 /** Accounts whose accepted tokens make an address trusted, and addresses one account can vouch for. */
 export const TRUST_VOTES = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Keys tracked at once; a flood of new ones starts the count afresh, and the server's buckets still hold. */
+/**
+ * Keys tracked at once. A key is stored only once something is taken from
+ * it, so a refused request leaves none (a flood of refused addresses once
+ * emptied the store and handed drained buckets back full). When the store
+ * is full, the buckets that have refilled make room — they hold nothing a
+ * new one would not — else the one drawn from longest ago.
+ */
 const MAX_KEYS = 10_000;
 
-/** Token buckets by key: `burst` at most, refilled at `perMs`. */
+/** Token buckets by key: `burst` at most, refilled at `perMs`. A key not stored is full. */
 class Buckets {
-  private store = new Map<string, { tokens: number; at: number }>();
+  private readonly store = new Map<string, { tokens: number; at: number }>();
 
   constructor(
     private readonly burst: number,
     private readonly perMs: number,
   ) {}
 
-  private bucket(key: string, now: number): { tokens: number; at: number } {
-    let bucket = this.store.get(key);
-    if (!bucket) {
-      if (this.store.size >= MAX_KEYS) this.store = new Map();
-      this.store.set(key, (bucket = { tokens: this.burst, at: now }));
-    }
-    bucket.tokens = Math.min(this.burst, bucket.tokens + Math.max(0, now - bucket.at) * this.perMs);
-    bucket.at = now;
-    return bucket;
+  private level(key: string, now: number): number {
+    const bucket = this.store.get(key);
+    return bucket ? Math.min(this.burst, bucket.tokens + Math.max(0, now - bucket.at) * this.perMs) : this.burst;
   }
 
   has(key: string, now: number): boolean {
-    return this.bucket(key, now).tokens >= 1;
+    return this.level(key, now) >= 1;
   }
 
   take(key: string, now: number): void {
-    this.bucket(key, now).tokens -= 1;
+    const tokens = this.level(key, now) - 1;
+    // Re-inserted: the Map's order is then the order of the last draw, the oldest first.
+    if (!this.store.delete(key) && this.store.size >= MAX_KEYS) this.makeRoom(now);
+    this.store.set(key, { tokens, at: now });
   }
 
   give(key: string, now: number): void {
-    const bucket = this.bucket(key, now);
-    bucket.tokens = Math.min(this.burst, bucket.tokens + 1);
+    if (!this.store.has(key)) return;
+    const tokens = Math.min(this.burst, this.level(key, now) + 1);
+    if (tokens >= this.burst) this.store.delete(key);
+    else this.store.set(key, { tokens, at: now });
+  }
+
+  private makeRoom(now: number): void {
+    for (const key of [...this.store.keys()]) if (this.level(key, now) >= this.burst) this.store.delete(key);
+    const oldest = this.store.keys().next().value;
+    if (this.store.size >= MAX_KEYS && oldest !== undefined) this.store.delete(oldest);
+  }
+
+  /** Tests: how many keys are stored. */
+  get size(): number {
+    return this.store.size;
   }
 }
 
@@ -98,7 +120,9 @@ const newState = () => ({
   handshakeAddresses: new Buckets(HANDSHAKE_BURST, 1 / 10_000),
   handshakeServer: new Buckets(HANDSHAKE_SERVER_BURST, 5 / 1_000),
   lookupAccounts: new Buckets(LOOKUP_BURST, 1 / 6_000),
-  lookupServer: new Buckets(LOOKUP_SERVER_BURST, 3 / 1_000),
+  lookupServer: new Buckets(LOOKUP_SERVER_BURST, 2 / 1_000),
+  teamAccounts: new Buckets(LOOKUP_BURST, 1 / 6_000),
+  teamServer: new Buckets(LOOKUP_SERVER_BURST, 2 / 1_000),
   /** Tokens Clerk accepted in the last day, by hash: whose they are. */
   accepted: new TtlCache<string>(DAY_MS, 20_000),
   /** Per address, the accounts Clerk accepted a token of from there; per account, the addresses it counts for. */
@@ -215,15 +239,26 @@ export function mayLetClerkCall(address: string, now = Date.now()): boolean {
 }
 
 /**
- * Whether the web may ask Clerk about a signed-in account now (is it an
- * admin, the members of a team it asks to manage); counts it when so. A
- * free account looping the admin pages made one call a request.
+ * Whether the web may ask Clerk about a signed-in account now; counts it
+ * when so. A free account looping the admin pages made one call a request.
+ * Whether it is an admin and the members of a team it asks to manage
+ * (`team`) draw on separate buckets, so team asks cannot use up the admin
+ * checks. An account Clerk confirmed as an admin in the last day
+ * (`provenAdmin`) draws on its own bucket only: other accounts' asks cannot
+ * keep it out of the admin pages.
  */
-export function mayLookUpAccount(userId: string, now = Date.now()): boolean {
-  if (!state.lookupAccounts.has(userId, now) || !state.lookupServer.has("all", now)) return false;
-  state.lookupAccounts.take(userId, now);
-  state.lookupServer.take("all", now);
+export function mayLookUpAccount(userId: string, now = Date.now(), opts: { team?: boolean; provenAdmin?: boolean } = {}): boolean {
+  const accounts = opts.team ? state.teamAccounts : state.lookupAccounts;
+  const server = opts.provenAdmin ? null : opts.team ? state.teamServer : state.lookupServer;
+  if (!accounts.has(userId, now) || (server && !server.has("all", now))) return false;
+  accounts.take(userId, now);
+  server?.take("all", now);
   return true;
+}
+
+/** Tests: how many address buckets are stored. */
+export function trackedAddresses(): number {
+  return state.addresses.size;
 }
 
 let lastWarning = 0;

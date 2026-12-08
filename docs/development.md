@@ -400,8 +400,9 @@ Endpoint přijímá dvě credentials naráz (stačí kterákoli); logika žije v
    (`verifyClerkToken`), k čemuž potřebuje secret key. MCP route ověřuje
    token sama — `authenticateRequest` přes `clerkClient()` v
    `src/mcp/auth.ts`, ne přes `auth()` z middlewaru — takže na `proxy.ts`
-   nezávisí. `proxy.ts` (Clerk middleware na cookie API routách a `/sprava`;
-   bez `protect()`, takže nic nezamyká) slouží `auth()` na serveru; bez
+   nezávisí. `proxy.ts` (Clerk middleware na cookie API routách, `/sprava`
+   a Server Functions na `/soubory`, tedy dialogu týmu; bez `protect()`,
+   takže nic nezamyká) slouží `auth()` na serveru; bez
    klíčů je no-op. Požadavek s hlavičkou `Authorization` odmítne dřív, než
    se Clerku zeptá, handshake u API požadavku, který není načtením stránky,
    také (400). Handshake při navigaci (`/sprava`, návrat ze Zotera na
@@ -413,9 +414,14 @@ Endpoint přijímá dvě credentials naráz (stačí kterákoli); logika žije v
    opakované ověření známého tokenu jde z rozpočtu jeho účtu (20, pak jeden
    za 3 s). Přes rozpočet nebo při výpadku Clerku route odpoví 503 s
    `Retry-After`, ne 401. Clerku posílá jen token, bez cookies požadavku.
-   Dotazy webu na účet (je admin? členové týmu) čerpají rozpočet účtu (10,
-   pak jeden za 6 s) a `requireAdmin` si odpověď pamatuje (ne 60 s, ano
-   15 s). Všechny rozpočty dohromady pustí nejvýš 780 volání za 10 s.
+   Dotazy webu na účet čerpají rozpočet účtu (10, pak jeden za 6 s) a
+   serveru (20, +2/s), zvlášť „je admin?“ a zvlášť členové týmu; účet, který
+   Clerk za poslední den potvrdil jako admina, čerpá jen ze svého.
+   `requireAdmin` si odpověď pamatuje (ne 60 s, ano 15 s) a změna role na
+   `/sprava` ji hned zapomene. Všechny rozpočty dohromady pustí nejvýš 800
+   volání za 10 s. Ostatní cookie routy čtou účet z Clerku s mezí na účet:
+   přístup se pamatuje 60 s, připojení Zotera 2 s, odpojení Zotera a
+   přepínání knihoven mají hodinový limit (10 a 60).
    Instance Clerku má na backend API 1 000 volání za 10 s včetně
    přihlašování na webu. `CLERK_JWT_KEY` (veřejný klíč instance)
    předává proxy Clerku výslovně, protože ho `@clerk/nextjs` sám nečte; Clerk

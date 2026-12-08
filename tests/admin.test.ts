@@ -12,6 +12,7 @@ const clerk = vi.hoisted(() => ({
   getUserList: vi.fn(),
 }));
 
+vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@clerk/nextjs/server", () => ({
   auth: async () => ({ userId: clerk.userId }),
   clerkClient: async () => ({ users: { getUser: clerk.getUser, updateUserMetadata: clerk.updateUserMetadata, getUserList: clerk.getUserList } }),
@@ -179,6 +180,28 @@ describe("changes", () => {
     const result = await applyChange(ME, OTHER, { kind: "feature", feature: "ukaz", on: true });
     expect(clerk.updateUserMetadata).toHaveBeenCalledWith(OTHER, { publicMetadata: { features: { files: false, ukaz: true } } });
     expect(result.ok && result.user.features).toEqual({ files: false, zotero: true, ukaz: true });
+  });
+
+  it("forgets the cached answer on a role change: a demoted admin cannot promote themself back", async () => {
+    const roles: Record<string, string> = { [ME]: "admin", [OTHER]: "admin" };
+    clerk.getUser.mockImplementation(async (id: string) => ({ id, publicMetadata: { role: roles[id] } }));
+    clerk.updateUserMetadata.mockImplementation(async (id: string, { publicMetadata }: { publicMetadata: { role?: string } }) => {
+      roles[id] = publicMetadata.role ?? roles[id];
+      return { id, publicMetadata: { role: roles[id] } };
+    });
+    clerk.userId = OTHER;
+    expect(await requireAdmin()).toBe(OTHER);
+    clerk.userId = ME;
+    expect((await changeUserAction(OTHER, { kind: "role", admin: false })).ok).toBe(true);
+    clerk.userId = OTHER;
+    expect(await requireAdmin()).toBeNull();
+    expect((await changeUserAction(OTHER, { kind: "role", admin: true })).ok).toBe(false);
+    expect(roles[OTHER]).toBe("user");
+    // And a promoted account does not wait out its cached "no".
+    clerk.userId = ME;
+    expect((await changeUserAction(OTHER, { kind: "role", admin: true })).ok).toBe(true);
+    clerk.userId = OTHER;
+    expect(await requireAdmin()).toBe(OTHER);
   });
 
   it("answers a Clerk failure with a message, not a throw", async () => {

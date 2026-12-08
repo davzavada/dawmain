@@ -103,6 +103,8 @@ export function mirrorPool(role: Exclude<MirrorRole, "owner">): Pool {
  */
 export async function databaseAnswers(role: Exclude<MirrorRole, "owner"> = "reader"): Promise<boolean> {
   const client = new Client({ connectionString: mirrorUrl(role), connectionTimeoutMillis: 2_000, query_timeout: 2_000, application_name: "mirror-probe" });
+  // A connection Postgres drops (a crash restart) is an 'error' event: unheard, it would end the worker.
+  client.on("error", () => undefined);
   try {
     await client.connect();
     await client.query("SELECT 1");
@@ -110,7 +112,8 @@ export async function databaseAnswers(role: Exclude<MirrorRole, "owner"> = "read
   } catch {
     return false;
   } finally {
-    await client.end().catch(() => undefined);
+    // Not awaited: the answer must not wait for a socket that never closes.
+    void client.end().catch(() => undefined);
   }
 }
 

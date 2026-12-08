@@ -182,10 +182,15 @@ async function slow<T>(
   workMem?: string,
 ): Promise<T> {
   const pool = db as Queryable & {
-    connect?: () => Promise<Queryable & { release(): void }>;
+    connect?: () => Promise<Queryable & { release(): void; on?(event: "error", listener: () => void): unknown; off?(event: "error", listener: () => void): unknown }>;
   };
   if (typeof pool.connect !== "function") return fn(db);
   const client = await pool.connect();
+  // The pool listens for errors only on idle connections: a connection Postgres drops while it is
+  // checked out would otherwise end the worker. The query fails on its own, and the pool drops the
+  // broken connection when it comes back.
+  const quiet = () => undefined;
+  client.on?.("error", quiet);
   try {
     await client.query(`SET statement_timeout = ${timeoutMs}`);
     if (workMem) await client.query(`SET work_mem = '${workMem}'`);
@@ -193,6 +198,7 @@ async function slow<T>(
   } finally {
     await client.query("RESET statement_timeout").catch(() => undefined);
     if (workMem) await client.query("RESET work_mem").catch(() => undefined);
+    client.off?.("error", quiet);
     client.release();
   }
 }
