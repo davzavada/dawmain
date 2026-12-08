@@ -135,8 +135,10 @@ zůstávají, ale kdyby se zdroje otevřely, stejně by se psaly znovu.
 ```
 app/api/mcp/route.ts        HTTP route + autentizace (OAuth přes Clerk / sdílený kód)
 app/.well-known/…/route.ts  RFC 9728/8414 metadata — jak si klient najde OAuth login
-proxy.ts                    Clerk proxy (stránky kvůli nabídce účtu, /api, /__clerk;
-                            no-op bez klíčů)
+proxy.ts                    Clerk proxy (cookie API routy a /sprava; token v Authorization
+                            a handshake na /api odmítne; no-op bez klíčů)
+src/mcp/clerk-budget.ts     kolikrát se smí server ptát Clerku (neznámé tokeny, handshake)
+src/mcp/body-limit.ts       meze těla MCP požadavku (256 KiB, pole a klíče po 100, dávka 10)
 src/mcp/auth.ts             ověřování tokenů (Clerk OAuth, sdílený kód), metadata
 src/mcp/caller.ts           kdo volá: OAuth uživatel / sdílený kód / anonym
 src/mcp/tools/<zdroj>.ts    tenké MCP nástroje (schema → klient → tvar odpovědi)
@@ -398,9 +400,18 @@ Endpoint přijímá dvě credentials naráz (stačí kterákoli); logika žije v
    (`verifyClerkToken`), k čemuž potřebuje secret key. MCP route ověřuje
    token sama — `authenticateRequest` přes `clerkClient()` v
    `src/mcp/auth.ts`, ne přes `auth()` z middlewaru — takže na `proxy.ts`
-   nezávisí. `proxy.ts` (Clerk middleware na stránkách, `/api` a `/__clerk`;
-   bez `protect()`, takže nic nezamyká) slouží stránkám (nabídka účtu); bez
-   klíčů je no-op. Přijatý token se pamatuje 60 s na instanci (podle
+   nezávisí. `proxy.ts` (Clerk middleware na cookie API routách a `/sprava`;
+   bez `protect()`, takže nic nezamyká) slouží `auth()` na serveru; bez
+   klíčů je no-op. Požadavek s hlavičkou `Authorization` odmítne dřív, než
+   se Clerku zeptá, handshake na `/api` také; handshake a obnova session na
+   `/sprava` čerpají rozpočet podle adresy (`src/mcp/clerk-budget.ts`).
+   Neznámé tokeny na `/api/mcp` čerpají z téhož souboru: 30 na adresu (pak
+   jeden za 2 s), 200 na server, 100 zvlášť pro adresy, odkud Clerk za
+   posledních 24 h přijal token; přes rozpočet route odpoví 503 s
+   `Retry-After`, ne 401. Instance Clerku má na backend API 1 000 volání za
+   10 s včetně přihlašování na webu. `CLERK_JWT_KEY` (veřejný klíč instance)
+   ověří session JWT bez dotazu na Clerk, i když nese neznámé `kid`.
+   Přijatý token se pamatuje 60 s na instanci (podle
    SHA-256, jen přijetí, nikdy odmítnutí): token Clerku je neprůhledný a
    jeho ověření je dotaz na backend API Clerku, který by bezstavový
    transport platil u každého HTTP požadavku (initialize, tools/list, každé

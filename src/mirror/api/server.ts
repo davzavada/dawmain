@@ -1,5 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { timeout } from "hono/timeout";
 import type { Queryable } from "../db/client";
 import { mirrorStatus } from "../status";
 import { MIRROR_SOURCES, type DecisionType, type MirrorSource } from "../types";
@@ -145,8 +147,30 @@ const STATUS_TTL_MS = 5 * 60_000;
 const CITATIONS_TTL_MS = 24 * 3_600_000;
 const SLOW_TIMEOUT_MS = 5 * 60_000;
 /** The search alone gets 12 s (Glass waits 15) and 64 MB to sort in: without BM25 (index missing) it ranks chunks. */
-const SEARCH_TIMEOUT_MS = 12_000;
+export const SEARCH_TIMEOUT_MS = 12_000;
 const SEARCH_WORK_MEM = "64MB";
+
+/** A search (and a provision search) answers within 14 s, every read within 8 s, or 504. */
+export const SEARCH_DEADLINE_MS = 14_000;
+export const READ_DEADLINE_MS = 8_000;
+/** pg-pool's error when no connection came free within connectionTimeoutMillis. */
+const POOL_WAIT = "timeout exceeded when trying to connect";
+
+/**
+ * Whether the error says Postgres cannot be reached or takes no connections:
+ * a socket error, class 08 (connection exception), 57P01–57P03 (shut down,
+ * starting up), 53300 (too many connections), or the connection dropped or
+ * never opened.
+ */
+export function databaseUnavailable(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === "string") {
+    if (["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "EPIPE"].includes(code)) return true;
+    if (/^08[0-9A-Z]{3}$/.test(code) || ["57P01", "57P02", "57P03", "53300"].includes(code)) return true;
+  }
+  const message = error instanceof Error ? error.message : "";
+  return message.startsWith("Connection terminated");
+}
 
 /** Run `fn` on one pooled connection with its own statement timeout (and work_mem); anything but pg's Pool runs it as is. */
 async function slow<T>(
@@ -215,12 +239,30 @@ export function createMirrorApi(options: {
     await next();
   });
 
+  // Every route answers before its caller gives up (src/sources/mirror.ts: searches 16 s, reads 10 s;
+  // Glass 15 s): a request the caller times out pauses the mirror for every account, a 504 is about
+  // this one query. The search's statements may take 12 s, a read's 5 s, a wait for a connection 3 s.
+  const late = () => new HTTPException(504, { message: "query timed out" });
+  app.use("/v1/search", timeout(SEARCH_DEADLINE_MS, late));
+  app.use("/v1/provisions", timeout(SEARCH_DEADLINE_MS, late));
+  app.use("/v1/decisions/*", timeout(READ_DEADLINE_MS, late));
+  app.use("/v1/by-case", timeout(READ_DEADLINE_MS, late));
+
   app.onError((error, c) => {
     if (error instanceof BadRequest || error instanceof UnsupportedSearch)
       return c.json({ error: error.message }, 400);
-    // 57014: statement_timeout (5 s, the search 12 s) — the query, not the server, failed.
-    if ((error as { code?: string }).code === "57014")
+    if (error instanceof HTTPException && error.status === 504)
+      return c.json({ error: error.message }, 504);
+    // 57014: statement_timeout (5 s, the search 12 s) — the query, not the server, failed;
+    // so did a wait for one of the reader pool's busy connections (db/client.ts).
+    if ((error as { code?: string }).code === "57014" || (error instanceof Error && error.message === POOL_WAIT))
       return c.json({ error: "query timed out" }, 504);
+    // Postgres down or refusing connections: the mirror cannot answer anything, and 503 says so
+    // (its caller pauses the mirror), where a 500 would be taken for a fault of this one query.
+    if (databaseUnavailable(error)) {
+      console.error(`mirror-api: database unavailable: ${error instanceof Error ? error.message : String(error)}`);
+      return c.json({ error: "database unavailable" }, 503);
+    }
     // Class 22, data exception: a value Postgres cannot take (a NUL byte, a malformed number) — the request's fault.
     if (/^22[0-9A-Z]{3}$/.test((error as { code?: string }).code ?? ""))
       return c.json({ error: "a parameter holds a value the database cannot read" }, 400);

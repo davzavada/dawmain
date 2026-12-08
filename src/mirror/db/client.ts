@@ -22,6 +22,8 @@ const URL_VARS: Record<MirrorRole, string> = {
 
 /** API queries give up after 5 s (plan: timeout dotazu 5 s); crawler and migrations do not. */
 export const READER_STATEMENT_TIMEOUT_MS = 5_000;
+/** How long an API query waits for one of the reader pool's connections. */
+export const READER_WAIT_MS = 3_000;
 
 /**
  * Load MIRROR_ENV_FILE (or /etc/mirror/env) if present and readable;
@@ -86,7 +88,9 @@ export function mirrorPool(role: Exclude<MirrorRole, "owner">): Pool {
       connectionString: mirrorUrl(role),
       application_name: `mirror-${role}`,
       max: role === "reader" ? 8 : 4,
-      ...(role === "reader" ? { statement_timeout: READER_STATEMENT_TIMEOUT_MS } : {}),
+      // A reader waits at most 3 s for a free connection: with all 8 busy (slow searches) the request gets
+      // a 504 about itself (api/server.ts) instead of queueing past its caller's timeout.
+      ...(role === "reader" ? { statement_timeout: READER_STATEMENT_TIMEOUT_MS, connectionTimeoutMillis: READER_WAIT_MS } : {}),
     });
     pools.set(role, pool);
   }

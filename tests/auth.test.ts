@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clerkConfigured, tokenMatches } from "@/src/mcp/config";
 import { authMode, resetVerifiedTokens, verifyRequestAuth } from "@/src/mcp/auth";
-import { ADDRESS_BURST } from "@/src/mcp/clerk-budget";
+import { ADDRESS_BURST, ClerkBusy } from "@/src/mcp/clerk-budget";
 
 /** Clerk's backend, scripted: which tokens it accepts, and how often it was asked. */
 const clerk = vi.hoisted(() => ({ accepted: new Set<string>(), asked: [] as string[], down: false }));
@@ -167,11 +167,32 @@ describe("verified OAuth tokens are remembered for a minute", () => {
     // Random tokens from another address: asked until its burst is spent, then not.
     for (let i = 0; i < ADDRESS_BURST; i++) await verifyRequestAuth(from(`oat_random${i}`, "203.0.113.1"), `oat_random${i}`);
     const asked = clerk.asked.length;
-    expect(await verifyRequestAuth(from("oat_random_more", "203.0.113.1"), "oat_random_more")).toBeUndefined();
+    // Refused with ClerkBusy (the route answers 503 and the client keeps its token), not as an invalid token.
+    await expect(verifyRequestAuth(from("oat_random_more", "203.0.113.1"), "oat_random_more")).rejects.toBeInstanceOf(ClerkBusy);
     expect(clerk.asked).toHaveLength(asked);
     // The shared address keeps its budget.
     expect(await verifyRequestAuth(from("oat_x", "160.79.104.10"), "oat_x")).toBeUndefined();
     expect(clerk.asked).toHaveLength(asked + 1);
+  });
+
+  it("asks Clerk again about a known token once it is past the minute, and forgets it when Clerk rejects it", async () => {
+    vi.useFakeTimers();
+    const from = (token: string) => new Request("http://localhost/api/mcp", { headers: { authorization: `Bearer ${token}`, "cf-connecting-ip": "203.0.113.30" } });
+    clerk.accepted.add("oat_revoked");
+    expect(await verifyRequestAuth(from("oat_revoked"), "oat_revoked")).toBeDefined();
+    clerk.accepted.delete("oat_revoked");
+    vi.advanceTimersByTime(61_000);
+    expect(await verifyRequestAuth(from("oat_revoked"), "oat_revoked")).toBeUndefined();
+    // Now unknown: spending the address's burst on it ends in ClerkBusy like any random token.
+    for (let i = 0; i < ADDRESS_BURST; i++) await verifyRequestAuth(from("oat_revoked"), "oat_revoked");
+    await expect(verifyRequestAuth(from("oat_revoked"), "oat_revoked")).rejects.toBeInstanceOf(ClerkBusy);
+  });
+
+  it("asks Clerk once for the same token checked by several requests at the same time", async () => {
+    clerk.accepted.add("oat_parallel");
+    const results = await Promise.all(Array.from({ length: 5 }, () => verifyRequestAuth(oauth("oat_parallel"), "oat_parallel")));
+    expect(results.every(Boolean)).toBe(true);
+    expect(clerk.asked.filter((t) => t === "oat_parallel")).toHaveLength(1);
   });
 
   it("does not hold Clerk's own failures against an address", async () => {

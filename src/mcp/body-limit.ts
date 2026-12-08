@@ -16,12 +16,19 @@ export const MAX_MCP_BODY_BYTES = 256 * 1024;
  * (initialize's clientInfo, the _meta of any request) — and builds one error
  * per bad item: an array of 120 000 numbers made it allocate 147 MB and
  * spend half a second on one request (measured, zod 4.6), in clientInfo.icons
- * 236 MB and 3.6 s. No tool takes more than 50 items in a list, and the
- * longest text is zotero_save's abstract (SAVE_LONG_FIELDS in
+ * 236 MB and 3.6 s; a record of 28 000 keys (capabilities.experimental)
+ * 193 MB. No tool takes more than 50 items in a list or 37 arguments, and
+ * the longest text is zotero_save's abstract (SAVE_LONG_FIELDS in
  * src/mcp/tools/zotero.ts; measured after trimming, as its schema does).
  */
 export const MAX_ARGUMENT_ITEMS = 100;
 export const MAX_ARGUMENT_CHARS = 10_000;
+/**
+ * Messages in one batch. The protocol dropped batches in 2025-06; the
+ * clients that still send them send a few, and each message is a whole
+ * request's work (a tools/list answer is 90 kB).
+ */
+export const MAX_BATCH = 10;
 
 /** How deep the walk goes; a value nested deeper is refused (no tool takes more than a few levels). */
 const MAX_DEPTH = 12;
@@ -35,6 +42,11 @@ function oversized(value: unknown, path: string, depth = 0): string | null {
   }
   if (value === null || typeof value !== "object") return null;
   if (depth > MAX_DEPTH) return `${path} is nested more than ${MAX_DEPTH} levels deep`;
+  // An object's keys count like an array's items: the SDK validates a record key by key, one error each.
+  if (!Array.isArray(value)) {
+    const keys = Object.keys(value).length;
+    if (keys > MAX_ARGUMENT_ITEMS) return `${path || "the message"} has ${keys} keys (at most ${MAX_ARGUMENT_ITEMS})`;
+  }
   if (Array.isArray(value)) {
     if (value.length > MAX_ARGUMENT_ITEMS) return `${path} has ${value.length} items (at most ${MAX_ARGUMENT_ITEMS})`;
     for (let i = 0; i < value.length; i++) {
@@ -64,8 +76,8 @@ export function argumentsOverBounds(body: string): { id: unknown; message: strin
     return null;
   }
   const batch = Array.isArray(parsed);
-  if (batch && (parsed as unknown[]).length > MAX_ARGUMENT_ITEMS) {
-    return { id: null, message: `Invalid request: a batch of ${(parsed as unknown[]).length} messages (at most ${MAX_ARGUMENT_ITEMS}).` };
+  if (batch && (parsed as unknown[]).length > MAX_BATCH) {
+    return { id: null, message: `Invalid request: a batch of ${(parsed as unknown[]).length} messages (at most ${MAX_BATCH}).` };
   }
   for (const message of batch ? (parsed as unknown[]) : [parsed]) {
     if (!message || typeof message !== "object") continue;

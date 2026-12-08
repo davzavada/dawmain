@@ -23,10 +23,13 @@ export const MIRROR_SOURCE_LABEL = "Zrcadlo judikatury";
 export type MirrorCourt = "ns" | "nss" | "us" | "justice";
 export const MIRROR_COURTS: readonly MirrorCourt[] = ["ns", "nss", "us", "justice"];
 
-// One attempt, short: the live tool answers when the mirror does not, and
-// the call's whole budget is 54 s (src/mcp/tools/index.ts).
-const SEARCH_TIMEOUT_MS = 8_000;
-const READ_TIMEOUT_MS = 8_000;
+// One attempt: the live tool answers when the mirror does not, and the
+// call's whole budget is 54 s (src/mcp/tools/index.ts). Each is longer than
+// the API's own deadline for the route (14 s, 8 s — src/mirror/api/server.ts),
+// so a slow query comes back as a 504 about itself; only a mirror that does
+// not answer at all runs into these and pauses.
+export const MIRROR_SEARCH_TIMEOUT_MS = 16_000;
+export const MIRROR_READ_TIMEOUT_MS = 10_000;
 /** After a failure the mirror is skipped for this long (every account goes straight live). */
 export const MIRROR_PAUSE_MS = 60_000;
 
@@ -289,7 +292,7 @@ function searchQuery(params: MirrorSearchParams): URLSearchParams {
 }
 
 export async function searchMirror(params: MirrorSearchParams): Promise<MirrorSearchResult> {
-  const result = await getJson<MirrorSearchResult>(`/v1/search?${searchQuery(params)}`, SEARCH_TIMEOUT_MS);
+  const result = await getJson<MirrorSearchResult>(`/v1/search?${searchQuery(params)}`, MIRROR_SEARCH_TIMEOUT_MS);
   return result ?? { hits: [], channel: null, terms: [] };
 }
 
@@ -414,13 +417,13 @@ interface DecisionPageJson extends Omit<MirrorDecision, "text"> {
 /** One decision with its whole text (the API pages it by 45k; the pages are fetched in parallel). */
 export async function getMirrorDecision(source: MirrorCourt, id: string): Promise<MirrorDecision | null> {
   const base = `/v1/decisions/${source}/${encodeURIComponent(id)}`;
-  const first = await getJson<DecisionPageJson>(base, READ_TIMEOUT_MS);
+  const first = await getJson<DecisionPageJson>(base, MIRROR_READ_TIMEOUT_MS);
   if (!first) return null;
   const { text: firstPage, ...meta } = first;
   if (!firstPage) return { ...meta, text: null };
   const rest = await Promise.all(
     Array.from({ length: Math.max(0, firstPage.total_pages - 1) }, (_, i) =>
-      getJson<DecisionPageJson>(`${base}?page=${i + 2}`, READ_TIMEOUT_MS),
+      getJson<DecisionPageJson>(`${base}?page=${i + 2}`, MIRROR_READ_TIMEOUT_MS),
     ),
   );
   const text = [firstPage.text, ...rest.map((page) => page?.text?.text ?? "")].join("");
@@ -462,7 +465,7 @@ export interface MirrorCitations {
 export async function mirrorDecisionsByCase(caseNumber: string, sources?: MirrorCourt[]): Promise<MirrorLinkedDecision[]> {
   const qs = new URLSearchParams({ case: caseNumber.trim() });
   for (const court of sources ?? []) qs.append("source", court);
-  const result = await getJson<{ decisions: MirrorLinkedDecision[] }>(`/v1/by-case?${qs}`, READ_TIMEOUT_MS);
+  const result = await getJson<{ decisions: MirrorLinkedDecision[] }>(`/v1/by-case?${qs}`, MIRROR_READ_TIMEOUT_MS);
   return result?.decisions ?? [];
 }
 
@@ -477,7 +480,7 @@ export async function getMirrorCitations(
   qs.set("limit", String(Math.min(100, Math.max(1, options.limit ?? 20))));
   if (options.offset) qs.set("offset", String(Math.max(0, options.offset)));
   for (const court of options.citedBySources ?? []) qs.append("source", court);
-  return getJson<MirrorCitations>(`/v1/decisions/${source}/${encodeURIComponent(id)}/citations?${qs}`, READ_TIMEOUT_MS);
+  return getJson<MirrorCitations>(`/v1/decisions/${source}/${encodeURIComponent(id)}/citations?${qs}`, MIRROR_READ_TIMEOUT_MS);
 }
 
 export interface MirrorProvisionHit {
@@ -535,7 +538,7 @@ export async function mirrorProvisions(
   if (params.sort) qs.set("sort", params.sort);
   qs.set("limit", String(Math.min(50, Math.max(1, params.limit ?? 20))));
   if (params.offset) qs.set("offset", String(Math.max(0, params.offset)));
-  const result = await getJson<MirrorProvisionResult>(`/v1/provisions?${qs}`, SEARCH_TIMEOUT_MS);
+  const result = await getJson<MirrorProvisionResult>(`/v1/provisions?${qs}`, MIRROR_SEARCH_TIMEOUT_MS);
   return result ?? { act: "act" in params ? params.act : "", provision: "provision" in params ? params.provision : "", total: 0, hits: [] };
 }
 

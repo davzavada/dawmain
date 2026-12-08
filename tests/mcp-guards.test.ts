@@ -1,6 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { argumentsOverBounds, boundedBody, MAX_ARGUMENT_CHARS, MAX_ARGUMENT_ITEMS, MAX_MCP_BODY_BYTES } from "@/src/mcp/body-limit";
-import { ADDRESS_BURST, addressKey, clientAddress, drawForToken, resetClerkBudget, SERVER_BURST, settleToken, warnSparingly } from "@/src/mcp/clerk-budget";
+import { argumentsOverBounds, boundedBody, MAX_ARGUMENT_CHARS, MAX_ARGUMENT_ITEMS, MAX_BATCH, MAX_MCP_BODY_BYTES } from "@/src/mcp/body-limit";
+import {
+  ADDRESS_BURST,
+  addressKey,
+  clientAddress,
+  drawForToken,
+  forgetToken,
+  HANDSHAKE_BURST,
+  mayLetClerkCall,
+  resetClerkBudget,
+  SERVER_BURST,
+  settleToken,
+  TRUSTED_BURST,
+  warnSparingly,
+} from "@/src/mcp/clerk-budget";
 
 const call = (args: unknown, id: unknown = 7) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "caselaw_search", arguments: args } });
 
@@ -70,7 +83,8 @@ describe("argumentsOverBounds", () => {
   it("checks every message of a batch, and the batch's length", () => {
     const batch = `[${call({ q: "a" }, 1)},${call({ q: "b".repeat(MAX_ARGUMENT_CHARS + 1) }, 2)}]`;
     expect(argumentsOverBounds(batch)).toMatchObject({ id: null });
-    expect(argumentsOverBounds(`[${Array.from({ length: MAX_ARGUMENT_ITEMS + 1 }, (_, i) => call({ q: "a" }, i)).join(",")}]`)?.message).toContain("a batch of 101 messages");
+    expect(argumentsOverBounds(`[${Array.from({ length: MAX_BATCH + 1 }, (_, i) => call({ q: "a" }, i)).join(",")}]`)?.message).toContain(`a batch of ${MAX_BATCH + 1} messages`);
+    expect(argumentsOverBounds(`[${Array.from({ length: MAX_BATCH }, (_, i) => call({ q: "a" }, i)).join(",")}]`)).toBeNull();
     expect(argumentsOverBounds("not json")).toBeNull();
   });
 
@@ -84,6 +98,15 @@ describe("argumentsOverBounds", () => {
     expect(argumentsOverBounds(JSON.stringify(note))?.message).toContain("params.x is 10001 characters long");
     const reply = { jsonrpc: "2.0", id: 3, result: { list: icons } };
     expect(argumentsOverBounds(JSON.stringify(reply))?.message).toContain("result.list has 5000 items");
+  });
+
+  it("counts an object's keys as it counts an array's items", () => {
+    const keys = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, 1]));
+    expect(argumentsOverBounds(call({ filters: keys(MAX_ARGUMENT_ITEMS) }))).toBeNull();
+    expect(argumentsOverBounds(call({ filters: keys(MAX_ARGUMENT_ITEMS + 1) }))?.message).toContain(`filters has ${MAX_ARGUMENT_ITEMS + 1} keys`);
+    // An envelope record (the SDK's zod issues one error per bad key) is counted too.
+    const envelope = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { capabilities: keys(5_000) } });
+    expect(argumentsOverBounds(envelope)?.message).toContain("keys");
   });
 
   it("measures a text after trimming, as the schemas do, and refuses deep nesting", () => {
@@ -138,6 +161,41 @@ describe("Clerk budget", () => {
     for (let i = 0; i < SERVER_BURST; i++) expect(drawForToken(`t${i}`, `198.51.${i >> 8}.${i & 255}`, t)).toBe("drawn");
     expect(drawForToken("t-more", "192.0.2.1", t)).toBe("refused");
     expect(drawForToken("t-later", "192.0.2.1", t + 50)).toBe("drawn");
+  });
+
+  it("keeps a reserve for addresses Clerk accepted a token from, which unknown addresses cannot spend", () => {
+    const t = 3_500_000;
+    expect(drawForToken("claude", "160.79.104.10", t)).toBe("drawn");
+    settleToken("claude", "160.79.104.10", "accepted", t);
+    // Random tokens from many fresh addresses spend the open bucket…
+    for (let i = 0; i < SERVER_BURST; i++) drawForToken(`r${i}`, `198.51.${i >> 8}.${i & 255}`, t);
+    expect(drawForToken("r-more", "192.0.2.1", t)).toBe("refused");
+    // …while a new user's first token from an address that proved itself still reaches Clerk.
+    expect(drawForToken("new-user", "160.79.104.10", t)).toBe("drawn");
+    for (let i = 0; i < TRUSTED_BURST - 1; i++) {
+      drawForToken(`new${i}`, `160.79.104.10`, t);
+      settleToken(`new${i}`, "160.79.104.10", "accepted", t);
+    }
+    expect(drawForToken("one-too-many", "160.79.104.10", t)).toBe("refused");
+  });
+
+  it("forgets a known token Clerk now rejects: its next check draws again", () => {
+    const t = 3_700_000;
+    drawForToken("revoked", "203.0.113.8", t);
+    settleToken("revoked", "203.0.113.8", "accepted", t);
+    expect(drawForToken("revoked", "203.0.113.8", t)).toBe("known");
+    forgetToken("revoked");
+    expect(drawForToken("revoked", "203.0.113.8", t)).toBe("drawn");
+  });
+
+  it("lets an address through a handshake or refresh 5 times, then one every 10 s; the server 50 times", () => {
+    const t = 3_900_000;
+    for (let i = 0; i < HANDSHAKE_BURST; i++) expect(mayLetClerkCall("203.0.113.20", t)).toBe(true);
+    expect(mayLetClerkCall("203.0.113.20", t)).toBe(false);
+    expect(mayLetClerkCall("203.0.113.20", t + 10_000)).toBe(true);
+    // The server's 50 refilled meanwhile (one a second): 49 more addresses spend them.
+    for (let i = 0; i < 49; i++) expect(mayLetClerkCall(`198.51.100.${i}`, t + 10_000)).toBe(true);
+    expect(mayLetClerkCall("192.0.2.200", t + 10_000)).toBe(false);
   });
 
   it("counts an IPv6 /64 as one address", () => {
