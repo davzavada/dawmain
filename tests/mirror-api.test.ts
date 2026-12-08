@@ -6,7 +6,7 @@ import type { Hono } from "hono";
 import type { Db } from "@/src/mirror/db/client";
 import { saveDecision } from "@/src/mirror/db/store";
 import { createMirrorApi } from "@/src/mirror/api/server";
-import { passageAround } from "@/src/mirror/api/citations";
+import { passageAround, passageBefore } from "@/src/mirror/api/citations";
 import { AUTHORITY_GATE, AUTHORITY_WEIGHT, BM25_CANDIDATES, COURT_EXACT_MAX, searchDecisions } from "@/src/mirror/api/queries";
 import { buildActLookup } from "@/src/mirror/legal/lookup";
 import { provisionsSource } from "@/src/mirror/provisions";
@@ -560,6 +560,18 @@ describe("GET /v1/decisions/:source/:id/citations", () => {
     expect(passage.length).toBeLessThanOrEqual(360);
     // No such citation in the window (an ECLI the chunker read differently): its head, as before.
     expect(passageAround(window, new Set(["sz:1us1-2001"])).startsWith("Úvodní část odůvodnění")).toBe(true);
+  });
+
+  it("the text before a citation: the proposition it supports, without the citation", () => {
+    const keys = new Set(["sz:23cdo2793-2020"]);
+    const bracket =
+      "Úvodní věta, která se do úryvku nevejde. 14. Za nekalosoutěžní je třeba považovat i jednání, jímž soutěžitel těží z úsilí druhého soutěžitele (srov. rozsudek Nejvyššího soudu ze dne 31. 8. 2020, sp. zn. 23 Cdo 2027/2020, či ze dne 31. 8. 2021, sp. zn. 23 Cdo 2793/2020). Další text.";
+    expect(passageBefore(bracket, keys)).toBe("14. Za nekalosoutěžní je třeba považovat i jednání, jímž soutěžitel těží z úsilí druhého soutěžitele");
+    const lead = "Žalovaná nesprávně právně kvalifikovala povahu uplatněného nároku. Odkázala na rozsudek Nejvyššího soudu ze dne 31. 8. 2021, sp. zn. 23 Cdo 2793/2020, podle něhož…";
+    expect(passageBefore(lead, keys)).toBe("Žalovaná nesprávně právně kvalifikovala povahu uplatněného nároku.");
+    // Nothing before it worth showing, or no such citation.
+    expect(passageBefore("Viz sp. zn. 23 Cdo 2793/2020.", keys)).toBe("");
+    expect(passageBefore(bracket, new Set(["sz:1us1-2001"]))).toBe("");
   });
 
   it("a decision older than the cited one does not cite it; a značka shared with another court is named", async () => {
