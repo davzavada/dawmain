@@ -13,8 +13,8 @@ import type { MirrorSource } from "./types";
  */
 
 const BATCH = 500;
-/** As much of the text as a záhlaví can take (contested.ts reads 8 000 characters of it). */
-const HEAD_CHARS = 12_000;
+/** The záhlaví (contested.ts reads 8 000 characters of it) and the start of the reasoning, where the first instance is told. */
+const HEAD_CHARS = 22_000;
 /** Between the keys of one row; no identifier key holds a space. */
 const KEY_SEPARATOR = " ";
 

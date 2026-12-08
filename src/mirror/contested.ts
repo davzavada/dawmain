@@ -19,13 +19,16 @@ import type { MirrorSource } from "./types";
  */
 
 /** Bump to have the stored rows re-read. */
-export const CONTESTED_VERSION = 1;
+export const CONTESTED_VERSION = 2;
 
 export const CONTESTED_KINDS = ["rozsudek", "usneseni", "nalez", "prikaz", "rozkaz", "rozhodnuti"] as const;
 export type ContestedKind = (typeof CONTESTED_KINDS)[number];
 
-/** prezkum: decided on a remedy against it; oprava / doplneni: an opravné / doplňující usnesení of the same court. */
-export const CONTESTED_RELATIONS = ["prezkum", "oprava", "doplneni"] as const;
+/**
+ * prezkum: decided on a remedy against it; oprava / doplneni: an opravné / doplňující usnesení of the same court;
+ * predchozi: a decision of the first instance in the same case, which the decision reviewed was itself about.
+ */
+export const CONTESTED_RELATIONS = ["prezkum", "oprava", "doplneni", "predchozi"] as const;
 export type ContestedRelation = (typeof CONTESTED_RELATIONS)[number];
 
 export interface Contested {
@@ -42,7 +45,7 @@ export interface Contested {
   decidedOn: string | null;
   kind: ContestedKind | null;
   relation: ContestedRelation;
-  via: "zahlavi" | "metadata";
+  via: "zahlavi" | "metadata" | "oduvodneni";
 }
 
 // ---------------------------------------------------------------------------
@@ -243,6 +246,70 @@ export function headingOf(text: string, sections: Array<{ kind: string; start: n
 }
 
 // ---------------------------------------------------------------------------
+// The first instance: "ve věci vedené u Městského soudu v Praze pod sp. zn. 15 Cm 10/2014" in the záhlaví
+// names the court and the file; the account of the proceedings ("Městský soud v Praze rozsudkem ze dne
+// 20. 7. 2018, č. j. 15 Cm 10/2014-1274, …") the decisions of that file. Only a decision named with that
+// very file number counts, with its kind and date in the same clause; without one, the file alone.
+
+const FILED_AT = /(?<![\p{L}])veden\p{L}*\s+(?:původně\s+)?u\s*$/iu;
+const FILE_LABEL = new RegExp(`^\\s*${REF_LABEL}\\s*:?\\s*(${COURT_CODE})$`, "u");
+/** How far into the reasoning its account of the proceedings is looked for. */
+const ACCOUNT_CHARS = 10_000;
+/** Between the kind of a decision and its file number: one clause, no other decision. */
+const CLAUSE_CHARS = 160;
+/** The kind of a decision in any case ("rozsudkem", "usnesením", "platebním rozkazem"). */
+const ANY_KIND = /(?<![\p{L}])(rozsud\p{L}*|usnesení\p{L}*|nález\p{L}*|(?:trestní\p{L}*\s+)?příkaz\p{L}*|(?:platební\p{L}*\s+)?rozkaz\p{L}*|rozhodnutí\p{L}*)(?![\p{L}])/giu;
+/** Abbreviations whose stop ends no sentence. */
+const ABBREVIATIONS = /(?<![\p{L}])(?:č|j|sp|zn|odst|písm|tzv|resp|např|srov|tj|čl|sb|zák|obč|tr|ř|s|o|z)\./giu;
+
+/** The court and file the záhlaví says the case is filed under; null when it does not say. */
+export function filedAt(heading: string): { court: string; key: string; reference: string } | null {
+  const t = heading.replace(ODD_SPACES, " ");
+  const list = tokens(t);
+  for (let i = 0; i + 1 < list.length; i++) {
+    const court = list[i];
+    const ref = list[i + 1];
+    if (court.type !== "court" || !court.court || ref.type !== "ref") continue;
+    if (!FILED_AT.test(t.slice(Math.max(0, court.start - 40), court.start))) continue;
+    const label = t.slice(court.end, ref.start).match(FILE_LABEL);
+    if (!label) continue;
+    return { court: court.court, key: ref.key, reference: ref.reference.replace(/-\d{1,4}$/u, "") };
+  }
+  return null;
+}
+
+/** The decisions of the first instance the reasoning names, oldest first; the file alone when it names none. */
+export function firstInstance(text: string, heading: string, headingEnd: number): Contested[] {
+  const filed = filedAt(heading);
+  if (!filed) return [];
+  const body = text.slice(headingEnd, headingEnd + ACCOUNT_CHARS).replace(ODD_SPACES, " ");
+  const list = tokens(body);
+  const out: Contested[] = [];
+  list.forEach((token, i) => {
+    if (token.type !== "ref" || token.key !== filed.key) return;
+    // The clause before the number: from the end of the last sentence or of the last other decision named.
+    let from = Math.max(0, token.start - CLAUSE_CHARS);
+    const prevRef = list.slice(0, i).reverse().find((x) => x.type === "ref");
+    if (prevRef && prevRef.end > from) from = prevRef.end;
+    const clause = body.slice(from, token.start);
+    const stops = [...clause.replace(ABBREVIATIONS, (m) => " ".repeat(m.length)).matchAll(/[.;!?]\s+(?=\p{Lu})/gu)];
+    if (stops.length) from += stops[stops.length - 1].index! + 1;
+    const kinds = [...body.slice(from, token.start).matchAll(ANY_KIND)];
+    if (!kinds.length) return;
+    const kind = kindOf(kinds[kinds.length - 1][1]);
+    const before = list.slice(0, i).reverse().find((x): x is Extract<Token, { type: "date" }> => x.type === "date" && x.start >= from);
+    let date = before?.date ?? null;
+    // "rozsudkem č. j. … ze dne …": the date after the number.
+    const next = list[i + 1];
+    if (!date && next?.type === "date" && /^\s*,?\s*$/u.test(body.slice(token.end, next.start))) date = next.date;
+    if (!date) return;
+    out.push({ keys: [filed.key], reference: token.reference, court: filed.court, decidedOn: date, kind, relation: "predchozi", via: "oduvodneni" });
+  });
+  const found = dedupe(out).sort((a, b) => (a.decidedOn ?? "").localeCompare(b.decidedOn ?? ""));
+  return found.length ? found : [{ keys: [filed.key], reference: filed.reference, court: filed.court, decidedOn: null, kind: null, relation: "predchozi", via: "zahlavi" }];
+}
+
+// ---------------------------------------------------------------------------
 // justice.cz: the record kept with the decision.
 
 const AFFECTED: Record<string, ContestedRelation> = { CONFIRM: "prezkum", CHANGE: "prezkum", CANCEL: "prezkum", CORRECT: "oprava", COMPLETE: "doplneni" };
@@ -297,5 +364,16 @@ export function contestedOf(input: {
   // An opravné usnesení of an appellate court still opens with "k odvolání proti rozsudku …": by the record it
   // corrects the court's own decision and reviews nothing, so the záhlaví adds nothing to it.
   if (fromMeta.length && !fromMeta.some((m) => m.relation === "prezkum")) return fromMeta;
-  return [...fromMeta, ...fromHeading.filter((h) => !fromMeta.some((m) => same(m, h)))];
+  const reviewed = [...fromMeta, ...fromHeading.filter((h) => !fromMeta.some((m) => same(m, h)))];
+  // The first instance, where what is reviewed is a later decision (an odvolací one) of the same case.
+  if (!input.text || !heading || !reviewed.some((c) => c.relation === "prezkum")) return reviewed;
+  const section = input.sections?.find((x) => x.kind === "zahlavi");
+  // Decided before what is reviewed: a decision of the first instance after it (costs, a new round) is no step before it.
+  const reviewedOn = reviewed.filter((c) => c.relation === "prezkum" && c.decidedOn).map((c) => c.decidedOn!).sort()[0];
+  const earlier = firstInstance(input.text, heading, section ? section.end : heading.length).filter(
+    (f) =>
+      (!f.decidedOn || !reviewedOn || f.decidedOn <= reviewedOn) &&
+      !reviewed.some((c) => c.keys.includes(f.keys[0]) && (!f.decidedOn || !c.decidedOn || c.decidedOn === f.decidedOn)),
+  );
+  return [...reviewed, ...earlier];
 }

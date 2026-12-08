@@ -133,7 +133,7 @@ describe("mirror contested", () => {
       caseNumber: "33 Cdo 100/2023",
       date: "2023-05-10",
       type: "usneseni",
-      body: "Nejvyšší soud rozhodl ve věci žalobce proti žalované o zaplacení 10 000 Kč, vedené u Okresního soudu v Kolíně pod sp. zn. 9 C 56/2022, o dovolání žalobce proti rozsudku Krajského soudu v Praze ze dne 15. 9. 2022, č. j. 27 Co 183/2022-120, takto:\n\nDovolání se odmítá.",
+      body: "Nejvyšší soud rozhodl ve věci žalobce proti žalované o zaplacení 10 000 Kč, vedené u Okresního soudu v Kolíně pod sp. zn. 9 C 56/2022, o dovolání žalobce proti rozsudku Krajského soudu v Praze ze dne 15. 9. 2022, č. j. 27 Co 183/2022-120, takto:\n\nDovolání se odmítá.\n\nOdůvodnění: Okresní soud v Kolíně rozsudkem ze dne 31. 3. 2022, č. j. 9 C 56/2022-79, žalobu zamítl.",
       outcome: ["odmitnuto"],
     });
     constitutional = await store({
@@ -169,7 +169,11 @@ describe("mirror contested", () => {
     expect(await rowsOf(district)).toEqual([]);
     // The date from the record (the text has it anonymised), the kind from the záhlaví.
     expect(await rowsOf(regional)).toEqual(["1|sz:9c56-2022|9 C 56/2022-79|Okresní soud v Kolíně|2022-03-31|rozsudek|prezkum|metadata"]);
-    expect(await rowsOf(supreme)).toEqual(["1|sz:27co183-2022|27 Co 183/2022-120|Krajský soud v Praze|2022-09-15|rozsudek|prezkum|zahlavi"]);
+    // The first instance from the reasoning: the file the záhlaví names, the decision the reasoning tells.
+    expect(await rowsOf(supreme)).toEqual([
+      "1|sz:27co183-2022|27 Co 183/2022-120|Krajský soud v Praze|2022-09-15|rozsudek|prezkum|zahlavi",
+      "2|sz:9c56-2022|9 C 56/2022-79|Okresní soud v Kolíně|2022-03-31|rozsudek|predchozi|oduvodneni",
+    ]);
     expect(await rowsOf(constitutional)).toEqual([
       "1|sz:33cdo100-2023|33 Cdo 100/2023-150|Nejvyšší soud|2023-05-10|usneseni|prezkum|zahlavi",
       "2|sz:27co183-2022|27 Co 183/2022-120|Krajský soud v Praze|2022-09-15|rozsudek|prezkum|zahlavi",
@@ -200,6 +204,17 @@ describe("mirror contested", () => {
           { source: "justice", id: "ks-1", caseNumber: "27 Co 183/2022", court: "Krajský soud v Praze", date: "2022-09-15", form: "rozsudek", url: "https://example.test/ks-1", outcome: ["potvrzeno"] },
         ],
       },
+      {
+        reference: "9 C 56/2022-79",
+        court: "Okresní soud v Kolíně",
+        date: "2022-03-31",
+        kind: "rozsudek",
+        relation: "predchozi",
+        // Kolín only, not Písek with the same file number and day.
+        decisions: [
+          { source: "justice", id: "os-1", caseNumber: "9 C 56/2022", court: "Okresní soud v Kolíně", date: "2022-03-31", form: "rozsudek", url: "https://example.test/os-1", outcome: ["zamitnuto"] },
+        ],
+      },
     ]);
     // Only the Kolín decision: Písek decided the same file number on the same day.
     const appeal = await instancesOf(db, "justice", "ks-1");
@@ -214,6 +229,7 @@ describe("mirror contested", () => {
     expect(first?.reviewedBy.map((r) => `${r.relation}|${r.source}|${r.id}|${r.date}|${r.outcome?.join("+") ?? "-"}`)).toEqual([
       "oprava|justice|os-3|2022-04-20|-",
       "prezkum|justice|ks-1|2022-09-15|potvrzeno",
+      "predchozi|ns|ns-1|2023-05-10|odmitnuto",
       "prezkum|us|II-1-24_1|2024-02-01|odmitnuto",
     ]);
     expect((await instancesOf(db, "justice", "os-2"))?.reviewedBy).toEqual([]);
@@ -228,6 +244,6 @@ describe("mirror contested", () => {
     expect((await instancesOf(db, "justice", "ks-1"))?.reviewedBy).toEqual([]);
     await db.query("UPDATE mirror.decision SET decided_on = '2022-09-15', gone_at = now() WHERE id = $1", [regional]);
     expect((await instancesOf(db, "ns", "ns-1"))?.contested[0].decisions).toEqual([]);
-    expect((await instancesOf(db, "justice", "os-1"))?.reviewedBy.map((r) => r.id)).toEqual(["os-3", "II-1-24_1"]);
+    expect((await instancesOf(db, "justice", "os-1"))?.reviewedBy.map((r) => r.id)).toEqual(["os-3", "ns-1", "II-1-24_1"]);
   });
 });

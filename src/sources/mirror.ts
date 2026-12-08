@@ -374,11 +374,11 @@ export interface MirrorInstances {
     court: string;
     date: string | null;
     kind: string | null;
-    relation: "prezkum" | "oprava" | "doplneni";
+    relation: "prezkum" | "oprava" | "doplneni" | "predchozi";
     decisions: MirrorInstanceDecision[];
   }>;
   /** The decisions that review, correct or complete it, oldest first. */
-  reviewedBy: Array<MirrorInstanceDecision & { relation: "prezkum" | "oprava" | "doplneni" }>;
+  reviewedBy: Array<MirrorInstanceDecision & { relation: "prezkum" | "oprava" | "doplneni" | "predchozi" }>;
 }
 
 /** "zrušeno, odmítnuto" — outcome codes in Czech. */
