@@ -1,3 +1,4 @@
+import type { Structure } from "@/src/mirror/structure";
 import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 
@@ -225,6 +226,8 @@ export interface MirrorHit {
   /** Length of the text and how many mirrored decisions cite it — absent from an API that predates them. */
   chars?: number | null;
   citedBy?: number;
+  /** How it came out, as outcome codes (absent or null: not known). */
+  outcome?: string[] | null;
 }
 
 export interface MirrorSearchResult {
@@ -298,6 +301,12 @@ export interface MirrorDecision {
   outcome?: { codes: string[]; label: string | null } | null;
   /** The chain of instances: what it reviews and who reviewed it (absent when the mirror knows of neither). */
   instances?: MirrorInstances;
+  /**
+   * Its parts, numbered paragraphs and headings as the mirror stores them — offsets into `text`. For the
+   * obecné soudy they come from the court's own fields, which the text alone no longer shows. Null before
+   * they are derived, and when the text did not come whole (the offsets would not fit it).
+   */
+  structure?: Structure | null;
   /** The whole text, every page joined; null = the mirror has no text. */
   text: string | null;
 }
@@ -385,7 +394,7 @@ export interface MirrorCitedBySummary {
 }
 
 interface DecisionPageJson extends Omit<MirrorDecision, "text"> {
-  text: { text: string; page: number; total_pages: number } | null;
+  text: { text: string; page: number; total_pages: number; total_chars?: number } | null;
 }
 
 /** One decision with its whole text (the API pages it by 45k; the pages are fetched in parallel). */
@@ -400,7 +409,10 @@ export async function getMirrorDecision(source: MirrorCourt, id: string): Promis
       getJson<DecisionPageJson>(`${base}?page=${i + 2}`, READ_TIMEOUT_MS),
     ),
   );
-  return { ...meta, text: [firstPage.text, ...rest.map((page) => page?.text?.text ?? "")].join("") };
+  const text = [firstPage.text, ...rest.map((page) => page?.text?.text ?? "")].join("");
+  // The stored offsets count from the start of the whole text: with a page missing they would point elsewhere.
+  const whole = typeof firstPage.total_chars === "number" ? text.length === firstPage.total_chars : rest.every((page) => page?.text);
+  return { ...meta, structure: whole ? (meta.structure ?? null) : null, text };
 }
 
 /** One decision as the links name it (GET /v1/decisions/:source/:id/citations). */
@@ -414,6 +426,7 @@ export interface MirrorLinkedDecision {
   /** Given by /v1/by-case (absent from an API that predates them, and from citation links). */
   chars?: number | null;
   citedBy?: number;
+  outcome?: string[] | null;
 }
 
 export interface MirrorCitations {
@@ -468,6 +481,7 @@ export interface MirrorProvisionHit {
   excerpt: string;
   citedBy?: number;
   chars?: number | null;
+  outcome?: string[] | null;
 }
 
 export interface MirrorProvisionResult {

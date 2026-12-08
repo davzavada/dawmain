@@ -1,5 +1,6 @@
 import type { Queryable } from "../db/client";
 import { extractProvisions, type ActLookup } from "../legal/provisions";
+import type { OutcomeCode } from "../outcome";
 import type { DecisionType, MirrorSource } from "../types";
 import { citedCount } from "./citations";
 
@@ -48,6 +49,8 @@ export interface ProvisionHit {
   citedBy: number;
   /** Length of its text; null = no text. */
   chars: number | null;
+  /** How it came out (decision_outcome); null when not known. */
+  outcome: OutcomeCode[] | null;
 }
 
 const EXCERPT_BEFORE = 150;
@@ -110,6 +113,7 @@ export async function decisionsByProvision(
     `WITH page AS (${page})
      SELECT d.source, d.source_id, d.case_number, d.court, d.decision_type, d.category, d.decided_on::text AS decided_on, d.url, page.mentions, page.cited,
             length(t.body) AS chars,
+            (SELECT o.codes FROM mirror.decision_outcome o WHERE o.decision_id = d.id AND cardinality(o.codes) > 0) AS outcome,
             substr(t.body, greatest(1, page.first_at + 1 - ${EXCERPT_BEFORE}), ${EXCERPT_CHARS}) AS excerpt
      FROM page JOIN mirror.decision d ON d.id = page.id
      LEFT JOIN mirror.decision_text t ON t.decision_id = d.id
@@ -132,6 +136,7 @@ export async function decisionsByProvision(
       excerpt: String(r.excerpt ?? "").replace(/\s+/g, " ").trim(),
       citedBy: Number(r.cited ?? 0),
       chars: r.chars === null || r.chars === undefined ? null : Number(r.chars),
+      outcome: (r.outcome as OutcomeCode[] | null) ?? null,
     })),
   };
 }

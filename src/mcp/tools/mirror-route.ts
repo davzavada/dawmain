@@ -60,7 +60,7 @@ export const MIRROR_NOTE = "[Dawmain mirror: nightly copy of NS, NSS, ÚS and ju
 
 /** What a hit line's facts mean — once per list, under the hits. */
 export const HIT_LEGEND =
-  "(str. = pages of the whole text: ask for all of them in one turn. cit. = mirrored decisions citing it. The address under a hit opens that decision — its link: put it on the spisová značka wherever you name the decision.)";
+  "(zamítnuto, odmítnuto, zrušeno … = how the case came out, read from its výrok; none = procedural or not known. str. = pages of the whole text: ask for all of them in one turn. cit. = mirrored decisions citing it. The address under a hit opens that decision — its link: put it on the spisová značka wherever you name the decision.)";
 
 /** The call that reads a hit — one tool for the four sources (./caselaw-get.ts). */
 export function readCall(source: MirrorCourt, id: string): string {
@@ -167,9 +167,20 @@ export function sizeNote(chars: number | null | undefined): string | null {
   return pages <= 1 ? "1 str." : `~${pages} str.`;
 }
 
-/** " · ~2 str. · cit. 37×" — what the mirror knows of a decision beside the match; "" from an API that predates it. */
-function factsNote(hit: { chars?: number | null; citedBy?: number }): string {
-  const parts = [sizeNote(hit.chars), typeof hit.citedBy === "number" && hit.citedBy > 0 ? `cit. ${hit.citedBy}×` : null].filter(Boolean);
+/**
+ * "zrušeno" / "vyhověno, zamítnuto" — how a hit came out, for the list. A dovolání rejected and a judgment
+ * set aside look alike in a hit list (both "usnesení" or "rozsudek" of one day), and which it is decides
+ * whether the decision is worth a reading. "jine" (procedural, or nothing the rules read) is left out:
+ * it would stand on every eighth NS hit and say nothing. Pure — exported for the tests.
+ */
+export function outcomeNote(codes: string[] | null | undefined): string | null {
+  const told = (codes ?? []).filter((code) => code !== "jine");
+  return told.length ? outcomeNames(told) : null;
+}
+
+/** " · zrušeno · ~2 str. · cit. 37×" — what the mirror knows of a decision beside the match; "" from an API that predates it. */
+function factsNote(hit: { chars?: number | null; citedBy?: number; outcome?: string[] | null }): string {
+  const parts = [outcomeNote(hit.outcome), sizeNote(hit.chars), typeof hit.citedBy === "number" && hit.citedBy > 0 ? `cit. ${hit.citedBy}×` : null].filter(Boolean);
   return parts.length ? ` · ${parts.join(" · ")}` : "";
 }
 
@@ -990,12 +1001,17 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
   if (!decision) return { fallback: "the mirror does not hold this decision (yet)" };
   if (!decision.text) return { fallback: "the mirror has no text of this decision" };
   const find = str(args.find);
-  const paged = readDecision(decision.text, {
-    page: Math.max(1, num(args.page, 1)),
-    find,
-    paragraphs: str(args.paragraphs),
-    outline: args.outline === true,
-  });
+  const paged = readDecision(
+    decision.text,
+    {
+      page: Math.max(1, num(args.page, 1)),
+      find,
+      paragraphs: str(args.paragraphs),
+      outline: args.outline === true,
+    },
+    // The parts as the mirror stores them: for the obecné soudy the court's own, which the text does not show.
+    decision.structure,
+  );
   // For NS with 'find', the link opens the document scrolled to the term, as
   // the live tool's does (./ns.ts) — only when the term is there.
   const link = court === "ns" && find && paged.matches ? withHighlight(decision.url, [find]) : decision.url;
