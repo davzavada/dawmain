@@ -911,8 +911,8 @@ const CONTESTED_KIND: Record<string, string> = {
   rozkaz: "rozkaz",
   rozhodnuti: "rozhodnutí",
 };
-const REVIEWS: Record<string, string> = { prezkum: "Napadené rozhodnutí", oprava: "Opravuje", doplneni: "Doplňuje" };
-const REVIEWED: Record<string, string> = { prezkum: "Přezkoumáno", oprava: "Opraveno", doplneni: "Doplněno" };
+const REVIEWS: Record<string, string> = { prezkum: "Napadené rozhodnutí", oprava: "Opravuje", doplneni: "Doplňuje", predchozi: "Soud prvního stupně" };
+const REVIEWED: Record<string, string> = { prezkum: "Přezkoumáno", oprava: "Opraveno", doplneni: "Doplněno", predchozi: "Vyšší instance" };
 /** Lines per direction: an ústavní stížnost names a handful of decisions, a much-corrected judgment as many usnesení. */
 const INSTANCES_SHOWN = 8;
 
@@ -923,7 +923,7 @@ const INSTANCES_SHOWN = 8;
 export function instanceLines(instances: MirrorInstances): string[] {
   const lines: string[] = [];
   for (const c of instances.contested.slice(0, INSTANCES_SHOWN)) {
-    const what = [c.kind ? (CONTESTED_KIND[c.kind] ?? c.kind) : null, c.court, c.date, `č. j. ${c.reference}`].filter(Boolean).join(", ");
+    const what = [c.kind ? (CONTESTED_KIND[c.kind] ?? c.kind) : null, c.court, c.date, `${c.relation === "predchozi" && !c.date ? "sp. zn." : "č. j."} ${c.reference}`].filter(Boolean).join(", ");
     const held = c.decisions[0];
     lines.push(`${REVIEWS[c.relation] ?? REVIEWS.prezkum}: ${what}${held ? ` → ${readCall(held.source, held.id)}` : " (v zrcadle není)"}`);
   }

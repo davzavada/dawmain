@@ -176,3 +176,32 @@ describe("contestedFromMeta / contestedOf", () => {
     ]);
   });
 });
+
+describe("the first instance", () => {
+  const heading =
+    "Nejvyšší soud rozhodl ve věci žalobce proti žalované, o ochranu proti nekalé soutěži, vedené u Městského soudu v Praze pod sp. zn. 15 Cm 10/2014, o dovolání žalobce proti rozsudku Vrchního soudu v Praze ze dne 26. 2. 2020, č. j. 3 Cmo 28/2019-1363, takto:";
+  const row = (c: { court: string; reference: string; decidedOn: string | null; kind: string | null; relation: string; via: string }) =>
+    `${c.relation}|${c.court}|${c.reference}|${c.decidedOn}|${c.kind}|${c.via}`;
+
+  it("reads the decisions of the file the záhlaví names, decided before what is reviewed", () => {
+    const text = `${heading}\n\nRozsudek se zrušuje.\n\nOdůvodnění:\n\n1. Městský soud v Praze rozsudkem ze dne 20. 7. 2018, č. j. 15 Cm 10/2014-1274, uložil žalované povinnost. K odvolání Vrchní soud v Praze rozsudkem ze dne 26. 2. 2020, č. j. 3 Cmo 28/2019-1363, rozsudek změnil. 2. Městský soud v Praze poté usnesením ze dne 4. 5. 2021, č. j. 15 Cm 10/2014-1500, rozhodl o nákladech.`;
+    expect(contestedOf({ source: "ns", text, sections: null, meta: null }).map(row)).toEqual([
+      "prezkum|Vrchní soud v Praze|3 Cmo 28/2019-1363|2020-02-26|rozsudek|zahlavi",
+      "predchozi|Městský soud v Praze|15 Cm 10/2014-1274|2018-07-20|rozsudek|oduvodneni",
+    ]);
+  });
+
+  it("the date after the number; a sentence before is not its clause", () => {
+    const text = `${heading}\n\nOdůvodnění: Žalobce podal žalobu dne 3. 1. 2014. Soud prvního stupně rozsudkem č. j. 15 Cm 10/2014-1274 ze dne 20. 7. 2018 žalobě vyhověl. Věc byla vedena pod sp. zn. 15 Cm 10/2014.`;
+    expect(contestedOf({ source: "ns", text, sections: null, meta: null }).map(row).slice(1)).toEqual([
+      "predchozi|Městský soud v Praze|15 Cm 10/2014-1274|2018-07-20|rozsudek|oduvodneni",
+    ]);
+  });
+
+  it("without a decision of that file named, the file alone; nothing where the záhlaví names no file", () => {
+    const text = `${heading}\n\nOdůvodnění: Soud prvního stupně žalobě vyhověl.`;
+    expect(contestedOf({ source: "ns", text, sections: null, meta: null }).map(row).slice(1)).toEqual(["predchozi|Městský soud v Praze|15 Cm 10/2014|null|null|zahlavi"]);
+    const nss = "Nejvyšší správní soud rozhodl o kasační stížnosti žalobce proti rozsudku Krajského soudu v Brně ze dne 1. 2. 2021, č. j. 30 A 12/2019-45, takto:";
+    expect(contestedOf({ source: "nss", text: nss, sections: null, meta: null }).map(row)).toEqual(["prezkum|Krajský soud v Brně|30 A 12/2019-45|2021-02-01|rozsudek|zahlavi"]);
+  });
+});
