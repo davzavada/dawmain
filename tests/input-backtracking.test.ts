@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { parseMnRange, resolvePages, type PageLite } from "@/src/mcp/tools/files";
 import { expandCompactProvision, provisionRequest } from "@/src/mcp/tools/mirror-route";
 import { normalizeProvision, parseCitation } from "@/src/mirror/api/provisions";
+import { judgeQuery } from "@/src/mirror/judges";
+import { nsFullText } from "@/src/sources/ns";
 import { buildJusticeQuery } from "@/src/sources/justice";
 import { parseNssActRef } from "@/src/sources/nss";
-import { parseInput } from "@/src/sources/shared/text";
+import { parseInput, stripEdges } from "@/src/sources/shared/text";
 import { compactCaseNumber, predpisReference } from "@/src/sources/slovlex-judikatura";
 import { parseLpNumber } from "@/src/sources/slovlex-lp";
 
@@ -23,7 +25,7 @@ function hostile(start: string, fill: string, end: string): string {
 }
 
 const STARTS = ["1", "§ 1", "1/2000", "čl. 1", "40/1964", "LP", "30 Ek", "14", "1 odst. 1"];
-const FILLS = [" ", "\n", "\t ", " a", " ,"];
+const FILLS = [" ", "\n", "\t ", " a", " ,", "-", ".", ", "];
 const ENDS = ["x", ")", "§", "/"];
 
 function inputs(): string[] {
@@ -59,6 +61,8 @@ const PARSERS: Array<[string, (input: string) => unknown]> = [
   ["sk_lp number", (s) => parseLpNumber(s)],
   ["files mn", (s) => parseMnRange(s)],
   ["files at", (s) => resolvePages(pages, s)],
+  ["judge (mirror API)", (s) => judgeQuery(s)],
+  ["ns_search query", (s) => nsFullText(s)],
 ];
 
 describe("input parsers stay linear on long whitespace", () => {
@@ -77,6 +81,14 @@ describe("parseInput", () => {
     expect(parseInput("x".repeat(500), 50)).toHaveLength(50);
   });
 
+  it("stripEdges trims to the characters kept, as /^[^…]+|[^…]+$/g did", () => {
+    const letter = /\p{L}/u;
+    for (const token of ["„Šimáček“,", "(x)", "--", "", "a", "1a1", "…Ústava…", "x--x"]) {
+      expect(stripEdges(token, letter), token).toBe(token.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ""));
+    }
+    expect(stripEdges("*?§x*", /[\p{L}\p{N}*?]/u)).toBe("*?§x*");
+  });
+
   it("leaves the parsers' answers to ordinary input as they were", () => {
     expect(expandCompactProvision(" 17(2)(a) ")).toBe("17 odst. 2 písm. a)");
     expect(expandCompactProvision("17 (2) (a)")).toBe("17 odst. 2 písm. a)");
@@ -85,5 +97,6 @@ describe("parseInput", () => {
     expect(parseLpNumber(" LP / 2025 / 300 ")).toEqual({ prefix: "LP", year: 2025, number: 300 });
     expect(predpisReference("40/1964", "§  420  ods. 1")).toBe("/SK/ZZ/1964/40/#paragraf-420.odsek-1");
     expect(normalizeProvision("§  2913\n odst. 1")).toBe(normalizeProvision("§ 2913 odst. 1"));
+    expect(judgeQuery("JUDr.  Kateřina\n Šimáčková, Ph.D.")).toEqual(judgeQuery("Kateřina Šimáčková"));
   });
 });

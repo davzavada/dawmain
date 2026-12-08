@@ -25,6 +25,7 @@
  * Pure — unit-tested (tests/mirror-judges.test.ts).
  */
 
+import { stripEdges } from "@/src/sources/shared/text";
 import type { MirrorSource } from "./types";
 
 /** Raised when the rules change: `mirror judges` then reads every decision again (judge_state.version). */
@@ -66,6 +67,8 @@ export interface NameMention {
 // Names.
 
 const L = "\\p{L}";
+/** One letter — what a name's word keeps at its edges. */
+const LETTER = /\p{L}/u;
 /** A title is a whole token: "Dr." but not the start of "Drápal", "Ing." but not "Ingrid". */
 const TITLE_BEFORE =
   "(?:JUDr|Mgr|Ing|PhDr|PaedDr|RNDr|MUDr|MVDr|ThDr|ThLic|ICLic|RSDr|PharmDr|Bc|MgA|doc|Doc|prof|Prof|Dr|dr|plk|gen|titul)(?![\\p{L}])\\s?\\.?(?:\\s?et\\s)?";
@@ -134,7 +137,7 @@ export function nameWords(raw: string): string[] | null {
     .replace(new RegExp(`,?\\s*${TITLE_AFTER}`, "gu"), " ")
     .replace(/(?<![\p{L}])v\.\s?r(?![\p{L}])\.?/gu, " ")
     .split(/[\s,]+/)
-    .map((w) => w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ""))
+    .map((w) => stripEdges(w, LETTER))
     .filter((w) => w.length > 1 && !TITLE_SCRAP.test(w))
     .map(properCase)
     .filter((w, i, all) => i === 0 || w !== all[i - 1]);
@@ -693,11 +696,14 @@ export interface JudgeQuery {
  * orders. Null when nothing of a name is left. Pure.
  */
 export function judgeQuery(text: string): JudgeQuery | null {
+  // One space for every run and a name's length at most: the title patterns below cannot backtrack far then.
   const words = text
+    .replace(/\s+/g, " ")
+    .slice(0, 200)
     .replace(new RegExp(`(?<![${L}])${TITLE_BEFORE}`, "giu"), " ")
     .replace(new RegExp(`,?\\s*${TITLE_AFTER}`, "gu"), " ")
     .split(/[\s,]+/)
-    .map((w) => w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ""))
+    .map((w) => stripEdges(w, LETTER))
     .filter((w) => w.length > 1 && !TITLE_SCRAP.test(w))
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
     .slice(0, 4);

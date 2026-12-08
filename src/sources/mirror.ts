@@ -41,10 +41,10 @@ let pauseReason = "";
 
 /**
  * The mirror answered and refused this one call: HTTP 400 (a parameter it
- * cannot read — the message says which) or 504 (this query ran past its
- * statement timeout). The mirror is up, so the breaker stays shut: one
- * unreadable § or one heavy query must not send every account live for a
- * minute.
+ * cannot read — the message says which), 504 (this query ran past its
+ * statement timeout) or 500 (it failed on this query). The mirror is up, so
+ * the breaker stays shut: one unreadable §, one heavy query or one value
+ * that trips the mirror must not send every account live for a minute.
  */
 export class MirrorRefusal extends SourceError {
   constructor(
@@ -54,8 +54,16 @@ export class MirrorRefusal extends SourceError {
     super(
       MIRROR_SOURCE_LABEL,
       status === 400 ? "INPUT_INVALID" : "UPSTREAM_ERROR",
-      status === 400 ? `The case-law mirror could not read the request: ${reason}.` : "The case-law mirror ran out of time on this query.",
-      status === 400 ? "Correct the parameter and call again." : "Narrow the call (a date range, one court) and call again.",
+      status === 400
+        ? `The case-law mirror could not read the request: ${reason}.`
+        : status === 504
+          ? "The case-law mirror ran out of time on this query."
+          : `The case-law mirror failed on this query (${reason}).`,
+      status === 400
+        ? "Correct the parameter and call again."
+        : status === 504
+          ? "Narrow the call (a date range, one court) and call again."
+          : "The live court tools answer it.",
     );
   }
 }
@@ -132,12 +140,12 @@ async function fetchJson<T>(path: string, timeoutMs: number): Promise<T | null> 
     headers: headers(config),
     timeoutMs,
     retry: false,
-    // 400 and 504 are answers about this one call (MirrorRefusal), read below.
-    passStatus: (status) => status === 400 || status === 504,
+    // 400, 500 and 504 are answers about this one call (MirrorRefusal), read below.
+    passStatus: (status) => status === 400 || status === 500 || status === 504,
   });
   // A 404 is an answer (no such decision), not the mirror being down.
   if (response.status === 404) return null;
-  if (response.status === 400 || response.status === 504) {
+  if (response.status === 400 || response.status === 500 || response.status === 504) {
     const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
     throw new MirrorRefusal(response.status, typeof body?.error === "string" ? body.error : `HTTP ${response.status}`);
   }

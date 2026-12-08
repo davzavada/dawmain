@@ -10,7 +10,7 @@ import { personalProCaller, type ProCaller } from "@/src/mcp/pro-caller";
 import { TtlCache } from "@/src/sources/shared/cache";
 import { SourceError, toToolError, type SourceErrorKind } from "@/src/sources/shared/errors";
 import { htmlToText } from "@/src/sources/shared/html";
-import { DOC_PAGE_CHARS, charPage, findExcerpts, interleave, uniqueQueries } from "@/src/sources/shared/text";
+import { DOC_PAGE_CHARS, charPage, findExcerpts, interleave, stripEdges, uniqueQueries } from "@/src/sources/shared/text";
 import {
   bibliography,
   citeItems,
@@ -888,7 +888,7 @@ function planLists(variants: Variant[], mode: SearchMode): SearchSpec[] {
 function findTerm(q: string): string | null {
   let best = "";
   for (const part of q.split(/\s+/)) {
-    const word = part.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+    const word = stripEdges(part, /[\p{L}\p{N}]/u);
     if (word.length > best.length) best = word;
   }
   return best.length >= 2 ? best : null;

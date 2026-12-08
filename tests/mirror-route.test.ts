@@ -141,6 +141,20 @@ describe("mirror client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it("a 500 on one query is that call's failure, answered live; a 503 pauses the mirror", async () => {
+    fetchMock.mockResolvedValueOnce(json({ error: "internal error" }, 500));
+    const failed = await searchMirror({ q: "x", court: "Nejvyšší\u0000soud" }).catch((error: unknown) => error);
+    expect(failed).toBeInstanceOf(MirrorRefusal);
+    expect((failed as MirrorRefusal).message).toContain("failed on this query (internal error)");
+    fetchMock.mockResolvedValueOnce(json({ hits: [], channel: null, terms: [] }));
+    await searchMirror({ q: "újma" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 503 }));
+    await searchMirror({ q: "újma" }).catch(() => null);
+    expect(await searchMirror({ q: "újma" }).catch((error: unknown) => (error as Error).message)).toContain("paused");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("a query too long for the mirror (414, 431) is refused for that call only; 401 still pauses", async () => {
     for (const status of [414, 431]) {
       fetchMock.mockResolvedValueOnce(new Response("", { status }));

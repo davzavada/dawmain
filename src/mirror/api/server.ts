@@ -221,6 +221,9 @@ export function createMirrorApi(options: {
     // 57014: statement_timeout (5 s, the search 12 s) — the query, not the server, failed.
     if ((error as { code?: string }).code === "57014")
       return c.json({ error: "query timed out" }, 504);
+    // Class 22, data exception: a value Postgres cannot take (a NUL byte, a malformed number) — the request's fault.
+    if (/^22[0-9A-Z]{3}$/.test((error as { code?: string }).code ?? ""))
+      return c.json({ error: "a parameter holds a value the database cannot read" }, 400);
     console.error(
       `mirror-api: ${error instanceof Error ? error.stack : String(error)}`,
     );

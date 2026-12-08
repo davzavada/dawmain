@@ -484,3 +484,19 @@ export const PARSE_INPUT_CHARS = 200;
 export function parseInput(value: string, max = PARSE_INPUT_CHARS): string {
   return value.replace(/\s+/g, " ").trim().slice(0, max);
 }
+
+/**
+ * `token` without what comes before its first and after its last character
+ * matching `keep` (a test of one character, without the g flag). The regex
+ * form /^[^…]+|[^…]+$/g is quadratic on a long run of other characters
+ * inside the token ("x", 10 000 dashes, "x"): it tries every start in the run
+ * and reads to its end. Linear. Pure.
+ */
+export function stripEdges(token: string, keep: RegExp): string {
+  const chars = Array.from(token);
+  let start = 0;
+  let end = chars.length;
+  while (start < end && !keep.test(chars[start])) start += 1;
+  while (end > start && !keep.test(chars[end - 1])) end -= 1;
+  return start === 0 && end === chars.length ? token : chars.slice(start, end).join("");
+}

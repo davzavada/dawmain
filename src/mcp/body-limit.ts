@@ -10,20 +10,31 @@
 export const MAX_MCP_BODY_BYTES = 256 * 1024;
 
 /**
- * The most items one array of a tool's arguments may hold, and the longest
- * text one argument may be. The SDK validates arguments before any tool
- * runs and builds one error per bad item: an array of 120 000 numbers made
- * it allocate 147 MB and spend half a second on one request (measured,
- * zod 4.6). No tool takes more than 50 items in a list, and the longest text
- * is zotero_save's abstract (SAVE_LONG_FIELDS in src/mcp/tools/zotero.ts).
+ * The most items one array of a message may hold, and the longest text one
+ * value may be. The SDK validates every message with zod before anything
+ * runs — a tool's arguments, and the envelope of every method too
+ * (initialize's clientInfo, the _meta of any request) — and builds one error
+ * per bad item: an array of 120 000 numbers made it allocate 147 MB and
+ * spend half a second on one request (measured, zod 4.6), in clientInfo.icons
+ * 236 MB and 3.6 s. No tool takes more than 50 items in a list, and the
+ * longest text is zotero_save's abstract (SAVE_LONG_FIELDS in
+ * src/mcp/tools/zotero.ts; measured after trimming, as its schema does).
  */
 export const MAX_ARGUMENT_ITEMS = 100;
 export const MAX_ARGUMENT_CHARS = 10_000;
 
-/** The first argument of a tools/call over the bounds, as "sources has 5000 items", or null. Pure. */
+/** How deep the walk goes; a value nested deeper is refused (no tool takes more than a few levels). */
+const MAX_DEPTH = 12;
+
+/** The first value over the bounds, as "arguments.sources has 5000 items", or null. Pure. */
 function oversized(value: unknown, path: string, depth = 0): string | null {
-  if (typeof value === "string") return value.length > MAX_ARGUMENT_CHARS ? `${path} is ${value.length} characters long (at most ${MAX_ARGUMENT_CHARS})` : null;
-  if (depth > 8 || value === null || typeof value !== "object") return null;
+  if (typeof value === "string") {
+    if (value.length <= MAX_ARGUMENT_CHARS) return null;
+    const length = value.trim().length;
+    return length > MAX_ARGUMENT_CHARS ? `${path} is ${length} characters long (at most ${MAX_ARGUMENT_CHARS})` : null;
+  }
+  if (value === null || typeof value !== "object") return null;
+  if (depth > MAX_DEPTH) return `${path} is nested more than ${MAX_DEPTH} levels deep`;
   if (Array.isArray(value)) {
     if (value.length > MAX_ARGUMENT_ITEMS) return `${path} has ${value.length} items (at most ${MAX_ARGUMENT_ITEMS})`;
     for (let i = 0; i < value.length; i++) {
@@ -39,7 +50,12 @@ function oversized(value: unknown, path: string, depth = 0): string | null {
   return null;
 }
 
-/** The JSON-RPC error for a body whose tools/call arguments are over the bounds, or null (also for a body that is not JSON: the transport answers that). Pure. */
+/**
+ * The JSON-RPC error for a body with a value over the bounds anywhere in a
+ * message — params of any method or notification, a client's result or
+ * error — or null (also for a body that is not JSON: the transport answers
+ * that). Pure.
+ */
 export function argumentsOverBounds(body: string): { id: unknown; message: string } | null {
   let parsed: unknown;
   try {
@@ -47,12 +63,20 @@ export function argumentsOverBounds(body: string): { id: unknown; message: strin
   } catch {
     return null;
   }
-  for (const message of Array.isArray(parsed) ? parsed : [parsed]) {
+  const batch = Array.isArray(parsed);
+  if (batch && (parsed as unknown[]).length > MAX_ARGUMENT_ITEMS) {
+    return { id: null, message: `Invalid request: a batch of ${(parsed as unknown[]).length} messages (at most ${MAX_ARGUMENT_ITEMS}).` };
+  }
+  for (const message of batch ? (parsed as unknown[]) : [parsed]) {
     if (!message || typeof message !== "object") continue;
-    const { method, params, id } = message as { method?: unknown; params?: { arguments?: unknown }; id?: unknown };
-    if (method !== "tools/call") continue;
-    const found = oversized(params?.arguments, "");
-    if (found) return { id: Array.isArray(parsed) ? null : (id ?? null), message: `Invalid arguments: ${found}.` };
+    const { id, ...rest } = message as Record<string, unknown>;
+    // A tool's arguments are named as the tool knows them ("sources"), everything else by its place in the message.
+    const args = (rest.params as { arguments?: unknown } | undefined)?.arguments;
+    const found =
+      (rest.method === "tools/call" ? oversized(args, "") : null) ??
+      oversized(rest, "") ??
+      (typeof id === "string" && id.length > 200 ? "id is longer than 200 characters" : null);
+    if (found) return { id: batch || typeof id === "string" && id.length > 200 ? null : (id ?? null), message: `Invalid params: ${found}.` };
   }
   return null;
 }

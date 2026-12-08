@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { argumentsOverBounds, boundedBody, MAX_ARGUMENT_CHARS, MAX_ARGUMENT_ITEMS, MAX_MCP_BODY_BYTES } from "@/src/mcp/body-limit";
-import { CLIENT_LIMIT, clientAddress, mayAskClerk, noteRejected, resetClerkBudget, SERVER_LIMIT, warnSparingly } from "@/src/mcp/clerk-budget";
+import { ADDRESS_BURST, addressKey, clientAddress, drawForToken, resetClerkBudget, SERVER_BURST, settleToken, warnSparingly } from "@/src/mcp/clerk-budget";
 
 const call = (args: unknown, id: unknown = 7) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "caselaw_search", arguments: args } });
 
@@ -63,15 +63,34 @@ describe("argumentsOverBounds", () => {
 
   it("finds an array or a text over the bounds, nested too", () => {
     expect(argumentsOverBounds(call({ a: Array.from({ length: MAX_ARGUMENT_ITEMS + 1 }, () => 1) }))?.message).toContain("a has 101 items");
-    expect(argumentsOverBounds(call({ applies_provision: " ".repeat(MAX_ARGUMENT_CHARS + 1) }))?.message).toContain("applies_provision is 10001 characters long");
+    expect(argumentsOverBounds(call({ applies_provision: `1${" ".repeat(MAX_ARGUMENT_CHARS)}x` }))?.message).toContain("applies_provision is 10002 characters long");
     expect(argumentsOverBounds(call({ creators: [{ name: "x".repeat(MAX_ARGUMENT_CHARS + 1) }] }))?.message).toContain("creators[0].name");
   });
 
-  it("checks every call of a batch and leaves other methods and non-JSON alone", () => {
+  it("checks every message of a batch, and the batch's length", () => {
     const batch = `[${call({ q: "a" }, 1)},${call({ q: "b".repeat(MAX_ARGUMENT_CHARS + 1) }, 2)}]`;
     expect(argumentsOverBounds(batch)).toMatchObject({ id: null });
-    expect(argumentsOverBounds(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { x: "y".repeat(MAX_ARGUMENT_CHARS + 1) } }))).toBeNull();
+    expect(argumentsOverBounds(`[${Array.from({ length: MAX_ARGUMENT_ITEMS + 1 }, (_, i) => call({ q: "a" }, i)).join(",")}]`)?.message).toContain("a batch of 101 messages");
     expect(argumentsOverBounds("not json")).toBeNull();
+  });
+
+  it("checks the envelope of every method too: the SDK validates it with zod as well", () => {
+    const icons = Array.from({ length: 5_000 }, () => 1);
+    const init = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "x", version: "1", icons } } };
+    expect(argumentsOverBounds(JSON.stringify(init))).toEqual({ id: 1, message: "Invalid params: params.clientInfo.icons has 5000 items (at most 100)." });
+    const meta = { jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: { "io.modelcontextprotocol/clientInfo": { icons } } } };
+    expect(argumentsOverBounds(JSON.stringify(meta))?.message).toContain('params._meta.io.modelcontextprotocol/clientInfo.icons has 5000 items');
+    const note = { jsonrpc: "2.0", method: "notifications/initialized", params: { x: "y".repeat(MAX_ARGUMENT_CHARS + 1) } };
+    expect(argumentsOverBounds(JSON.stringify(note))?.message).toContain("params.x is 10001 characters long");
+    const reply = { jsonrpc: "2.0", id: 3, result: { list: icons } };
+    expect(argumentsOverBounds(JSON.stringify(reply))?.message).toContain("result.list has 5000 items");
+  });
+
+  it("measures a text after trimming, as the schemas do, and refuses deep nesting", () => {
+    expect(argumentsOverBounds(call({ abstractNote: ` ${"x".repeat(MAX_ARGUMENT_CHARS)}\n` }))).toBeNull();
+    let deep: unknown = 1;
+    for (let i = 0; i < 20; i++) deep = [deep];
+    expect(argumentsOverBounds(call({ deep }))?.message).toContain("nested more than");
   });
 });
 
@@ -81,27 +100,58 @@ describe("Clerk budget", () => {
     vi.restoreAllMocks();
   });
 
-  it("refuses a client whose tokens Clerk rejected too often, until the minute is over", () => {
+  it("lets an address spend its burst of rejected tokens, then one every 2 s", () => {
     const t = 1_000_000;
-    for (let i = 0; i < CLIENT_LIMIT; i++) {
-      expect(mayAskClerk("203.0.113.1", t)).toBe(true);
-      noteRejected("203.0.113.1", t);
+    for (let i = 0; i < ADDRESS_BURST; i++) {
+      expect(drawForToken(`bad${i}`, "203.0.113.1", t)).toBe("drawn");
+      settleToken(`bad${i}`, "203.0.113.1", "rejected", t);
     }
-    expect(mayAskClerk("203.0.113.1", t + 1)).toBe(false);
-    expect(mayAskClerk("203.0.113.2", t + 1)).toBe(true);
-    expect(mayAskClerk("203.0.113.1", t + 60_000)).toBe(true);
+    expect(drawForToken("bad-more", "203.0.113.1", t + 1)).toBe("refused");
+    expect(drawForToken("other", "203.0.113.2", t + 1)).toBe("drawn");
+    expect(drawForToken("bad-later", "203.0.113.1", t + 2_000)).toBe("drawn");
+    expect(drawForToken("bad-later2", "203.0.113.1", t + 2_001)).toBe("refused");
   });
 
-  it("does not count accepted tokens against an address (claude.ai calls from a few shared ones)", () => {
+  it("gives an address its draw back for an accepted token or Clerk's own failure", () => {
     const t = 1_500_000;
-    for (let i = 0; i < CLIENT_LIMIT * 3; i++) expect(mayAskClerk("160.79.104.10", t)).toBe(true);
+    // Many users behind claude.ai's few addresses, each with a valid token.
+    for (let i = 0; i < ADDRESS_BURST * 3; i++) {
+      expect(drawForToken(`user${i}`, "160.79.104.10", t)).toBe("drawn");
+      settleToken(`user${i}`, "160.79.104.10", i % 2 ? "accepted" : "failed", t);
+    }
   });
 
-  it("caps the whole server over 10 s, whatever the addresses", () => {
+  it("checks a token accepted in the last day without drawing on any bucket", () => {
     const t = 2_000_000;
-    for (let i = 0; i < SERVER_LIMIT; i++) expect(mayAskClerk(`198.51.100.${i}`, t)).toBe(true);
-    expect(mayAskClerk("192.0.2.1", t + 1)).toBe(false);
-    expect(mayAskClerk("192.0.2.1", t + 10_000)).toBe(true);
+    expect(drawForToken("good", "203.0.113.5", t)).toBe("drawn");
+    settleToken("good", "203.0.113.5", "accepted", t);
+    for (let i = 0; i < ADDRESS_BURST; i++) {
+      drawForToken(`bad${i}`, "203.0.113.5", t);
+      settleToken(`bad${i}`, "203.0.113.5", "rejected", t);
+    }
+    expect(drawForToken("bad-more", "203.0.113.5", t)).toBe("refused");
+    expect(drawForToken("good", "203.0.113.5", t)).toBe("known");
+  });
+
+  it("caps unknown tokens on the whole server, whatever the addresses, and refills at 20 a second", () => {
+    const t = 3_000_000;
+    for (let i = 0; i < SERVER_BURST; i++) expect(drawForToken(`t${i}`, `198.51.${i >> 8}.${i & 255}`, t)).toBe("drawn");
+    expect(drawForToken("t-more", "192.0.2.1", t)).toBe("refused");
+    expect(drawForToken("t-later", "192.0.2.1", t + 50)).toBe("drawn");
+  });
+
+  it("counts an IPv6 /64 as one address", () => {
+    expect(addressKey("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2::/64");
+    expect(addressKey("2001:0db8:0001:0002:ffff:ffff:ffff:ffff")).toBe("2001:db8:1:2::/64");
+    expect(addressKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(addressKey("::ffff:203.0.113.7")).toBe("203.0.113.7");
+    expect(addressKey("203.0.113.7")).toBe("203.0.113.7");
+    const t = 4_000_000;
+    for (let i = 0; i < ADDRESS_BURST; i++) {
+      drawForToken(`v6-${i}`, `2001:db8:1:2::${i.toString(16)}`, t);
+      settleToken(`v6-${i}`, `2001:db8:1:2::${i.toString(16)}`, "rejected", t);
+    }
+    expect(drawForToken("v6-more", "2001:db8:1:2:ffff::9", t)).toBe("refused");
   });
 
   it("reads the client address from Cloudflare's header, else the first forwarded hop", () => {

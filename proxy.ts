@@ -23,22 +23,22 @@ const clerkConfigured = Boolean(
   process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim() && process.env.CLERK_SECRET_KEY?.trim(),
 );
 
-/** Clerk's machine tokens: OAuth access tokens, API keys, M2M tokens. */
-const MACHINE_TOKEN = /^\s*bearer\s+(?:oat|ak|mt)_/i;
-
 /**
- * clerkMiddleware verifies whatever token a request carries (acceptsToken
- * "any" — Clerk's own source marks it as open to an economic attack), and a
- * machine token is a call to Clerk's Backend API each time. The routes here
- * read the web session's cookie, never a machine token, so a request that
- * brings one is refused before Clerk is asked: a loop of random tokens could
- * otherwise spend the instance's 1 000 calls per 10 s and lock out every
- * sign-in (the 12/2026 security review).
+ * clerkMiddleware verifies whatever token the Authorization header carries
+ * (acceptsToken "any" — Clerk's own source marks it as open to an economic
+ * attack): a machine token (oat_, ak_, mt_; with or without "Bearer") is a
+ * call to Clerk's Backend API, and a JWT with a key id Clerk has not seen
+ * makes it fetch its keys again. The routes here read the web session's
+ * cookie and nothing else, so a request with an Authorization header is
+ * refused before Clerk is asked: a loop of random tokens could otherwise
+ * spend the instance's 1 000 calls per 10 s and lock out every sign-in (the
+ * 12/2026 security review). Clerk's own proxy path (/__clerk/) is passed on
+ * to Clerk's Frontend API as it is, without verifying anything here.
  */
 function withClerk(): NextMiddleware {
   const clerk = clerkMiddleware();
   return (request, event) => {
-    if (MACHINE_TOKEN.test(request.headers.get("authorization") ?? "")) {
+    if (request.headers.has("authorization") && !request.nextUrl.pathname.startsWith("/__clerk/")) {
       return NextResponse.json({ error: "unauthorized", message: "This route takes the web session, not a token." }, { status: 401 });
     }
     return clerk(request, event);
@@ -49,11 +49,12 @@ export default clerkConfigured ? withClerk() : () => NextResponse.next();
 
 export const config = {
   matcher: [
-    // The API routes (/api/files/*, /api/zotero/*, operator, webhooks, cron) — except
-    // /api/status: public, static and served from Next's cache, which a proxy in front
-    // would turn into a function call per request (app/api/status/route.ts); and
-    // /api/mcp, which verifies its tokens itself and bounds its own body (app/api/mcp/route.ts).
-    "/((?!api/status(?:/|$)|api/mcp(?:/|$))(?:api|trpc).*)",
+    // The API routes that read the web session (/api/files/*, /api/zotero/*, /api/operator) —
+    // not /api/status: public, static and served from Next's cache, which a proxy in front
+    // would turn into a function call per request (app/api/status/route.ts); not /api/mcp,
+    // which verifies its tokens itself and bounds its own body (app/api/mcp/route.ts); not
+    // /api/cron (its own bearer secret) and /api/webhooks (signed by the sender), which never read auth().
+    "/((?!api/(?:status|mcp|cron|webhooks)(?:/|$))(?:api|trpc).*)",
     // The admin pages with their Server Functions (auth() on the server); :path* includes the page itself.
     "/sprava/:path*",
     // Clerk's own auto-proxy path.
