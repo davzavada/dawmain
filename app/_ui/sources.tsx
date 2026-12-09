@@ -131,21 +131,19 @@ export function SourceLegend() {
   );
 }
 
-/** Each database's icon and tint, keyed by its canary id: courts in green, legislation in blue. */
-const CASELAW = "text-emerald-700 bg-emerald-500/10 dark:text-emerald-300";
-const LAW = "text-blue-700 bg-blue-500/10 dark:text-blue-300";
-const LOOK: Record<string, { icon: LucideIcon; tint: string }> = {
-  ns: { icon: Landmark, tint: CASELAW },
-  nss: { icon: Scale, tint: CASELAW },
-  nalus: { icon: Shield, tint: CASELAW },
-  justice: { icon: Landmark, tint: CASELAW },
-  curia: { icon: Globe, tint: CASELAW },
-  "esbirka-api": { icon: ScrollText, tint: LAW },
-  psp: { icon: Landmark, tint: LAW },
-  "cellar-sparql": { icon: Globe, tint: LAW },
-  "slovlex-zbierka": { icon: ScrollText, tint: LAW },
-  "slovlex-lp": { icon: ScrollText, tint: LAW },
-  "slovlex-sudy": { icon: Landmark, tint: CASELAW },
+/** Each database's icon, keyed by its canary id. The icons stay neutral; colour is for the mirror's frame. */
+const LOOK: Record<string, LucideIcon> = {
+  ns: Landmark,
+  nss: Scale,
+  nalus: Shield,
+  justice: Landmark,
+  curia: Globe,
+  "esbirka-api": ScrollText,
+  psp: Landmark,
+  "cellar-sparql": Globe,
+  "slovlex-zbierka": ScrollText,
+  "slovlex-lp": ScrollText,
+  "slovlex-sudy": Landmark,
 };
 
 const GROUP_LABEL: Partial<Record<DatabaseGroup, string>> = { Předpisy: "Právní předpisy" };
@@ -219,11 +217,10 @@ export function SourceCard({ group, className }: { group: DatabaseGroup; classNa
 }
 
 function Row({ db, children }: { db: (typeof DATABASES)[number]; children: ReactNode }) {
-  const look = LOOK[db.canaryId] ?? { icon: ScrollText, tint: "text-zinc-600 bg-zinc-500/10" };
-  const Icon = look.icon;
+  const Icon = LOOK[db.canaryId] ?? ScrollText;
   return (
     <li className="flex items-center gap-3 border-b border-border/60 py-1.5 last:border-b-0">
-      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", look.tint)}>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
         <Icon className="size-4" />
       </span>
       <a href={db.href} className="min-w-0 flex-1 truncate text-sm font-medium underline-offset-4 hover:underline">
