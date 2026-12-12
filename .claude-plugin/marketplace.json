@@ -9,7 +9,7 @@
     {
       "name": "dawmain",
       "source": "./plugin/dawmain",
-      "description": "Czech and EU legal research with live queries into the official databases."
+      "description": "Czech and EU legal research in the official databases, every decision cited with a link."
     }
   ]
 }
