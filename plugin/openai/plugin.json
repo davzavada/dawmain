@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "dawmain",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Czech and EU legal research with live queries into the official databases; Slovak law on request.",
   "author": {
     "name": "David Závada",
@@ -22,7 +22,7 @@
       "interface": {
         "displayName": "Dawmain",
         "shortDescription": "Rešerše českého a EU práva",
-        "longDescription": "Dawmain je nekomerční nástroj pro rešerši českého a unijního práva. V oficiálních databázích hledá živě: e-Sbírka (předpisy v aktuálním i historickém znění), sněmovní tisky s důvodovou zprávou, Nejvyšší soud, Nejvyšší správní soud, Ústavní soud (NALUS), obecné soudy, Soudní dvůr EU (InfoCuria), EUR-Lex a katalog UKAŽ Univerzity Karlovy pro odbornou literaturu; na požádání i slovenské předpisy, judikaturu a legislativní procesy (Slov-Lex). Každý výsledek nese veřejný odkaz na oficiální zdroj, takže odpověď jde ověřit a citovat.\n\nAsistent si na začátku rešerše vyžádá aktuální rešeršní návod (dawmain_guide), položí dotazy jazykem soudů, přečte rozhodnutí, na která se spoléhá, celá, a napíše memo – otázka, odpověď, argumentace – s citací každého pramene v textu.\n\nPřihlášení stačí e-mailem. Účtům, kterým to správce zpřístupní, umí hledat i ve vlastních nahraných dokumentech a v jejich knihovně Zotero.",
+        "longDescription": "Dawmain je nekomerční nástroj pro rešerši českého a unijního práva. Rozhodnutí Nejvyššího soudu, Nejvyššího správního soudu a Ústavního soudu prohledává ve vlastní kopii, kterou každou noc doplňuje: u každého rozhodnutí zná soudce a senát, výsledek řízení a řetězec instancí, takže jde hledat i podle soudce nebo podle toho, jak věc skončila. Ostatní zdroje čte živě: e-Sbírka (předpisy v aktuálním i historickém znění), sněmovní tisky s důvodovou zprávou, rozhodnutí obecných soudů, infoSoud (průběh řízení podle spisové značky), Soudní dvůr EU (InfoCuria), EUR-Lex a katalog UKAŽ Univerzity Karlovy pro odbornou literaturu; na požádání i slovenské předpisy, judikaturu včetně Ústavného súdu SR a legislativní procesy (Slov-Lex). Každý výsledek nese veřejný odkaz na oficiální zdroj, takže odpověď jde ověřit a citovat.\n\nAsistent si na začátku rešerše vyžádá aktuální rešeršní návod (dawmain_guide), položí dotazy jazykem soudů, přečte rozhodnutí, na která se spoléhá, celá, a napíše memo – otázka, odpověď, argumentace – s citací každého pramene v textu.\n\nPřihlášení stačí e-mailem. Účtům, kterým to správce zpřístupní, umí hledat i ve vlastních nahraných dokumentech a v jejich knihovně Zotero.",
         "developerName": "David Závada",
         "category": "Education & Research",
         "capabilities": [],
@@ -97,7 +97,7 @@
       },
       "publication": {
         "countries": [],
-        "release_notes": "First public release."
+        "release_notes": "Decisions of the Czech supreme courts are searched in Dawmain's own nightly copy, with judges, outcome and the chain of instances; new: infoSoud case progress and decisions of the Slovak Constitutional Court."
       }
     }
   }

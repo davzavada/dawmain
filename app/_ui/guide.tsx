@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -9,31 +9,9 @@ import { AccountNote } from "./account-note";
 
 /**
  * The setup guide: Tabs for the assistant and for the kind of ChatGPT
- * account, the steps as a numbered list in a card. The chosen assistant is
+ * account (ChatGPT through the published Dawmain plugin), the steps as a numbered list in a card. The chosen assistant is
  * kept in the URL hash (#claude, #chatgpt).
  */
-
-function CopyField({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard unavailable: the value stays selectable by hand.
-    }
-  }
-  return (
-    <div className="flex items-center gap-2 rounded-md border bg-background py-1 pr-1 pl-3">
-      <code className="min-w-0 flex-1 font-mono text-[13px] break-words">{value}</code>
-      <Button type="button" variant="ghost" size="sm" onClick={copy} aria-label={label} className="shrink-0">
-        {copied ? <Check /> : <Copy />}
-        {copied ? "Zkopírováno" : "Kopírovat"}
-      </Button>
-    </div>
-  );
-}
 
 interface Step {
   title: string;
@@ -84,12 +62,10 @@ const chatgptQuestion = question(
   </>,
 );
 
-const addServer = (lead: string) => (
+const addPlugin = (lead: string) => (
   <>
-    {lead} <strong>Pluginy</strong>, klikněte na <strong>+</strong> a zvolte <strong>Add custom MCP server</strong>. Jako
-    název napište <em>Dawmain</em>, v části <strong>Connection</strong> vložte adresu níže, ověření nastavte na{" "}
-    <strong>OAuth</strong>, potvrďte upozornění (<em>I understand and want to continue</em>) a klikněte na{" "}
-    <strong>Create as a plugin</strong>.
+    {lead} <strong>Pluginy</strong>, do hledání napište <em>Dawmain</em>, otevřete ho a klikněte na{" "}
+    <strong>Připojit</strong>.
   </>
 );
 
@@ -138,17 +114,8 @@ export function Guide({ endpoint: fallback }: { endpoint: string }) {
 
   const personal: Step[] = [
     {
-      title: "Přidejte konektor",
-      body: (
-        <>
-          <p>{addServer("Na chatgpt.com otevřete v postranním panelu")}</p>
-          <CopyField value={endpoint} label="Zkopírovat adresu" />
-          <p>
-            Pokud volbu pro vlastní server nevidíte, zapněte nejdřív{" "}
-            <strong>Nastavení → Zabezpečení a přihlášení → Režim vývojáře</strong>.
-          </p>
-        </>
-      ),
+      title: "Přidejte plugin",
+      body: <p>{addPlugin("Na chatgpt.com otevřete v postranním panelu")}</p>,
     },
     login("ChatGPT"),
     chatgptQuestion,
@@ -156,40 +123,23 @@ export function Guide({ endpoint: fallback }: { endpoint: string }) {
 
   const company: Step[] = [
     {
-      title: "Kdo může Dawmain přidat",
+      title: "Správce plugin povolí",
       body: (
         <>
           <p>
-            Dawmain do firemního ChatGPT přidává a zveřejňuje <strong>vlastník nebo správce</strong> pracovního prostoru.
-            Kdo to u vás je, uvidíte v <strong>Nastavení pracovního prostoru → Členové</strong>.
+            Ve firemním ChatGPT rozhoduje o pluginech <strong>vlastník nebo správce</strong> pracovního prostoru. Kdo to
+            u vás je, uvidíte v <strong>Nastavení pracovního prostoru → Členové</strong>.
           </p>
           <p>
-            Ostatní kolegové nic nastavovat nemusí – jakmile správce Dawmain zveřejní, jen se do něj jednou přihlásí
-            (krok 4).
+            Správce v <strong>Nastavení pracovního prostoru → Pluginy</strong> najde Dawmain a povolí ho. Pokud jsou jeho
+            nástroje vypnuté, zapne je přes <strong>••• → Action control</strong>.
           </p>
         </>
       ),
     },
     {
-      title: "Správce přidá konektor",
-      body: (
-        <>
-          <p>{addServer("V postranním panelu otevřete")}</p>
-          <CopyField value={endpoint} label="Zkopírovat adresu" />
-          <p>Tím je konektor zatím jen pro vás – můžete si ho nejdřív vyzkoušet.</p>
-        </>
-      ),
-    },
-    {
-      title: "Správce ho zveřejní pro firmu",
-      body: (
-        <p>
-          V administraci pracovního prostoru (<strong>Nastavení pracovního prostoru → Pluginy</strong>) najděte koncept
-          Dawmain a zvolte <strong>Publish</strong>. Pak se objeví mezi schválenými pluginy a kolegové ho najdou v{" "}
-          <strong>Nastavení → Pluginy</strong>. Pokud jsou nástroje Dawmainu vypnuté, zapněte je přes{" "}
-          <strong>••• → Action control</strong>.
-        </p>
-      ),
+      title: "Přidejte plugin",
+      body: <p>{addPlugin("Každý, kdo chce Dawmain používat, otevře v postranním panelu")}</p>,
     },
     {
       title: "Přihlaste se",

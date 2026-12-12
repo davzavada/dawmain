@@ -1,7 +1,7 @@
 {
   "name": "dawmain",
   "displayName": "Dawmain",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Czech and EU legal research with live queries into the official databases: e-Sbírka, sněmovní tisky, NS, NSS, Ústavní soud, obecné soudy, SDEU, EUR-Lex and the UKAŽ catalogue. Every hit carries a public link to cite.",
   "author": { "name": "David Závada", "url": "https://dawmain.davidzavada.cz" },
   "homepage": "https://dawmain.davidzavada.cz",
