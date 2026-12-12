@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "dawmain",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Czech and EU legal research in the official databases: statutes, case law and explanatory reports, every decision cited with a link. Slovak law on request.",
   "author": {
     "name": "David Závada",
