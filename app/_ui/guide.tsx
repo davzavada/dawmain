@@ -62,10 +62,23 @@ const chatgptQuestion = question(
   </>,
 );
 
+/** Dawmain's page in ChatGPT's plugin directory: it opens the plugin with its Connect button. */
+const CHATGPT_PLUGIN = "https://chatgpt.com/plugins/plugin_asdk_app_6b057f78a0808191905833a8d015646d";
+
 const addPlugin = (lead: string) => (
   <>
-    {lead} <strong>Pluginy</strong>, do hledání napište <em>Dawmain</em>, otevřete ho a klikněte na{" "}
-    <strong>Připojit</strong>.
+    <p>
+      {lead} V ChatGPT se otevře stránka pluginu Dawmain, tam klikněte na <strong>Připojit</strong>.
+    </p>
+    <Button asChild>
+      <a href={CHATGPT_PLUGIN} target="_blank" rel="noopener noreferrer">
+        Přidat Dawmain do ChatGPT
+        <ExternalLink />
+      </a>
+    </Button>
+    <p>
+      Najdete ho i sami: v postranním panelu otevřete <strong>Pluginy</strong> a do hledání napište <em>Dawmain</em>.
+    </p>
   </>
 );
 
@@ -115,7 +128,7 @@ export function Guide({ endpoint: fallback }: { endpoint: string }) {
   const personal: Step[] = [
     {
       title: "Přidejte plugin",
-      body: <p>{addPlugin("Na chatgpt.com otevřete v postranním panelu")}</p>,
+      body: addPlugin("Klikněte na tlačítko."),
     },
     login("ChatGPT"),
     chatgptQuestion,
@@ -139,7 +152,7 @@ export function Guide({ endpoint: fallback }: { endpoint: string }) {
     },
     {
       title: "Přidejte plugin",
-      body: <p>{addPlugin("Každý, kdo chce Dawmain používat, otevře v postranním panelu")}</p>,
+      body: addPlugin("Každý, kdo chce Dawmain používat, klikne na tlačítko."),
     },
     {
       title: "Přihlaste se",
