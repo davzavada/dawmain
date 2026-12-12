@@ -71,6 +71,12 @@ describe("the skill folder of the ChatGPT plugin", () => {
     expect(skill.length).toBeLessThan(26_000);
   });
 
+  it("says what to do about a tool the platform has not released yet", () => {
+    expect(skill).toContain("may be missing from your tool list");
+    expect(skill).toContain("reconnecting does not bring it");
+    expect(skill).not.toMatch(/tell the user once to reconnect/);
+  });
+
   it("tells the model the own sources come from the search answer", () => {
     expect(skill).toContain("the answer of your first search\n   names them in its last line");
     expect(skill).toContain("The answer of a search names the ones this account has in its last line");

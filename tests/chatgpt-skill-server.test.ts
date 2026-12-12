@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SKILL_INSTRUCTIONS, buildInstructions, callsHiddenTool, mcpHandler } from "@/src/mcp/server";
+import { GUIDE_TO_HIDE, HIDDEN_FROM_CHATGPT } from "@/src/mcp/guide-hint";
 import { carriesOwnSourcesLine, ownSourcesLine, withOwnSources } from "@/src/mcp/tools";
 
 /**
@@ -64,10 +65,11 @@ describe("dawmain_guide for ChatGPT", () => {
   const list = { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} };
   const call = { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "dawmain_guide", arguments: {} } };
 
-  it("is not in its tool list", async () => {
-    const tools = (await rpc(list, "openai-mcp/1.0.0")).result?.tools as Array<{ name: string }>;
+  it("is in its tool list only until the skill is live (HIDDEN_FROM_CHATGPT)", async () => {
+    const tools = (await rpc(list, "openai-mcp/1.0.0")).result?.tools as Array<{ name: string; description: string }>;
     expect(tools.length).toBeGreaterThan(30);
-    expect(tools.map((t) => t.name)).not.toContain("dawmain_guide");
+    expect(tools.map((t) => t.name).includes("dawmain_guide")).toBe(!HIDDEN_FROM_CHATGPT.includes("dawmain_guide"));
+    expect(tools.find((t) => t.name === "dawmain_guide")?.description ?? "").not.toMatch(/Call it ONCE/);
     const forClaude = (await rpc(list, "Claude-User")).result?.tools as Array<{ name: string }>;
     expect(forClaude.map((t) => t.name)).toContain("dawmain_guide");
   });
@@ -81,13 +83,14 @@ describe("dawmain_guide for ChatGPT", () => {
   });
 
   it("a call is told from everything else by its body", () => {
-    expect(callsHiddenTool(JSON.stringify(call))).toBe(true);
-    expect(callsHiddenTool(JSON.stringify([list, call]))).toBe(true);
-    expect(callsHiddenTool(JSON.stringify(list))).toBe(false);
-    expect(callsHiddenTool(JSON.stringify({ ...call, params: { name: "ns_search", arguments: { query: "dawmain_guide" } } }))).toBe(false);
-    expect(callsHiddenTool("not json")).toBe(false);
-    expect(callsHiddenTool("")).toBe(false);
-    expect(callsHiddenTool("null")).toBe(false);
+    expect(callsHiddenTool(JSON.stringify(call), GUIDE_TO_HIDE)).toBe(true);
+    expect(callsHiddenTool(JSON.stringify([list, call]), GUIDE_TO_HIDE)).toBe(true);
+    expect(callsHiddenTool(JSON.stringify(list), GUIDE_TO_HIDE)).toBe(false);
+    expect(callsHiddenTool(JSON.stringify({ ...call, params: { name: "ns_search", arguments: { query: "dawmain_guide" } } }), GUIDE_TO_HIDE)).toBe(false);
+    expect(callsHiddenTool("not json", GUIDE_TO_HIDE)).toBe(false);
+    expect(callsHiddenTool("", GUIDE_TO_HIDE)).toBe(false);
+    expect(callsHiddenTool("null", GUIDE_TO_HIDE)).toBe(false);
+    expect(callsHiddenTool(JSON.stringify(call), [])).toBe(false);
   });
 });
 

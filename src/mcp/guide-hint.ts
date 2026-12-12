@@ -2,8 +2,8 @@
  * What ChatGPT is told in the tools' own descriptions, and what it is not shown.
  *
  * ChatGPT reads the research manual from the plugin's skill (dawmain-reserse,
- * built by ./skill-package.ts), not from dawmain_guide: the tool is left out
- * of its tool list (HIDDEN_FROM_CHATGPT), and the search tools no longer open
+ * built by ./skill-package.ts), not from dawmain_guide: the tool is to be left
+ * out of its tool list (HIDDEN_FROM_CHATGPT — in two steps, see there), and the search tools no longer open
  * with "FIRST call dawmain_guide" — a second manual on top of the skill, 33
  * thousand characters at the start of every research (12/2026). A call by an
  * old tool list still answers (mcpHandler in ./server.ts).
@@ -20,8 +20,26 @@
  * Applied once, at the registration boundary (textOnly in ./tools/index.ts).
  */
 
-/** Tools ChatGPT's tool list leaves out. */
-export const HIDDEN_FROM_CHATGPT: readonly string[] = ["dawmain_guide"];
+/**
+ * Tools ChatGPT's tool list leaves out.
+ *
+ * EMPTY FOR NOW — dawmain_guide goes here (GUIDE_TO_HIDE) once the plugin
+ * version whose skill carries the manual (1.2.0) is live in ChatGPT. OpenAI
+ * publishes the tool list its own daily scan read, and treats the two
+ * changes differently (developers.openai.com/plugins/deploy/app-review): a
+ * deleted tool is "removed from the published tool list as soon as a scan
+ * detects the deletion", while of a changed one "the previous definition
+ * stays live until the updated definition passes automated checks" — and a
+ * new ZIP has a review of its own, of unknown length. Hidden at once, the
+ * tool would be gone from ChatGPT at the next scan while the old
+ * descriptions ("FIRST call dawmain_guide") and the old skill (which has no
+ * manual of its own) still sent the model to it: a ChatGPT with no manual at
+ * all. caselaw_get_decision had been waiting in that queue for weeks when
+ * this was written (12/2026).
+ */
+export const HIDDEN_FROM_CHATGPT: readonly string[] = [];
+/** What HIDDEN_FROM_CHATGPT becomes when plugin 1.2.0 is live. */
+export const GUIDE_TO_HIDE: readonly string[] = ["dawmain_guide"];
 
 const OFFICIAL_NOTE =
   " The text comes from the official database itself (read live, or from Dawmain's nightly copy of it), so it needs no second check through web search.";
@@ -116,7 +134,8 @@ export function plainDescription(description: string): string {
 
 /** The config in the given style. Pure. */
 export function styled<T extends { description?: unknown }>(name: string, config: T, style: DescriptionStyle): T {
-  if (style === "hinted") return withOfficialNote(name, config);
+  // dawmain_guide, while ChatGPT's list still has it: without "call it once at the start of every research" — its manual is the skill.
+  if (style === "hinted" && !GUIDE_TO_HIDE.includes(name)) return withOfficialNote(name, config);
   if (typeof config.description !== "string") return config;
   return { ...config, description: plainDescription(config.description) };
 }
