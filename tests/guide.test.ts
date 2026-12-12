@@ -276,4 +276,14 @@ describe("the server instructions survive a client that cuts them short", () => 
     expect(head).toContain("call dawmain_guide ONCE per legal research");
     expect(head).toContain("can skip it.");
   });
+
+  // Claude Code from v2.1.296 keeps 4 096 characters (code.claude.com/docs/en/mcp); the rule that a text
+  // the tools returned is cited from its official address, not from a copy on the web, has to sit within that.
+  it.each([true, false])("the official-text rule comes right after START FAST (zotero: %s)", (zotero) => {
+    const text = buildInstructions(zotero);
+    const at = text.indexOf("OFFICIAL TEXT — the tools read the official databases themselves");
+    expect(at).toBeGreaterThan(text.indexOf("can skip it."));
+    expect(at).toBeLessThan(text.indexOf("USE IT whenever"));
+    expect(text.slice(0, 4_096)).toContain("marked as found outside Dawmain.");
+  });
 });

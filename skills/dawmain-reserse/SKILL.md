@@ -69,6 +69,13 @@ ECLI, § number or URL you did not read out of a tool response in this session. 
 fabricated case number is worse than an admitted gap, and a link you assembled
 yourself will 404 in front of the reader.
 
+**The official text, not a copy of it.** The tools read the official databases
+themselves (e-Sbírka, the courts, InfoCuria, EUR-Lex, psp.cz), so a text they returned
+needs no second check through web search, and its source is the address the tool gave —
+never a republication of the same text (zakonyprolidi.cz, kurzy.cz, a law firm's
+blog). What the tools do not hold (news, commentary) may come from the web; mark it in
+the answer as found outside Dawmain.
+
 **Every decision gets all four: citace, bod, spisová značka, odkaz.** No exception,
 whether it carries the argument or is mentioned in passing:
 
