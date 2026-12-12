@@ -8,6 +8,10 @@ import { pendingCounts } from "@/src/files/db/documents";
 import { envOnlyMode } from "@/src/files/guards";
 import { zoteroConfigured } from "@/src/zotero/config";
 import { callerFromCtx } from "../caller";
+import { GATED_SECTIONS, TOPICS, skillBody, type GatedSource, type Topic } from "../manual-parts";
+
+// The parts with no server dependency live in ../manual-parts.ts (the plugin's skill is built from them too).
+export { GATED_SECTIONS, TOPICS, skillBody, type GatedSource, type Topic };
 
 /**
  * The research manual, served by the connector itself (core first, source references on request — see TOPICS): the same
@@ -39,12 +43,6 @@ export const SKILL_MAX_CHARS = 80_000;
 /** Where the same file is downloadable — the fallback named when the function cannot read it. */
 export const SKILL_URL = "https://dawmain.davidzavada.cz/dawmain-reserse.md";
 
-/** The skill's body without its YAML front matter (name and description are the installer's, not the reader's). Pure — unit-tested. */
-export function skillBody(markdown: string): string {
-  const m = /^---\r?\n[\s\S]*?\r?\n---\r?\n/.exec(markdown);
-  return (m ? markdown.slice(m[0].length) : markdown).trim();
-}
-
 let cached: Promise<string> | undefined;
 
 /** The skill body, read once per warm instance (the file is immutable within a deployment). */
@@ -60,14 +58,6 @@ export function loadSkill(root = process.cwd()): Promise<string> {
 export function resetSkillCache(): void {
   cached = undefined;
 }
-
-/** The gated sources of the manual: the heading its section starts with, and what the note calls it. */
-export const GATED_SECTIONS = {
-  files: { heading: "## Vlastní soubory (files_*)", label: "Vlastní soubory (files_*)" },
-  zotero: { heading: "## Zotero (zotero_*)", label: "Zotero (zotero_*)" },
-  ukaz: { heading: "## Doktrína (literatura)", label: "doktrína — UKAŽ (doctrine_*)" },
-} as const;
-export type GatedSource = keyof typeof GATED_SECTIONS;
 
 /**
  * The manual without the sections of the sources in `off`, and with a note
@@ -116,26 +106,6 @@ export function tailorManual(body: string, off: GatedSource[], opts: { emptyLibr
 export const STALE_TOOLS_NOTE =
   "If this manual names a tool or parameter your tool list lacks, the list is old: use what you have (the old *_get_decision names still answer) and tell the user once to reconnect the Dawmain connector.";
 
-/**
- * The source references of the manual: a section each, served apart as
- * `dawmain_guide {topics: [...]}`. They are field tables and operators of one
- * source — needed only once the model digs into that source, and half of the
- * manual. Serving them up front made the first answer ~16k tokens the model
- * read and weighed before its first search; the core alone is what every
- * research needs. Headings are pinned to SKILL.md in tests/guide.test.ts.
- */
-export const TOPICS = {
-  esbirka: { heading: "## e-Sbírka", label: "e-Sbírka — finding an act, its versions and wording" },
-  psp: { heading: "## Poslanecká sněmovna", label: "sněmovní tisky, důvodová zpráva, the legislative process" },
-  ns: { heading: "## Nejvyšší soud", label: "Nejvyšší soud — fields, categories and search operators" },
-  nss: { heading: "## NSS: pole", label: "NSS — fields, the applied-provision citator, rozšířený senát, krajské soudy" },
-  us: { heading: "## ÚS (NALUS)", label: "Ústavní soud — fields, nálezy, abstract review" },
-  justice: { heading: "## Obecné soudy", label: "obecné soudy (rozhodnuti.justice.cz) — fields, court codes, appeals" },
-  infosoud: { heading: "## infoSoud", label: "infoSoud — the course of a case: právní moc, appeals, how to read the record" },
-  sdeu: { heading: "## SDEU (InfoCuria)", label: "SDEU — fields, languages, judgments vs opinions" },
-  sk: { heading: "## Slovensko", label: "Slovak law (slov-lex.sk) — only when the user names Slovakia" },
-} as const;
-export type Topic = keyof typeof TOPICS;
 const TOPIC_NAMES = Object.keys(TOPICS) as Topic[];
 
 /** Where the `## ` section starting with `heading` runs in `text`: [start, end), or null. Pure. */

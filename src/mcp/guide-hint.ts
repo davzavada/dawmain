@@ -1,32 +1,45 @@
 /**
- * The pointer to dawmain_guide in the search tools' own descriptions.
+ * What ChatGPT is told in the tools' own descriptions, and what it is not shown.
  *
- * The research manual (dawmain_guide, the dawmain-reserse skill) is what
- * makes the model research well: the brief, query craft, reading decisions
- * whole, citing. Claude follows the server instructions that tell it to read
- * the manual first; ChatGPT follows them far less reliably, which is why the
- * website used to ask ChatGPT users to upload the skill by hand. A tool's
- * description is what every client puts in front of the model whenever it
- * considers calling the tool, so the pointer goes there: in front of the
- * description of every tool that starts a search, never on the ones that only
- * read a hit (they come after a search) or on dawmain_guide itself.
+ * ChatGPT reads the research manual from the plugin's skill (dawmain-reserse,
+ * built by ./skill-package.ts), not from dawmain_guide: the tool is left out
+ * of its tool list (HIDDEN_FROM_CHATGPT), and the search tools no longer open
+ * with "FIRST call dawmain_guide" — a second manual on top of the skill, 33
+ * thousand characters at the start of every research (12/2026). A call by an
+ * old tool list still answers (mcpHandler in ./server.ts).
  *
- * Applied once, at the registration boundary (textOnly in ./tools/index.ts),
- * so a new `*_search` tool is covered without anyone remembering it.
+ * A tool's description is what ChatGPT has in front of it when it decides
+ * its first step, before it read any manual — and in that first step it ran
+ * its own web search next to the Dawmain tools and then showed only the web
+ * pages as sources (zakonyprolidi.cz for a statute Dawmain had read from
+ * e-Sbírka). So the one fact that bears on that decision sits there: the tool
+ * reads the official database itself. It says what the tool is, not which
+ * other tool to use — OpenAI's guidelines do not let a plugin steer the
+ * model away from other tools.
+ *
+ * Applied once, at the registration boundary (textOnly in ./tools/index.ts).
  */
 
-const GUIDE_FIRST =
-  "FIRST, once per conversation: call dawmain_guide (the research manual) in the same turn as your first searches — not as a separate step before them; searching without it gives worse results. ";
+/** Tools ChatGPT's tool list leaves out. */
+export const HIDDEN_FROM_CHATGPT: readonly string[] = ["dawmain_guide"];
+
+const OFFICIAL_NOTE =
+  " The text comes from the official database itself (read live, or from Dawmain's nightly copy of it), so it needs no second check through web search.";
 
 /** Whether `name` is a tool that starts a search. */
 export function isSearchTool(name: string): boolean {
   return /_search$/.test(name);
 }
 
-/** The config with the pointer in front of its description, for a search tool; anything else is returned as it is. Pure. */
-export function withGuideHint<T extends { description?: unknown }>(name: string, config: T): T {
-  if (!isSearchTool(name) || typeof config.description !== "string" || config.description.startsWith(GUIDE_FIRST)) return config;
-  return { ...config, description: GUIDE_FIRST + config.description };
+/** Whether `name` reads an official database — not the user's own documents or library, a library catalogue, or the server itself. */
+export function readsOfficialSource(name: string): boolean {
+  return !/^(dawmain|files|zotero|doctrine)_/.test(name);
+}
+
+/** The config with the note closing its description, for a tool that reads an official database; anything else is returned as it is. Pure. */
+export function withOfficialNote<T extends { description?: unknown }>(name: string, config: T): T {
+  if (!readsOfficialSource(name) || typeof config.description !== "string" || config.description.endsWith(OFFICIAL_NOTE)) return config;
+  return { ...config, description: config.description + OFFICIAL_NOTE };
 }
 
 /**
@@ -40,8 +53,8 @@ export function withGuideHint<T extends { description?: unknown }>(name: string,
  * lives in the server instructions, which Claude follows.
  *
  * "hinted" — ChatGPT, which follows the server instructions far less
- * reliably: the descriptions as the tool files write them, plus the pointer
- * to dawmain_guide in front of every search tool (withGuideHint).
+ * reliably: the descriptions as the tool files write them, and the note that
+ * a tool reads the official database itself (withOfficialNote).
  */
 export type DescriptionStyle = "plain" | "hinted";
 
@@ -103,7 +116,7 @@ export function plainDescription(description: string): string {
 
 /** The config in the given style. Pure. */
 export function styled<T extends { description?: unknown }>(name: string, config: T, style: DescriptionStyle): T {
-  if (style === "hinted") return withGuideHint(name, config);
+  if (style === "hinted") return withOfficialNote(name, config);
   if (typeof config.description !== "string") return config;
   return { ...config, description: plainDescription(config.description) };
 }

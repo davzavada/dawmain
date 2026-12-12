@@ -18,14 +18,14 @@
  * Added at the registration boundary (textOnly in ./tools/index.ts) and only
  * in the ChatGPT style: every other client ignores the keys, and Claude's
  * tool list stays exactly what its directory review saw. A test pins the list
- * to the registered tools, so a new tool cannot ship without its two lines.
+ * to the tools ChatGPT is shown (dawmain_guide is not among them,
+ * ./guide-hint.ts), so a new tool cannot ship without its two lines.
  */
 
 export const STATUS_MAX_CHARS = 64;
 
 /** Tool name → [while it runs, after it finished]. */
 export const TOOL_STATUS: Readonly<Record<string, readonly [invoking: string, invoked: string]>> = {
-  dawmain_guide: ["Načítám návod k rešerši…", "Návod k rešerši načten"],
   dawmain_ping: ["Ověřuji spojení s Dawmainem…", "Kontrola spojení dokončena"],
   dawmain_probe_sources: ["Ověřuji dostupnost databází…", "Kontrola databází dokončena"],
 
