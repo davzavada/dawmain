@@ -26,7 +26,7 @@ function registered(style: DescriptionStyle): Array<{ name: string; meta: Record
 }
 
 describe("tool status lines for ChatGPT", () => {
-  it("every registered tool has both, and the list names no tool that is gone", () => {
+  it("every tool ChatGPT is shown has both, and the list names no tool that is gone", () => {
     const tools = registered("hinted");
     expect(tools.length).toBeGreaterThan(30);
     for (const t of tools) {

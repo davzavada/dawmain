@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "dawmain",
-  "version": "1.1.4",
+  "version": "1.2.0",
   "description": "Czech and EU legal research in the official databases: statutes, case law and explanatory reports, every decision cited with a link. Slovak law on request.",
   "author": {
     "name": "David Závada",
@@ -49,8 +49,8 @@
             {
               "description": "Supreme Court case law on a provision of the Civil Code",
               "prompt": "Najdi rozhodnutí Nejvyššího soudu k odpovědnosti za škodu z provozu dopravního prostředku podle § 2927 občanského zákoníku.",
-              "tools_triggered": "dawmain_guide, caselaw_search, caselaw_get_decision",
-              "expected_behavior": "Calls dawmain_guide, searches the decisions citing § 2927 (caselaw_search, possibly ns_search), reads at least one decision and answers in Czech with Supreme Court decisions that apply § 2927, not ones that only mention it, each cited by its spisová značka with a link to the official text."
+              "tools_triggered": "caselaw_search, caselaw_get_decision",
+              "expected_behavior": "Searches the decisions citing § 2927 (caselaw_search, possibly ns_search), reads at least one decision and answers in Czech with Supreme Court decisions that apply § 2927, not ones that only mention it, each cited by its spisová značka with a link to the official text."
             },
             {
               "description": "Current wording of a statutory provision",
@@ -61,19 +61,19 @@
             {
               "description": "Constitutional Court case law",
               "prompt": "Jak Ústavní soud posuzuje právo na spravedlivý proces při nepřipuštění dovolání? Najdi nálezy.",
-              "tools_triggered": "dawmain_guide, us_search, caselaw_get_decision",
+              "tools_triggered": "us_search, caselaw_get_decision",
               "expected_behavior": "Searches NALUS, reads relevant nálezy and summarises the court's own reasoning (not the complainant's submissions), citing sp. zn. with links to nalus.usoud.cz."
             },
             {
               "description": "EU law and CJEU case law",
               "prompt": "Najdi rozsudky Soudního dvora EU k pojmu správce osobních údajů podle čl. 4 bodu 7 GDPR.",
-              "tools_triggered": "dawmain_guide, sdeu_search, sdeu_get_document",
+              "tools_triggered": "sdeu_search, sdeu_get_document",
               "expected_behavior": "Searches InfoCuria/EUR-Lex, returns CJEU judgments with case numbers and ECLI and links to the official text."
             },
             {
               "description": "Legislative history of a Czech act",
               "prompt": "Co říká důvodová zpráva k novele, která do zákoníku práce zavedla práci na dálku v roce 2023?",
-              "tools_triggered": "dawmain_guide, psp_search, psp_get_tisk, psp_get_text",
+              "tools_triggered": "psp_search, psp_get_tisk, psp_get_text",
               "expected_behavior": "Finds sněmovní tisk 423/0 of the 9th period (act 281/2023 Sb.) on psp.cz, reads the explanatory report and summarises what it says about remote work, with a link."
             }
           ],
@@ -98,7 +98,7 @@
       },
       "publication": {
         "countries": [],
-        "release_notes": "Status lines that show which database is being read while a tool runs. The skill now says that texts come from the official databases and are cited from there."
+        "release_notes": "The research manual now ships in the skill (with a reference file per source) instead of being fetched by a tool call at the start of every research; the dawmain_guide tool is no longer listed. Status lines show which database is being read."
       }
     }
   }

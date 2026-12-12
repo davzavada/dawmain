@@ -2,7 +2,7 @@ import { createMcpHandler } from "mcp-handler";
 import { appEnvironment, productionOrigin } from "@/src/runtime";
 import { zoteroConfigured } from "@/src/zotero/config";
 import { DEFAULT_ORIGIN, SERVER_NAME, SERVER_VERSION, serverBranding } from "./config";
-import type { DescriptionStyle } from "./guide-hint";
+import { HIDDEN_FROM_CHATGPT, type DescriptionStyle } from "./guide-hint";
 import { registerAllTools } from "./tools";
 
 /**
@@ -26,7 +26,35 @@ import { registerAllTools } from "./tools";
  * are not registered either (src/mcp/tools/index.ts), and instructions that
  * name absent tools would send the model after them in every research.
  */
-export function buildInstructions(zotero: boolean): string {
+export function buildInstructions(zotero: boolean, style: DescriptionStyle = "plain"): string {
+  const text = plainInstructions(zotero);
+  if (style === "plain") return text;
+  let skilled = text;
+  for (const [from, to] of SKILL_INSTRUCTIONS) skilled = skilled.split(from).join(to);
+  return skilled;
+}
+
+/**
+ * What the instructions say about dawmain_guide, and what ChatGPT reads in
+ * its place: its manual is the dawmain-reserse skill of the plugin, and the
+ * tool is not in its list (./guide-hint.ts). Each `from` must occur in the
+ * plain instructions (a test checks it), so a reworded sentence cannot keep
+ * sending ChatGPT after a tool it does not have.
+ */
+export const SKILL_INSTRUCTIONS: ReadonlyArray<readonly [from: string, to: string]> = [
+  ["by their full listed names: dawmain_guide, caselaw_search,", "by their full listed names: caselaw_search,"],
+  [
+    "3. MANUAL — call dawmain_guide ONCE per legal research, in the SAME turn as your first wide searches, not as a step of its own. It returns the core manual (brief, query craft, reading and citation rules, the memo); each source's field reference comes with dawmain_guide {topics: [...]} in the same turn as the first in-depth search of that source. A lookup that needs no research (one § by number, one decision by sp. zn., the state of one case in infoSoud) can skip it.",
+    "3. MANUAL — the research manual is the dawmain-reserse skill of the Dawmain plugin (brief, query craft, reading and citation rules, the memo): follow it. Each source's field reference is a file in the skill's references/ folder, read in the same turn as the first in-depth search of that source. A lookup that needs no research (one § by number, one decision by sp. zn., the state of one case in infoSoud) can skip it.",
+  ],
+  [
+    "The first lines of dawmain_guide say which this connection has: search exactly those",
+    "The last line of a search answer says which this account has: search exactly those",
+  ],
+  ["in the turn after you read that note, next to your reading — and never call one it lists as unavailable.", "in the turn after you read that line, next to your reading — and call none that no answer named, unless the user asks for their own documents or library."],
+];
+
+function plainInstructions(zotero: boolean): string {
   const z = (text: string): string => (zotero ? text : "");
   return `Czech, Slovak & EU legal research server: the official databases, read live or from a nightly mirror — plus, with Pro and a personal sign-in, the user's own documents (Vlastní soubory)${z(" and Zotero library")}.
 
@@ -118,7 +146,7 @@ function handlerFor(style: DescriptionStyle): (request: Request) => Promise<Resp
     },
     {
       serverInfo: SERVER_INFO,
-      instructions: INSTRUCTIONS,
+      instructions: buildInstructions(ZOTERO, style),
       verboseLogs: appEnvironment() !== "production",
     },
   );
@@ -136,6 +164,41 @@ export function isChatGpt(request: Request): boolean {
   return /\b(openai|chatgpt)\b/i.test(request.headers.get("user-agent") ?? "");
 }
 
-/** The MCP server: plain tool descriptions, or the hinted ones for ChatGPT (src/mcp/guide-hint.ts); calls by a retired tool name are rewritten before it, in the route (./legacy-tools.ts). */
-export const mcpHandler = (request: Request): Promise<Response> =>
-  (isChatGpt(request) ? hintedHandler : plainHandler)(request);
+/** Whether a JSON-RPC body (one message or a batch) calls a tool ChatGPT's list leaves out. Pure. */
+export function callsHiddenTool(body: string): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return false;
+  }
+  return (Array.isArray(parsed) ? parsed : [parsed]).some((message) => {
+    if (!message || typeof message !== "object") return false;
+    const rpc = message as { method?: unknown; params?: { name?: unknown } };
+    return rpc.method === "tools/call" && typeof rpc.params?.name === "string" && HIDDEN_FROM_CHATGPT.includes(rpc.params.name);
+  });
+}
+
+/**
+ * The MCP server: plain tool descriptions, or the hinted ones for ChatGPT
+ * (src/mcp/guide-hint.ts); calls by a retired tool name are rewritten before
+ * it, in the route (./legacy-tools.ts).
+ *
+ * ChatGPT's own tool list has no dawmain_guide, but a conversation opened
+ * before that, and the tool list OpenAI keeps until it has reviewed the new
+ * one, still call it: such a call is answered by the server that has the
+ * tool. The body is read from a clone — the verified caller travels on the
+ * request object itself, so the request is handed on as it came.
+ */
+export const mcpHandler = async (request: Request): Promise<Response> => {
+  const chatGpt = isChatGpt(request);
+  const body = request.method === "POST" ? await request.clone().text().catch(() => "") : "";
+  // Which tool list a client was given: OpenAI publishes the list its own scan read, and whether that scan
+  // identifies itself like ChatGPT's calls do is not documented — the log is how it is told (12/2026).
+  if (/"method"\s*:\s*"tools\/list"/.test(body)) {
+    const agent = (request.headers.get("user-agent") ?? "").replace(/[^\x20-\x7e]/g, "?").slice(0, 120);
+    console.info(`mcp tools/list: ${chatGpt ? "ChatGPT" : "plain"} list for "${agent}"`);
+  }
+  if (!chatGpt) return plainHandler(request);
+  return (callsHiddenTool(body) ? plainHandler : hintedHandler)(request);
+};

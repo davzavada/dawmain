@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { MODEL_INSTRUCTIONS, isSearchTool, plainDescription, withGuideHint, type DescriptionStyle } from "@/src/mcp/guide-hint";
+import { HIDDEN_FROM_CHATGPT, MODEL_INSTRUCTIONS, isSearchTool, plainDescription, readsOfficialSource, withOfficialNote, type DescriptionStyle } from "@/src/mcp/guide-hint";
 import { isChatGpt } from "@/src/mcp/server";
 import { registerAllTools } from "@/src/mcp/tools";
+import { registerGuide } from "@/src/mcp/tools/guide";
 import type { McpServer } from "@modelcontextprotocol/server";
 
 /**
- * Every tool that starts a search points at dawmain_guide in its own
- * description (ChatGPT does not follow the server instructions as reliably as
- * Claude). Pinned on the real registrations, so a new *_search tool is
- * covered or this fails.
+ * ChatGPT reads its manual from the plugin's skill: dawmain_guide is not in
+ * its tool list and no description sends it there. What its descriptions add
+ * instead is that a tool reads the official database itself. Pinned on the
+ * real registrations.
  */
 
 function registered(zotero: boolean, style: DescriptionStyle = "hinted"): Array<{ name: string; description: string }> {
@@ -22,24 +23,55 @@ function registered(zotero: boolean, style: DescriptionStyle = "hinted"): Array<
   return seen;
 }
 
-describe("dawmain_guide pointer", () => {
-  it("is in front of every search tool's description, and only there", () => {
-    const tools = registered(true);
-    const searches = tools.filter((t) => isSearchTool(t.name));
-    expect(searches.map((t) => t.name).sort()).toEqual(
-      ["caselaw_search", "doctrine_search", "esbirka_search", "eurlex_search", "files_search", "justice_search", "ns_search", "nss_search", "psp_search", "sdeu_search", "sk_judikatura_search", "sk_lp_search", "sk_predpis_search", "us_search", "zotero_search"].sort(),
-    );
-    for (const t of searches) expect(t.description.startsWith("FIRST, once per conversation: call dawmain_guide"), t.name).toBe(true);
-    for (const t of tools.filter((t) => !isSearchTool(t.name))) expect(t.description.startsWith("FIRST, once per conversation"), t.name).toBe(false);
+/** dawmain_guide's description as its file writes it (ChatGPT's list does not carry it). */
+function guideSource(): string {
+  let description = "";
+  registerGuide({
+    registerTool(_name: string, config: { description?: string }) {
+      description = config.description ?? "";
+    },
+  } as unknown as McpServer);
+  return description;
+}
+
+const NOTE = "so it needs no second check through web search.";
+
+describe("ChatGPT's tool list", () => {
+  it("has no dawmain_guide and no pointer to it, while every other client keeps the tool", () => {
+    const hinted = registered(true);
+    expect(HIDDEN_FROM_CHATGPT).toEqual(["dawmain_guide"]);
+    expect(hinted.map((t) => t.name)).not.toContain("dawmain_guide");
+    for (const t of hinted) expect(t.description, t.name).not.toMatch(/dawmain_guide/);
+    const plain = registered(true, "plain");
+    expect(plain.map((t) => t.name)).toContain("dawmain_guide");
+    expect(plain.map((t) => t.name).filter((name) => name !== "dawmain_guide")).toEqual(hinted.map((t) => t.name));
   });
 
-  it("is added once and leaves other tools and descriptions alone", () => {
-    const once = withGuideHint("ns_search", { description: "Search NS." });
-    expect(withGuideHint("ns_search", once)).toBe(once);
-    const read = { description: "Read a decision." };
-    expect(withGuideHint("caselaw_get_decision", read)).toBe(read);
+  it("says of every tool that reads an official database that it does, and of no other", () => {
+    const tools = registered(true);
+    const official = tools.filter((t) => readsOfficialSource(t.name));
+    expect(official.length).toBeGreaterThan(25);
+    for (const t of official) expect(t.description.endsWith(NOTE), t.name).toBe(true);
+    const others = tools.filter((t) => !readsOfficialSource(t.name));
+    expect(others.map((t) => t.name).sort()).toEqual(
+      ["dawmain_ping", "dawmain_probe_sources", "doctrine_get_record", "doctrine_search", "files_get_document", "files_list", "files_search", "zotero_cite", "zotero_get_item", "zotero_get_text", "zotero_list", "zotero_save", "zotero_search"].sort(),
+    );
+    for (const t of others) expect(t.description.includes(NOTE), t.name).toBe(false);
+  });
+
+  it("the note is added once and leaves other tools and descriptions alone", () => {
+    const once = withOfficialNote("ns_search", { description: "Search NS." });
+    expect(once.description.endsWith(NOTE)).toBe(true);
+    expect(withOfficialNote("ns_search", once)).toBe(once);
+    const own = { description: "Search the user's documents." };
+    expect(withOfficialNote("files_search", own)).toBe(own);
     const noText = {};
-    expect(withGuideHint("ns_search", noText)).toBe(noText);
+    expect(withOfficialNote("ns_search", noText)).toBe(noText);
+  });
+
+  it("search tools are told apart by their name", () => {
+    expect(isSearchTool("caselaw_search")).toBe(true);
+    expect(isSearchTool("caselaw_get_decision")).toBe(false);
   });
 });
 
@@ -49,7 +81,7 @@ describe("dawmain_guide pointer", () => {
  * requirement. The guidance stays in the server instructions.
  */
 describe("plain descriptions", () => {
-  const BANNED = /FIRST, once per conversation|without asking|never ask the user|Call it ONCE|in the same turn as your first/i;
+  const BANNED = /web search|without asking|never ask the user|Call it ONCE|in the same turn as your first/i;
 
   it("carry no model instructions, while the hinted ones keep them", () => {
     const plain = registered(true, "plain");
@@ -60,17 +92,17 @@ describe("plain descriptions", () => {
   });
 
   it("every replaced sentence still occurs in the sources", () => {
-    const all = registered(true, "hinted").map((t) => t.description).join("\n");
+    const all = [...registered(true, "hinted").map((t) => t.description), guideSource()].join("\n");
     for (const [from] of MODEL_INSTRUCTIONS) expect(all.includes(from), from.slice(0, 60)).toBe(true);
   });
 
-  it("only the instructions change: plain = hinted without the pointer, minus those sentences", () => {
-    const hinted = registered(true, "hinted");
-    const plain = registered(true, "plain");
-    hinted.forEach((t, i) => {
-      const source = t.description.replace(/^FIRST, once per conversation: call dawmain_guide[^.]*\. /, "");
-      expect(plain[i].description).toBe(plainDescription(source));
-    });
+  it("only the instructions change: plain = hinted without the note, minus those sentences", () => {
+    const plain = new Map(registered(true, "plain").map((t) => [t.name, t.description]));
+    for (const t of registered(true, "hinted")) {
+      const source = t.description.endsWith(NOTE) ? t.description.slice(0, t.description.lastIndexOf(" The text comes from the official database itself")) : t.description;
+      expect(plain.get(t.name), t.name).toBe(plainDescription(source));
+    }
+    expect(plain.get("dawmain_guide")).toBe(plainDescription(guideSource()));
   });
 
   it("ChatGPT is told apart by its User-Agent", () => {

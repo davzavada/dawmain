@@ -22,7 +22,8 @@ import { registerDoctrine } from "./doctrine";
 import { registerFiles } from "./files";
 import { registerZotero } from "./zotero";
 import { zoteroConfigured } from "@/src/zotero/config";
-import { styled, type DescriptionStyle } from "../guide-hint";
+import { HIDDEN_FROM_CHATGPT, isSearchTool, readsOfficialSource, styled, type DescriptionStyle } from "../guide-hint";
+import { GATED_SECTIONS, sourcesFor, type GatedSource } from "./guide";
 import { withInvocationStatus } from "../tool-status";
 import { trackToolCall } from "../usage";
 import { admitToolCall, dailyLimitRefusal } from "../daily-limit";
@@ -190,6 +191,51 @@ export function withAnnotationTitle<T extends { title?: unknown; annotations?: u
   return { ...config, annotations: { title: config.title, ...annotations } };
 }
 
+/** The search tool a research opens an own source with. */
+const OWN_SEARCH: Record<GatedSource, string> = { files: "files_search", zotero: "zotero_search", ukaz: "doctrine_search" };
+
+/**
+ * The last line of a search answer for an account that has own sources
+ * (Vlastní soubory, Zotero, UKAŽ), or null for one that has none. Pure.
+ *
+ * Most accounts have none of the three, and a model that does not know calls
+ * all of them in every research, to be refused three times. dawmain_guide
+ * says which the account has in its first lines — but ChatGPT reads its
+ * manual from the plugin's skill, the same text for every account, and a
+ * Claude that skipped the manual for a quick question never saw the note.
+ * The server knows the caller on every call, so the searches of the official
+ * sources say it themselves: one line, and only where there is something to
+ * say. Without it the model is told to leave those tools alone.
+ */
+export function ownSourcesLine(off: readonly GatedSource[]): string | null {
+  const on = (Object.keys(GATED_SECTIONS) as GatedSource[]).filter((source) => !off.includes(source));
+  if (!on.length) return null;
+  const named = on.map((source) => `${GATED_SECTIONS[source].label.replace(/\s*\(.*\)$/, "")} (${OWN_SEARCH[source]})`).join(", ");
+  return `[Own sources on this account: ${named} — search ${on.length > 1 ? "them" : "it"} too, in your next turn.]`;
+}
+
+/** Whether `name` is a search of an official source: the answers that carry the own-sources line. */
+export function carriesOwnSourcesLine(name: string): boolean {
+  return isSearchTool(name) && readsOfficialSource(name) && !name.startsWith("sk_");
+}
+
+/** The own-sources line for this call, looked up while the tool runs (one lookup a minute per account, shared with the sources' own gates); null where none belongs. */
+function ownSourcesFor(name: string, ctx: unknown): Promise<string | null> | null {
+  if (!carriesOwnSourcesLine(name)) return null;
+  // The answer itself matters more than the line: a failed lookup leaves it out.
+  return sourcesFor(ctx).then(
+    (sources) => ownSourcesLine(sources.off),
+    () => null,
+  );
+}
+
+/** The result with the line as its last text; an error, or a result without a line, as it is. */
+export async function withOwnSources(result: ToolResult, pending: Promise<string | null> | null): Promise<ToolResult> {
+  if (!pending || result.isError || !Array.isArray(result.content)) return result;
+  const line = await pending;
+  return line ? { ...result, content: [...result.content, { type: "text", text: line }] } : result;
+}
+
 function textOnly(server: McpServer, style: DescriptionStyle): McpServer {
   return {
     registerTool(name: string, config: ToolConfig, handler: ToolHandler) {
@@ -213,9 +259,11 @@ function textOnly(server: McpServer, style: DescriptionStyle): McpServer {
           const startedAt = Date.now();
           const waited = startedAt - callStartedAt();
           // Every tool's requests to the mirror (caselaw_citations too) count against the account's share of its connections.
-          const { structuredContent: _dropped, ...result } = await withinBudget(name, () =>
+          const ownSources = ownSourcesFor(name, args[1]);
+          const { structuredContent: _dropped, ...answered } = await withinBudget(name, () =>
             withMirrorAccount(mirrorAccountOf(args[1]), () => routed(name, handler, args)),
           );
+          const result = await withOwnSources(answered, ownSources);
           console.info(`mcp tool ${name}: ${Date.now() - startedAt} ms (waited ${waited} ms before it)${result.isError ? " error" : ""}`);
           return result;
         },
@@ -251,7 +299,9 @@ function registrations(zotero: boolean, style: DescriptionStyle): Registration[]
     } as unknown as McpServer, style);
     for (const register of registrars) register(recorder);
     if (zotero) registerZotero(recorder);
-    recorded.set(key, (list = acc));
+    // ChatGPT reads its manual from the plugin's skill: dawmain_guide is not in its list (../guide-hint.ts).
+    list = style === "hinted" ? acc.filter(([name]) => !HIDDEN_FROM_CHATGPT.includes(name)) : acc;
+    recorded.set(key, list);
   }
   return list;
 }
