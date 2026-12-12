@@ -23,6 +23,7 @@ import { registerFiles } from "./files";
 import { registerZotero } from "./zotero";
 import { zoteroConfigured } from "@/src/zotero/config";
 import { styled, type DescriptionStyle } from "../guide-hint";
+import { withInvocationStatus } from "../tool-status";
 import { trackToolCall } from "../usage";
 import { admitToolCall, dailyLimitRefusal } from "../daily-limit";
 import { mirrorConfigured, withMirrorAccount } from "@/src/sources/mirror";
@@ -193,7 +194,9 @@ function textOnly(server: McpServer, style: DescriptionStyle): McpServer {
   return {
     registerTool(name: string, config: ToolConfig, handler: ToolHandler) {
       const { outputSchema: _structured, ...bare } = config;
-      const rest = withAnnotationTitle(styled(name, bare, style));
+      const described = withAnnotationTitle(styled(name, bare, style));
+      // ChatGPT alone reads the status lines it shows while a tool runs (../tool-status.ts).
+      const rest = style === "hinted" ? withInvocationStatus(name, described) : described;
       // A method call on the real server — registerTool relies on `this`.
       return (server as unknown as { registerTool: (...args: unknown[]) => unknown }).registerTool(
         name,
