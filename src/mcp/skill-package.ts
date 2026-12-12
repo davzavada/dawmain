@@ -108,7 +108,8 @@ export function referencesIndex(): string {
     "\n\nThe user's own sources — most accounts have none of them. The answer of a search names the ones this account has in its last line; " +
     "read the file of a source and call its tools only then, or when the user asks for their own documents or library:\n\n" +
     indexOf(OWN_REFERENCES) +
-    "\n"
+    "\n\nA tool or a parameter this manual names may be missing from your tool list: a new one waits for the platform's review, and reconnecting does not bring it. " +
+    "Work with the tools you have, never invent a call, and say in the answer what could not be searched or read because of it.\n"
   );
 }
 

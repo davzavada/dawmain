@@ -33,7 +33,8 @@ describe("tool status lines for ChatGPT", () => {
       expect(typeof t.meta?.[INVOKING], t.name).toBe("string");
       expect(typeof t.meta?.[INVOKED], t.name).toBe("string");
     }
-    expect(Object.keys(TOOL_STATUS).sort()).toEqual(tools.map((t) => t.name).sort());
+    // The list covers every registered tool — dawmain_guide too, whether ChatGPT's list still shows it or not.
+    expect(Object.keys(TOOL_STATUS).sort()).toEqual(registered("plain").map((t) => t.name).sort());
   });
 
   it("each line fits ChatGPT's limit and reads as a status", () => {

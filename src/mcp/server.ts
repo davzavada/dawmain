@@ -165,7 +165,8 @@ export function isChatGpt(request: Request): boolean {
 }
 
 /** Whether a JSON-RPC body (one message or a batch) calls a tool ChatGPT's list leaves out. Pure. */
-export function callsHiddenTool(body: string): boolean {
+export function callsHiddenTool(body: string, hidden: readonly string[] = HIDDEN_FROM_CHATGPT): boolean {
+  if (!hidden.length) return false;
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);
@@ -175,7 +176,7 @@ export function callsHiddenTool(body: string): boolean {
   return (Array.isArray(parsed) ? parsed : [parsed]).some((message) => {
     if (!message || typeof message !== "object") return false;
     const rpc = message as { method?: unknown; params?: { name?: unknown } };
-    return rpc.method === "tools/call" && typeof rpc.params?.name === "string" && HIDDEN_FROM_CHATGPT.includes(rpc.params.name);
+    return rpc.method === "tools/call" && typeof rpc.params?.name === "string" && hidden.includes(rpc.params.name);
   });
 }
 

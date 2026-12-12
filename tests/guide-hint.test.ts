@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HIDDEN_FROM_CHATGPT, MODEL_INSTRUCTIONS, isSearchTool, plainDescription, readsOfficialSource, withOfficialNote, type DescriptionStyle } from "@/src/mcp/guide-hint";
+import { GUIDE_TO_HIDE, HIDDEN_FROM_CHATGPT, MODEL_INSTRUCTIONS, isSearchTool, plainDescription, readsOfficialSource, withOfficialNote, type DescriptionStyle } from "@/src/mcp/guide-hint";
 import { isChatGpt } from "@/src/mcp/server";
 import { registerAllTools } from "@/src/mcp/tools";
 import { registerGuide } from "@/src/mcp/tools/guide";
@@ -37,14 +37,21 @@ function guideSource(): string {
 const NOTE = "so it needs no second check through web search.";
 
 describe("ChatGPT's tool list", () => {
-  it("has no dawmain_guide and no pointer to it, while every other client keeps the tool", () => {
+  it("points no tool at dawmain_guide; the tool itself leaves the list once the skill is live", () => {
     const hinted = registered(true);
-    expect(HIDDEN_FROM_CHATGPT).toEqual(["dawmain_guide"]);
-    expect(hinted.map((t) => t.name)).not.toContain("dawmain_guide");
-    for (const t of hinted) expect(t.description, t.name).not.toMatch(/dawmain_guide/);
     const plain = registered(true, "plain");
+    // Two steps (HIDDEN_FROM_CHATGPT in src/mcp/guide-hint.ts): listed until plugin 1.2.0 is live, then hidden.
+    expect(GUIDE_TO_HIDE).toEqual(["dawmain_guide"]);
+    for (const name of HIDDEN_FROM_CHATGPT) expect(GUIDE_TO_HIDE).toContain(name);
+    expect(hinted.map((t) => t.name)).toEqual(plain.map((t) => t.name).filter((name) => !HIDDEN_FROM_CHATGPT.includes(name)));
     expect(plain.map((t) => t.name)).toContain("dawmain_guide");
-    expect(plain.map((t) => t.name).filter((name) => name !== "dawmain_guide")).toEqual(hinted.map((t) => t.name));
+    for (const t of hinted.filter((t) => t.name !== "dawmain_guide")) expect(t.description, t.name).not.toMatch(/dawmain_guide/);
+    // While it is listed, its description no longer asks to be called at the start of every research.
+    const guide = hinted.find((t) => t.name === "dawmain_guide");
+    if (guide) {
+      expect(guide.description).toBe(plainDescription(guideSource()));
+      expect(guide.description).not.toMatch(/Call it ONCE/);
+    }
   });
 
   it("says of every tool that reads an official database that it does, and of no other", () => {
@@ -52,7 +59,7 @@ describe("ChatGPT's tool list", () => {
     const official = tools.filter((t) => readsOfficialSource(t.name));
     expect(official.length).toBeGreaterThan(25);
     for (const t of official) expect(t.description.endsWith(NOTE), t.name).toBe(true);
-    const others = tools.filter((t) => !readsOfficialSource(t.name));
+    const others = tools.filter((t) => !readsOfficialSource(t.name) && t.name !== "dawmain_guide");
     expect(others.map((t) => t.name).sort()).toEqual(
       ["dawmain_ping", "dawmain_probe_sources", "doctrine_get_record", "doctrine_search", "files_get_document", "files_list", "files_search", "zotero_cite", "zotero_get_item", "zotero_get_text", "zotero_list", "zotero_save", "zotero_search"].sort(),
     );
@@ -98,7 +105,7 @@ describe("plain descriptions", () => {
 
   it("only the instructions change: plain = hinted without the note, minus those sentences", () => {
     const plain = new Map(registered(true, "plain").map((t) => [t.name, t.description]));
-    for (const t of registered(true, "hinted")) {
+    for (const t of registered(true, "hinted").filter((t) => t.name !== "dawmain_guide")) {
       const source = t.description.endsWith(NOTE) ? t.description.slice(0, t.description.lastIndexOf(" The text comes from the official database itself")) : t.description;
       expect(plain.get(t.name), t.name).toBe(plainDescription(source));
     }
