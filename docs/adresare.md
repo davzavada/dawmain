@@ -1,7 +1,8 @@
 # Dawmain v adresářích Claude a ChatGPT
 
 Jeden zdroj, dvě podání. Obojí stojí na stejném MCP serveru
-(`https://dawmain.davidzavada.cz/api/mcp`), stejném logu a stejném skillu.
+(`https://dawmain.davidzavada.cz/api/mcp`), stejném logu a stejných skillech
+(`dawmain-reserse` pro rešerši, `dawmain-setup` jako kontrola připojení po instalaci).
 
 | Co | Kde v repu |
 | --- | --- |
