@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "dawmain",
-  "version": "1.1.0",
-  "description": "Czech and EU legal research with live queries into the official databases; Slovak law on request.",
+  "version": "1.1.3",
+  "description": "Czech and EU legal research in the official databases: statutes, case law and explanatory reports, every decision cited with a link. Slovak law on request.",
   "author": {
     "name": "David Závada",
     "url": "https://dawmain.davidzavada.cz"
@@ -22,7 +22,7 @@
       "interface": {
         "displayName": "Dawmain",
         "shortDescription": "Rešerše českého a EU práva",
-        "longDescription": "Dawmain je nekomerční nástroj pro rešerši českého a unijního práva. Rozhodnutí Nejvyššího soudu, Nejvyššího správního soudu a Ústavního soudu prohledává ve vlastní kopii, kterou každou noc doplňuje: u každého rozhodnutí zná soudce a senát, výsledek řízení a řetězec instancí, takže jde hledat i podle soudce nebo podle toho, jak věc skončila. Ostatní zdroje čte živě: e-Sbírka (předpisy v aktuálním i historickém znění), sněmovní tisky s důvodovou zprávou, rozhodnutí obecných soudů, infoSoud (průběh řízení podle spisové značky), Soudní dvůr EU (InfoCuria), EUR-Lex a katalog UKAŽ Univerzity Karlovy pro odbornou literaturu; na požádání i slovenské předpisy, judikaturu včetně Ústavného súdu SR a legislativní procesy (Slov-Lex). Každý výsledek nese veřejný odkaz na oficiální zdroj, takže odpověď jde ověřit a citovat.\n\nAsistent si na začátku rešerše vyžádá aktuální rešeršní návod (dawmain_guide), položí dotazy jazykem soudů, přečte rozhodnutí, na která se spoléhá, celá, a napíše memo – otázka, odpověď, argumentace – s citací každého pramene v textu.\n\nPřihlášení stačí e-mailem. Účtům, kterým to správce zpřístupní, umí hledat i ve vlastních nahraných dokumentech a v jejich knihovně Zotero.",
+        "longDescription": "Dawmain je nekomerční nástroj pro právní rešerše. ChatGPT s ním hledá v judikatuře a právních předpisech a každé rozhodnutí cituje s odkazem do oficiální databáze, kde si ho ověříte.\n\nJudikatura: Nejvyšší soud, Nejvyšší správní soud a Ústavní soud jedním dotazem, k tomu obecné soudy a Soudní dvůr EU. Hledat jde i podle soudce nebo podle výsledku řízení.\nPředpisy: české zákony z e-Sbírky a unijní právo z EUR-Lexu, i ve znění účinném k datu, které určíte.\nÚmysl zákonodárce: sněmovní tisky a důvodové zprávy z Poslanecké sněmovny.\nStav řízení: infoSoud podle spisové značky.\nSlovensko: předpisy a judikatura, když se na ně zeptáte.\n\nJe zdarma, přihlásíte se e-mailem.",
         "developerName": "David Závada",
         "category": "Education & Research",
         "capabilities": [],
@@ -37,9 +37,10 @@
         ],
         "brandColor": "#241A49",
         "brandColorDark": "#FFB547",
-        "logo": "./assets/logo.png"
+        "logo": "./assets/logo.png",
+        "composerIcon": "./assets/logo.png"
       },
-      "onboardingSkill": "./skills/dawmain-reserse/SKILL.md",
+      "onboardingSkill": "./skills/dawmain-setup/SKILL.md",
       "review": {
         "commerce": false,
         "demo_recording_url": "__DEMO_RECORDING_URL__",
@@ -49,7 +50,7 @@
               "description": "Supreme Court case law on a provision of the Civil Code",
               "prompt": "Najdi rozhodnutí Nejvyššího soudu k odpovědnosti za škodu z provozu dopravního prostředku podle § 2927 občanského zákoníku.",
               "tools_triggered": "dawmain_guide, caselaw_search, caselaw_get_decision",
-              "expected_behavior": "Calls dawmain_guide, searches the decisions citing § 2927 (caselaw_search, possibly ns_search), reads at least one decision and answers in Czech citing each decision by its spisová značka with a link to rozhodnuti.nsoud.cz."
+              "expected_behavior": "Calls dawmain_guide, searches the decisions citing § 2927 (caselaw_search, possibly ns_search), reads at least one decision and answers in Czech with Supreme Court decisions that apply § 2927, not ones that only mention it, each cited by its spisová značka with a link to the official text."
             },
             {
               "description": "Current wording of a statutory provision",
@@ -61,7 +62,7 @@
               "description": "Constitutional Court case law",
               "prompt": "Jak Ústavní soud posuzuje právo na spravedlivý proces při nepřipuštění dovolání? Najdi nálezy.",
               "tools_triggered": "dawmain_guide, us_search, caselaw_get_decision",
-              "expected_behavior": "Searches NALUS, reads relevant nálezy and summarises the court's view, citing sp. zn. with links to nalus.usoud.cz."
+              "expected_behavior": "Searches NALUS, reads relevant nálezy and summarises the court's own reasoning (not the complainant's submissions), citing sp. zn. with links to nalus.usoud.cz."
             },
             {
               "description": "EU law and CJEU case law",
@@ -72,8 +73,8 @@
             {
               "description": "Legislative history of a Czech act",
               "prompt": "Co říká důvodová zpráva k novele, která do zákoníku práce zavedla práci na dálku v roce 2023?",
-              "tools_triggered": "psp_search, psp_get_tisk, psp_get_text",
-              "expected_behavior": "Finds the sněmovní tisk of the 2023 amendment on psp.cz, reads the explanatory report and summarises it with a link."
+              "tools_triggered": "dawmain_guide, psp_search, psp_get_tisk, psp_get_text",
+              "expected_behavior": "Finds sněmovní tisk 423/0 of the 9th period (act 281/2023 Sb.) on psp.cz, reads the explanatory report and summarises what it says about remote work, with a link."
             }
           ],
           "negative": [
@@ -97,7 +98,7 @@
       },
       "publication": {
         "countries": [],
-        "release_notes": "Decisions of the Czech supreme courts are searched in Dawmain's own nightly copy, with judges, outcome and the chain of instances; new: infoSoud case progress and decisions of the Slovak Constitutional Court."
+        "release_notes": "Search by judge and by outcome, case status from infoSoud, decisions of the Slovak Constitutional Court. A setup check after installation and a shorter description."
       }
     }
   }

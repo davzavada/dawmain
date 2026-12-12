@@ -80,8 +80,9 @@ V Claude stačí
 [tento odkaz](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Dawmain&connectorUrl=https%3A%2F%2Fdawmain.davidzavada.cz%2Fapi%2Fmcp):
 otevře okno „Přidat vlastní konektor“ s vyplněným názvem i adresou, které jen
 potvrdíte. Ručně: **Nastavení → Konektory → Přidat vlastní konektor** a vložit
-adresu výše. V ChatGPT je Dawmain plugin: **Pluginy**, hledat „Dawmain“,
-**Připojit** (návod na [webu](https://dawmain.davidzavada.cz/#chatgpt)).
+adresu výše. V ChatGPT je Dawmain
+[plugin](https://chatgpt.com/plugins/plugin_asdk_app_6b057f78a0808191905833a8d015646d):
+otevřít a **Připojit** (návod na [webu](https://dawmain.davidzavada.cz/#chatgpt)).
 
 Po přidání konektoru se otevře přihlášení - stačí registrace e-mailem.
 
