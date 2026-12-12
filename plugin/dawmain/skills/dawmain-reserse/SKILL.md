@@ -1,6 +1,6 @@
 ---
 name: dawmain-reserse
-description: Czech, Slovak and EU legal research through the Dawmain connector (e-Sbírka, sněmovní tisky, NS, NSS, ÚS, obecné soudy, infoSoud, SDEU, EUR-Lex, UKAŽ; Slov-Lex on request), ending in an answer or memo that cites every authority with its link. Use it for ANY question whose answer turns on Czech or EU law, even everyday ones naming no statute: "je možné / lze / smím / musím", "je to platné", "co mi hrozí, když", "jak postupovat" about smlouva, podpis, plná moc, výpověď, lhůta, nájem, pracovní poměr, GDPR, dědictví, firma, úřad. Also "právní rešerše", "co na to judikatura", "najdi judikaturu k § X", "platí ještě", "je to pravomocné", "co říká zákon o", "důvodová zpráva", "co na to doktrína", EU transposition ("který zákon transponuje směrnici 2004/48"), and Slovak law when the user names Slovakia ("na Slovensku", "Z. z.", "NS SR", CZ/SK comparison). Not for law of other countries.
+description: Legal research in Czech and EU law through the Dawmain connector (statutes, case law, explanatory reports, case status), every authority cited with its link. Use it for any question whose answer turns on Czech or EU law, including everyday ones that name no statute ("je to platné?", "smím…?", "co mi hrozí, když…", "jak postupovat" about smlouva, výpověď, nájem, lhůta, GDPR, dědictví), for "najdi judikaturu k § X", "co říká zákon o", "důvodová zpráva", "je to pravomocné", and for Slovak law when the user names Slovakia. Not for the law of other countries.
 ---
 
 # Rešerše přes Dawmain
