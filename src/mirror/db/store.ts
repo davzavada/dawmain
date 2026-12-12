@@ -276,11 +276,24 @@ export async function writeCursor(db: Queryable, source: MirrorSource, cursor: u
   );
 }
 
+/** A listing unit (a search range, a day, a view) that did not come back whole: the decisions behind it may be missing. */
+export interface CoverageGap {
+  unit: string;
+  reason: string;
+}
+
+/** The most gaps one run keeps (a broken source would otherwise write thousands). */
+export const MAX_RUN_GAPS = 200;
+
 export interface RunCounts {
   fetched: number;
   changed: number;
   failed: number;
+  /** Listing units that came back short (migration 0023); absent = the run lists nothing. */
+  gaps?: CoverageGap[];
 }
+
+const gapsJson = (counts: RunCounts) => JSON.stringify((counts.gaps ?? []).slice(0, MAX_RUN_GAPS));
 
 export type RunMode = "backfill" | "sync" | "reindex" | "retry" | "raw";
 
@@ -294,17 +307,18 @@ export async function startRun(db: Queryable, source: MirrorSource, mode: RunMod
 
 /** Counts so far of a run still going — `mirror status` shows progress of a days-long backfill. */
 export async function updateRun(db: Queryable, id: number, counts: RunCounts): Promise<void> {
-  await db.query("UPDATE mirror.sync_run SET fetched = $2, changed = $3, failed = $4 WHERE id = $1", [
+  await db.query("UPDATE mirror.sync_run SET fetched = $2, changed = $3, failed = $4, gaps = $5::jsonb WHERE id = $1", [
     id,
     counts.fetched,
     counts.changed,
     counts.failed,
+    gapsJson(counts),
   ]);
 }
 
 export async function finishRun(db: Queryable, id: number, counts: RunCounts, error: string | null): Promise<void> {
   await db.query(
-    "UPDATE mirror.sync_run SET finished_at = now(), fetched = $2, changed = $3, failed = $4, error = $5 WHERE id = $1",
-    [id, counts.fetched, counts.changed, counts.failed, error?.slice(0, 2000) ?? null],
+    "UPDATE mirror.sync_run SET finished_at = now(), fetched = $2, changed = $3, failed = $4, error = $5, gaps = $6::jsonb WHERE id = $1",
+    [id, counts.fetched, counts.changed, counts.failed, error?.slice(0, 2000) ?? null, gapsJson(counts)],
   );
 }

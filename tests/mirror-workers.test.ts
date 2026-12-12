@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import type { Db } from "@/src/mirror/db/client";
-import { COOL_DOWN_AFTER, COOL_DOWN_MS, GIVE_UP_AFTER_COOL_DOWNS, SourceUnreachable, fetchAndStore } from "@/src/mirror/crawl/workers";
+import { COOL_DOWN_AFTER, COOL_DOWN_MS, GIVE_UP_AFTER_COOL_DOWNS, SourceUnreachable, fetchAndStore, reportGap } from "@/src/mirror/crawl/workers";
 import { Pacer, SourceStopped } from "@/src/mirror/http";
 import type { DecisionRecord } from "@/src/mirror/types";
 import { createMirrorTestDb } from "./helpers/mirror-db";
@@ -188,5 +188,21 @@ describe("fetchAndStore", () => {
     );
     await expect(run).rejects.toBeInstanceOf(SourceStopped);
     expect(fetched).toEqual(["S1", "S2"]); // F5 was stored by the first test; S3, S4 never asked
+  });
+});
+
+describe("reportGap", () => {
+  it("logs the gap and keeps one entry per unit", () => {
+    const lines: string[] = [];
+    const ctx = { log: (line: string) => lines.push(line), gaps: [] as Array<{ unit: string; reason: string }> };
+    reportGap(ctx, "nss", "2024-03-12", "38 řádků z 40");
+    reportGap(ctx, "nss", "2024-03-13", "0 řádků z 5");
+    reportGap(ctx, "nss", "2024-03-12", "39 řádků z 40");
+    expect(ctx.gaps).toEqual([
+      { unit: "2024-03-12", reason: "39 řádků z 40" },
+      { unit: "2024-03-13", reason: "0 řádků z 5" },
+    ]);
+    expect(lines[0]).toBe("nss: MEZERA VE VÝČTU 2024-03-12 — 38 řádků z 40");
+    expect(() => reportGap({ log: () => undefined }, "us", "2024-01-01", "x")).not.toThrow();
   });
 });
