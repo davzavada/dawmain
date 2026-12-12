@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the ZIP for OpenAI's plugin portal (platform.openai.com/plugins):
-# plugin.json and mcp.json from plugin/openai, the logo and the skill from
+# plugin.json and mcp.json from plugin/openai, the logo and the skills from
 # the Claude plugin in plugin/dawmain, so both listings share one source.
 # Usage: DEMO_RECORDING_URL=https://... scripts/build-openai-plugin.sh [out.zip]
 # Without DEMO_RECORDING_URL the field is left out (a draft for the portal's
@@ -10,7 +10,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$root/dist/dawmain-openai-plugin.zip}"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/assets" "$stage/skills/dawmain-reserse" "$(dirname "$out")"
+mkdir -p "$stage/assets" "$(dirname "$out")"
 if [ -n "${DEMO_RECORDING_URL:-}" ]; then
   sed "s|__DEMO_RECORDING_URL__|$DEMO_RECORDING_URL|" "$root/plugin/openai/plugin.json" > "$stage/plugin.json"
 else
@@ -20,7 +20,11 @@ fi
 python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$stage/plugin.json"
 cp "$root/plugin/openai/mcp.json" "$stage/mcp.json"
 cp "$root/plugin/dawmain/logo.png" "$stage/assets/logo.png"
-cp "$root/plugin/dawmain/skills/dawmain-reserse/SKILL.md" "$stage/skills/dawmain-reserse/SKILL.md"
+cp -r "$root/plugin/dawmain/skills" "$stage/skills"
 rm -f "$out"
-(cd "$stage" && zip -qrX "$out" plugin.json mcp.json assets skills)
+if command -v zip >/dev/null; then
+  (cd "$stage" && zip -qrX "$out" plugin.json mcp.json assets skills)
+else
+  (cd "$stage" && python3 -m zipfile -c "$out" plugin.json mcp.json assets skills)
+fi
 echo "$out"

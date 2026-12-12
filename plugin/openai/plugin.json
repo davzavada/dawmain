@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "dawmain",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Czech and EU legal research in the official databases: statutes, case law and explanatory reports, every decision cited with a link. Slovak law on request.",
   "author": {
     "name": "David Závada",
@@ -37,9 +37,10 @@
         ],
         "brandColor": "#241A49",
         "brandColorDark": "#FFB547",
-        "logo": "./assets/logo.png"
+        "logo": "./assets/logo.png",
+        "composerIcon": "./assets/logo.png"
       },
-      "onboardingSkill": "./skills/dawmain-reserse/SKILL.md",
+      "onboardingSkill": "./skills/dawmain-setup/SKILL.md",
       "review": {
         "commerce": false,
         "demo_recording_url": "__DEMO_RECORDING_URL__",
@@ -49,7 +50,7 @@
               "description": "Supreme Court case law on a provision of the Civil Code",
               "prompt": "Najdi rozhodnutí Nejvyššího soudu k odpovědnosti za škodu z provozu dopravního prostředku podle § 2927 občanského zákoníku.",
               "tools_triggered": "dawmain_guide, caselaw_search, caselaw_get_decision",
-              "expected_behavior": "Calls dawmain_guide, searches the decisions citing § 2927 (caselaw_search, possibly ns_search), reads at least one decision and answers in Czech citing each decision by its spisová značka with a link to rozhodnuti.nsoud.cz."
+              "expected_behavior": "Calls dawmain_guide, searches the decisions citing § 2927 (caselaw_search, possibly ns_search), reads at least one decision and answers in Czech with Supreme Court decisions that apply § 2927, not ones that only mention it, each cited by its spisová značka with a link to the official text."
             },
             {
               "description": "Current wording of a statutory provision",
@@ -61,7 +62,7 @@
               "description": "Constitutional Court case law",
               "prompt": "Jak Ústavní soud posuzuje právo na spravedlivý proces při nepřipuštění dovolání? Najdi nálezy.",
               "tools_triggered": "dawmain_guide, us_search, caselaw_get_decision",
-              "expected_behavior": "Searches NALUS, reads relevant nálezy and summarises the court's view, citing sp. zn. with links to nalus.usoud.cz."
+              "expected_behavior": "Searches NALUS, reads relevant nálezy and summarises the court's own reasoning (not the complainant's submissions), citing sp. zn. with links to nalus.usoud.cz."
             },
             {
               "description": "EU law and CJEU case law",
@@ -72,8 +73,8 @@
             {
               "description": "Legislative history of a Czech act",
               "prompt": "Co říká důvodová zpráva k novele, která do zákoníku práce zavedla práci na dálku v roce 2023?",
-              "tools_triggered": "psp_search, psp_get_tisk, psp_get_text",
-              "expected_behavior": "Finds the sněmovní tisk of the 2023 amendment on psp.cz, reads the explanatory report and summarises it with a link."
+              "tools_triggered": "dawmain_guide, psp_search, psp_get_tisk, psp_get_text",
+              "expected_behavior": "Finds sněmovní tisk 423/0 of the 9th period (act 281/2023 Sb.) on psp.cz, reads the explanatory report and summarises what it says about remote work, with a link."
             }
           ],
           "negative": [
@@ -97,7 +98,7 @@
       },
       "publication": {
         "countries": [],
-        "release_notes": "Search by judge and by outcome, case status from infoSoud, decisions of the Slovak Constitutional Court. Shorter description."
+        "release_notes": "Search by judge and by outcome, case status from infoSoud, decisions of the Slovak Constitutional Court. A setup check after installation and a shorter description."
       }
     }
   }
