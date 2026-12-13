@@ -8,6 +8,7 @@
  *                       [--quarters 2004Q2 (us)] [--months 2024-03 (nss)] [--days 2025-03-12 (justice)]
  *                                                   without --quarters: from the cursor to today
  *   npx tsx scripts/mirror.ts reindex --source us   rebuild chunks and dissents from the stored text (no network)
+ *   npx tsx scripts/mirror.ts dates [--source ns] [--dry-run]  the signature date of decisions the source gave no date (no network)
  *   npx tsx scripts/mirror.ts citations [--source us]  own keys and cited decisions from the stored chunks (no network)
  *   npx tsx scripts/mirror.ts structure [--source us]  sections, numbered paragraphs, headings and výroky from the stored text (no network);
  *                                                      decisions whose sections came out otherwise are stale for outcomes, judges and contested
@@ -42,6 +43,7 @@ import { finishRun, startRun, updateRun, type RunCounts, type RunMode } from "..
 import { reindexSource } from "../src/mirror/reindex";
 import { backfillCitations } from "../src/mirror/citations";
 import { backfillStructure } from "../src/mirror/structure-db";
+import { datesFromText } from "../src/mirror/signed-date";
 import { provisionsSource } from "../src/mirror/provisions";
 import { judgesSource, refreshJudgeNames, type JudgesOptions } from "../src/mirror/judges-db";
 import { contestedSource } from "../src/mirror/contested-db";
@@ -185,6 +187,8 @@ async function runSync(args: string[]): Promise<number> {
       worst = Math.max(worst, code);
       if (code === EXIT_SOURCE_STOPPED) break; // the source refused us: no retry after a stopped sync
     }
+    // A decision the source gave no date: the date its text was signed (no network).
+    worst = Math.max(worst, await runTracked(source, "reindex", (ctx, counts) => datesFromText(ctx, source, counts)));
     // What the sync brought, read for cited provisions, its judges, its outcome and what it reviews (no network).
     worst = Math.max(worst, await runProvisions(source));
     worst = Math.max(worst, await runJudges(source));
@@ -371,6 +375,14 @@ async function main(argv: string[]): Promise<number> {
       let worst = 0;
       for (const source of (only ? [only] : SYNCED_SOURCES) as MirrorSource[])
         worst = Math.max(worst, await runTracked(source, "reindex", (ctx, counts) => backfillStructure(ctx, source, counts)));
+      return worst;
+    }
+    if (command === "dates") {
+      const only = option(args, "--source");
+      if (only && !(MIRROR_SOURCES as readonly string[]).includes(only)) throw new Error(`unknown source ${only}`);
+      let worst = 0;
+      for (const source of (only ? [only] : SYNCED_SOURCES) as MirrorSource[])
+        worst = Math.max(worst, await runTracked(source, "reindex", (ctx, counts) => datesFromText(ctx, source, counts, { dryRun: args.includes("--dry-run") })));
       return worst;
     }
     if (command === "citations") {

@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import { deriveChunks, findDissents } from "../index";
 import { citationsOf, ownKeys, writeCitations, writeKeys } from "../citations";
 import { structureOf } from "../structure";
+import { withSignatureDate } from "../signed-date";
 import { writeStructure } from "../structure-db";
 import type { DecisionImage, DecisionRecord, MirrorSource, RawDocument } from "../types";
 import type { Db, Queryable } from "./client";
@@ -52,7 +53,8 @@ function withoutNul(record: DecisionRecord): DecisionRecord {
 }
 
 export async function saveDecision(db: Db, input: DecisionRecord, options: { reindex?: boolean } = {}): Promise<SaveResult> {
-  const record = withoutNul(input);
+  // A source that gives no date of decision: the date the text was signed (flagged).
+  const record = withSignatureDate(withoutNul(input));
   const sha = record.text ? textSha256(record.text.body) : null;
   return db.transaction(async (tx) => {
     const { rows } = await tx.query<{ id: string | number; prev_sha: string | null; prev_parser: number | null; inserted: boolean }>(
