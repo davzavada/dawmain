@@ -984,6 +984,9 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
   // An unknown court or nothing naming the decision: the live tool says what is wrong with the call.
   if (!court) return { fallback: "no source the mirror holds" };
   const caseNumber = str(args.case_number);
+  // "23 Cdo" names a senát's decisions, not one to read: the court would not find it either.
+  if (!id && caseNumber && parseCaseNumberPrefix(caseNumber))
+    return text([`"${caseNumber}" is only a part of a spisová značka — it names many decisions, not one. List them newest first with ${court}_search {case_number: "${caseNumber}"} (with date_from or a query beside it), then read one by its id.`], true);
   if (!id && caseNumber) {
     let resolved;
     try {

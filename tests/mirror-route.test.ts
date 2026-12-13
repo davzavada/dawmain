@@ -505,6 +505,10 @@ describe("mirror routing", () => {
     fetchMock.mockClear();
     textOf(await MIRROR_TOOLS.us_search({ case_number: "Pl. ÚS", date_from: "2026-01-01" }));
     expect(Object.fromEntries(new URL(String(fetchMock.mock.calls[0][0])).searchParams)).toMatchObject({ senate: "Pl", registry: "ÚS" });
+    // Reading one decision by a part of a značka says where to list them, without asking anyone.
+    fetchMock.mockClear();
+    expect(textOf(await MIRROR_TOOLS.caselaw_get_decision({ source: "ns", case_number: "23 Cdo" }))).toContain("ns_search {case_number: \"23 Cdo\"}");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("the mirror answers the courts' own filters and any page — the live court only what the mirror holds no data for", async () => {
