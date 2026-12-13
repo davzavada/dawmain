@@ -1,6 +1,6 @@
 "use client";
 
-import { useUser } from "@clerk/nextjs";
+import { useAuth, useUser } from "@clerk/nextjs";
 import { Crown, FileText, Library, LogOut, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -67,30 +67,45 @@ function SignInButton({ className }: { className?: string }) {
  * Whether the signed-in account is an admin named in the deployment settings
  * (GET /api/operator), asked once per page load and per account. Only shows
  * or hides the "Správa" link — the page answers 404 to anyone else.
+ *
+ * The route reads the session cookie, whose token lives one minute: a page
+ * opened after a pause could ask before Clerk renewed it and be told "no"
+ * (or 400 for a handshake). So the token is renewed first (getToken writes
+ * the cookie), and only a clear answer is remembered: a failed check is
+ * asked again the next time the menu mounts.
  */
-let operatorCheck: { userId: string; result: Promise<boolean> } | null = null;
+let operatorCheck: { userId: string; result: Promise<boolean | null> } | null = null;
 
-function useOperator(userId: string | undefined): boolean {
+function useOperator(userId: string | undefined, getToken: () => Promise<string | null>): boolean {
   const [operator, setOperator] = useState(false);
   useEffect(() => {
     if (!userId) return;
     if (operatorCheck?.userId !== userId) {
-      operatorCheck = {
+      const check = {
         userId,
-        result: fetch("/api/operator", { cache: "no-store" })
+        result: getToken()
+          .catch(() => null)
+          .then(() => fetch("/api/operator", { cache: "no-store" }))
           .then((r) => (r.ok ? r.json() : null))
-          .then((body: unknown) => (body as { operator?: unknown } | null)?.operator === true)
-          .catch(() => false),
+          .then((body: unknown) => {
+            const value = (body as { operator?: unknown } | null)?.operator;
+            return typeof value === "boolean" ? value : null;
+          })
+          .catch(() => null),
       };
+      operatorCheck = check;
+      void check.result.then((ok) => {
+        if (ok === null && operatorCheck === check) operatorCheck = null;
+      });
     }
     let live = true;
     void operatorCheck.result.then((ok) => {
-      if (live) setOperator(ok);
+      if (live) setOperator(ok === true);
     });
     return () => {
       live = false;
     };
-  }, [userId]);
+  }, [userId, getToken]);
   return userId ? operator : false;
 }
 
@@ -121,6 +136,7 @@ function Face({ image, initials: text, pro, size }: { image: string | null; init
 /** Only rendered signed in, so inside ClerkProvider. */
 function AccountMenu({ zotero }: { zotero: boolean }) {
   const { user } = useUser();
+  const { getToken } = useAuth();
   const { summary } = useZdroje();
   const hinted = useHintInitials();
   const hintedImage = useHintImage();
@@ -131,7 +147,7 @@ function AccountMenu({ zotero }: { zotero: boolean }) {
   const image = user ? user.imageUrl || null : hintedImage;
   const pro = hasPro(summary);
   // An admin by role (Clerk's public metadata is readable here) or by the deployment's own list (asked once).
-  const listed = useOperator(user?.id);
+  const listed = useOperator(user?.id, getToken);
   const operator = listed || user?.publicMetadata?.role === "admin";
 
   useEffect(() => {
