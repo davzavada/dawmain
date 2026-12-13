@@ -50,3 +50,32 @@ describe("ÚS retry without a stored row", () => {
     expect(record).toMatchObject({ caseNumber: "I. ÚS 1169/26", caseNumbers: ["I. ÚS 1169/26"], decidedOn: "2026-07-07" });
   });
 });
+
+describe("NS sync", () => {
+  it("asks the court from the first hit of the window on (Domino Start=1), so none is skipped", async () => {
+    const { syncSource } = await import("@/src/mirror/sync");
+    const { vi } = await import("vitest");
+    const page = readFileSync(path.join(__dirname, "fixtures", "ns-search-results.html"), "utf8");
+    const starts: string[] = [];
+    const documents: string[] = [];
+    const logs: string[] = [];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (/WebSearch\/[0-9A-F]{32}/i.test(url.pathname)) {
+        documents.push(url.pathname.split("/").pop()!);
+        return new Response("gone", { status: 404 });
+      }
+      starts.push(url.searchParams.get("Start") ?? new URLSearchParams(url.search.replace(/^\?[^&]*&?/, "")).get("Start") ?? url.search);
+      return new Response(page, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+    });
+    try {
+      const counts = { fetched: 0, changed: 0, failed: 0 };
+      await syncSource({ db, pacer: new Pacer(0), log: (line) => void logs.push(line), sleep: async () => undefined }, "ns", { concurrency: 1, now: new Date("2026-12-13T02:30:00Z") }, counts);
+      // Domino's Start is 1-based: the window is read from its first hit (the old loop began at Start=2).
+      expect(starts[0]).toBe("1");
+      expect(logs.join("\n")).toContain("5 rozhodnutí předaných na web");
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+});

@@ -29,6 +29,8 @@ import { MIRROR_SOURCES, type DecisionType, type MirrorSource } from "../types";
 export const MAX_LIMIT = 50;
 /** Deepest a list may be paged: past it a query is to be narrowed, not walked. */
 export const MAX_OFFSET = 2000;
+/** A listing without words (by date, judge, značka …) is ordered by date and id: it may be paged to its end. */
+export const MAX_LIST_OFFSET = 1_000_000;
 export const EXCERPT_CHARS = 400;
 const RANK_WEIGHTS = "{0.05,0.12,0.2,1.0}";
 /** What a match in the letterhead of a decision is worth beside one in its výrok or reasoning, when the excerpt is chosen. */
@@ -175,10 +177,10 @@ function formsOf(input: SearchInput): DecisionType[] | undefined {
   return all.length ? [...new Set(all)] : undefined;
 }
 
-function pageOf(input: SearchInput): { limit: number; offset: number } {
+function pageOf(input: SearchInput, maxOffset = MAX_OFFSET): { limit: number; offset: number } {
   return {
     limit: Math.min(Math.max(1, Math.floor(input.limit ?? 20)), MAX_LIMIT),
-    offset: Math.min(Math.max(0, Math.floor(input.offset ?? 0)), MAX_OFFSET),
+    offset: Math.min(Math.max(0, Math.floor(input.offset ?? 0)), maxOffset),
   };
 }
 
@@ -537,7 +539,7 @@ const LIST_BEFORE_CHARS = 150;
  * the opening of the text.
  */
 async function listDecisions(db: Queryable, input: SearchInput): Promise<SearchResult> {
-  const { limit, offset } = pageOf(input);
+  const { limit, offset } = pageOf(input, MAX_LIST_OFFSET);
   const meta = input.meta ?? {};
   const params: unknown[] = [];
   const where = [

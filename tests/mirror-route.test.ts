@@ -526,6 +526,9 @@ describe("mirror routing", () => {
       court: "Vrchní soud v Praze",
       published_from: "2026-11-01",
     });
+    // A list without words pages past the live form's 900 documents; a search with words is narrowed past 2000.
+    expect(await sent(MIRROR_TOOLS.ns_search({ category: "A", offset: 1500 }))).toMatchObject({ offset: "1500" });
+    expect(textOf(await MIRROR_TOOLS.ns_search({ query: "x", offset: 2500 }))).toContain("narrow it");
     // NSS: the kind of court, the registry, the area, the applied provision in each of its four kinds.
     expect(await sent(MIRROR_TOOLS.nss_search({ query: "x", court: "rozsireny-senat", registry: "Afs", page: 3 }))).toMatchObject({
       court_class: "rozsireny",

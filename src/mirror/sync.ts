@@ -71,11 +71,13 @@ export async function syncSource(ctx: CrawlContext, source: MirrorSource, option
 
   if (source === "ns") {
     const entries: NsEntry[] = [];
-    for (let start = 1; ; start += 100) {
+    // searchNs takes a 0-based offset. Starting at 1 skipped the first hit of the window — in UNID
+    // order, so the same decision run after run: 2 of 368 put online in a month were never fetched (12/2026).
+    for (let offset = 0; ; offset += 100) {
       await ctx.pacer.wait();
-      const page = await searchNs({ publishedFrom: from, publishedTo: to }, start, 100);
+      const page = await searchNs({ publishedFrom: from, publishedTo: to }, offset, 100);
       entries.push(...page.hits.map((h) => ({ unid: h.unid.toUpperCase(), caseNumber: h.caseNumbers[0] ?? null })));
-      if (page.hits.length < 100 || (page.total !== null && start + 99 >= page.total)) break;
+      if (page.hits.length < 100 || (page.total !== null && offset + 100 >= page.total)) break;
     }
     const unique = [...new Map(entries.map((e) => [e.unid, e])).values()];
     ctx.log(`ns: sync ${from}..${to}: ${unique.length} rozhodnutí předaných na web`);

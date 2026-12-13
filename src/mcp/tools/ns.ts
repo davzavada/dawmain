@@ -98,7 +98,7 @@ export function registerNs(server: McpServer): void {
     {
       title: "Nejvyšší soud: search decisions",
       description:
-        "FULL-TEXT search of Czech Supreme Court decisions (civil & criminal law: dovolání, sjednocující stanoviska), with the fields the NS search form exposes: spisová značka (exact), kategorie rozhodnutí A–E, typ rozhodnutí (rozsudek/usnesení/stanovisko), soud, decision date and publication date. The database also carries decisions of LOWER courts — they are in it because they were published in the Sbírka soudních rozhodnutí a stanovisek, so they carry comparable weight; keep them unless the user asked for NS only. Also by the judge who decided (judge, judge_role) and by how the case came out (outcome) — both answered from the Dawmain mirror, with or without a query. Czech queries. Plain words are ALL required (joined with AND, anywhere in the text); \"quoted words\" are an exact phrase; a spisová značka in the query stays one phrase. 'query' also reads operators — AND / OR / NOT, (grouping), a prefix (nájem*), proximity (NEAR within 10 words, SENTENCE 25, PARAGRAPH 120). Full-text results come ordered by RELEVANCE; each hit carries its court and category (A = Sbírka … E = mostly procedural) and how the case came out (odmítnuto, zrušeno …). 'queries' searches up to 3 variants IN PARALLEL and merges them round-robin, so every variant is represented; 'variant_totals' says what each found. case_number matches the značka itself, NOT decisions citing it — to find those, pass the značka as 'query'. A full-text search covers the WHOLE database. Any query addresses at most its first 900 documents — 'matched' reports the true count (under relevance order at most 1000; 'matched_at_least' then marks it as a floor), so narrow with dates, type or category rather than paging deep. Results carry a UNID for caselaw_get_decision (source: ns) (whose 'find' also returns a link that opens scrolled to the found passage — the link to cite). read_top: N also returns excerpt previews of the N best hits (without a query: their výrok).",
+        "FULL-TEXT search of Czech Supreme Court decisions (civil & criminal law: dovolání, sjednocující stanoviska), with the fields the NS search form exposes: spisová značka (exact), kategorie rozhodnutí A–E, typ rozhodnutí (rozsudek/usnesení/stanovisko), soud, decision date and publication date. The database also carries decisions of LOWER courts — they are in it because they were published in the Sbírka soudních rozhodnutí a stanovisek, so they carry comparable weight; keep them unless the user asked for NS only. Also by the judge who decided (judge, judge_role) and by how the case came out (outcome) — both answered from the Dawmain mirror, with or without a query. Czech queries. Plain words are ALL required (joined with AND, anywhere in the text); \"quoted words\" are an exact phrase; a spisová značka in the query stays one phrase. 'query' also reads operators — AND / OR / NOT, (grouping), a prefix (nájem*), proximity (NEAR within 10 words, SENTENCE 25, PARAGRAPH 120). Full-text results come ordered by RELEVANCE; each hit carries its court and category (A = Sbírka … E = mostly procedural) and how the case came out (odmítnuto, zrušeno …). 'queries' searches up to 3 variants IN PARALLEL and merges them round-robin, so every variant is represented; 'variant_totals' says what each found. case_number matches the značka itself, NOT decisions citing it — to find those, pass the značka as 'query'. A full-text search covers the WHOLE database. A list without words (by date, case_number, judge, outcome …) pages to its end; a search with words through its first 2000 hits — narrow it with dates, type or category rather than paging deep. Results carry a UNID for caselaw_get_decision (source: ns) (whose 'find' also returns a link that opens scrolled to the found passage — the link to cite). read_top: N also returns excerpt previews of the N best hits (without a query: their výrok).",
       inputSchema: z.object({
         query: z
           .string()
@@ -142,7 +142,13 @@ export function registerNs(server: McpServer): void {
           ),
         published_to: isoDate.optional().describe("Datum předání na web to (ISO)."),
         limit: z.number().int().min(1).max(100).default(20),
-        offset: z.number().int().min(0).max(899).default(0).describe("Offset within the 900-doc window."),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .max(1_000_000)
+          .default(0)
+          .describe("Hits to skip: a list without words (by date, case_number, judge …) pages to its end; a search with words through its first 2000 hits."),
         read_top: readTopSchema,
       }),
       outputSchema: z.object({
@@ -204,6 +210,11 @@ export function registerNs(server: McpServer): void {
         const variants = uniqueQueries(query, queries);
         assertDateRange("Nejvyšší soud", date_from, date_to);
         assertDateRange("Nejvyšší soud", published_from, published_to, "published");
+        // Answered live (the mirror did not), the NS form reads only its first 900 documents.
+        if (offset >= 900)
+          throw new Error(
+            "The Nejvyšší soud search, asked live, reads only its first 900 documents — narrow the search (dates, type, category) instead of paging deeper.",
+          );
         const keyed: Array<string | undefined> = variants.length ? variants : [undefined];
         const inputFor = (variant: string | undefined) => ({
           query: variant,
