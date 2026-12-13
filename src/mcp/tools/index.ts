@@ -22,7 +22,7 @@ import { registerDoctrine } from "./doctrine";
 import { registerFiles } from "./files";
 import { registerZotero } from "./zotero";
 import { zoteroConfigured } from "@/src/zotero/config";
-import { HIDDEN_FROM_CHATGPT, isSearchTool, readsOfficialSource, styled, type DescriptionStyle } from "../guide-hint";
+import { HIDDEN_FROM_CHATGPT, PROBE_TOOL, isSearchTool, withoutProbeHints, readsOfficialSource, styled, type DescriptionStyle } from "../guide-hint";
 import { GATED_SECTIONS, sourcesFor, type GatedSource } from "./guide";
 import { withInvocationStatus } from "../tool-status";
 import { trackToolCall } from "../usage";
@@ -236,6 +236,19 @@ export async function withOwnSources(result: ToolResult, pending: Promise<string
   return line ? { ...result, content: [...result.content, { type: "text", text: line }] } : result;
 }
 
+/** The result with withoutProbeHints applied to its text items. Pure. */
+export function withoutProbeHintsIn(result: ToolResult): ToolResult {
+  if (!Array.isArray(result.content) || !JSON.stringify(result.content).includes(PROBE_TOOL)) return result;
+  return {
+    ...result,
+    content: result.content.map((item) =>
+      item && typeof item === "object" && (item as { type?: unknown }).type === "text" && typeof (item as { text?: unknown }).text === "string"
+        ? { ...item, text: withoutProbeHints((item as { text: string }).text).trimEnd() }
+        : item,
+    ),
+  };
+}
+
 function textOnly(server: McpServer, style: DescriptionStyle): McpServer {
   return {
     registerTool(name: string, config: ToolConfig, handler: ToolHandler) {
@@ -263,7 +276,9 @@ function textOnly(server: McpServer, style: DescriptionStyle): McpServer {
           const { structuredContent: _dropped, ...answered } = await withinBudget(name, () =>
             withMirrorAccount(mirrorAccountOf(args[1]), () => routed(name, handler, args)),
           );
-          const result = await withOwnSources(answered, ownSources);
+          const owned = await withOwnSources(answered, ownSources);
+          // ChatGPT's list has no dawmain_probe_sources: its answers do not send it there (../guide-hint.ts).
+          const result = style === "hinted" && HIDDEN_FROM_CHATGPT.includes(PROBE_TOOL) ? withoutProbeHintsIn(owned) : owned;
           console.info(`mcp tool ${name}: ${Date.now() - startedAt} ms (waited ${waited} ms before it)${result.isError ? " error" : ""}`);
           return result;
         },

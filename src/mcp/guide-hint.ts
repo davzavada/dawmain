@@ -21,9 +21,18 @@
  */
 
 /**
+ * The source diagnostics: a tool for whoever runs the server, not for a
+ * research. OpenAI held it back as a new tool needing review (12/2026), and a
+ * deleted tool leaves the published list at the next scan, so ChatGPT goes
+ * without it. The error hints that name it are rewritten for ChatGPT
+ * (withoutProbeHints).
+ */
+export const PROBE_TOOL = "dawmain_probe_sources";
+
+/**
  * Tools ChatGPT's tool list leaves out.
  *
- * EMPTY FOR NOW — dawmain_guide goes here (GUIDE_TO_HIDE) once the plugin
+ * dawmain_probe_sources (PROBE_TOOL) now; dawmain_guide goes here (GUIDE_TO_HIDE) once the plugin
  * version whose skill carries the manual (1.2.0) is live in ChatGPT. OpenAI
  * publishes the tool list its own daily scan read, and treats the two
  * changes differently (developers.openai.com/plugins/deploy/app-review): a
@@ -37,9 +46,51 @@
  * all. caselaw_get_decision had been waiting in that queue for weeks when
  * this was written (12/2026).
  */
-export const HIDDEN_FROM_CHATGPT: readonly string[] = [];
+export const HIDDEN_FROM_CHATGPT: readonly string[] = [PROBE_TOOL];
 /** What HIDDEN_FROM_CHATGPT becomes when plugin 1.2.0 is live. */
-export const GUIDE_TO_HIDE: readonly string[] = ["dawmain_guide"];
+export const GUIDE_TO_HIDE: readonly string[] = [PROBE_TOOL, "dawmain_guide"];
+
+/**
+ * A tool's answer with the advice to run dawmain_probe_sources taken out, for
+ * a client whose list does not have it: "Try again in a minute; if it
+ * persists, run dawmain_probe_sources." becomes "Try again in a minute." Pure.
+ */
+export function withoutProbeHints(text: string): string {
+  if (!text.includes(PROBE_TOOL)) return text;
+  return text
+    .split("\n")
+    .map((line) => (line.includes(PROBE_TOOL) ? withoutProbeHint(line) : line))
+    .join("\n");
+}
+
+function withoutProbeHint(text: string): string {
+  const args = String.raw`(?:\s*\([^)]*\)|\s*\{[^}]*\}|\s+with\s+(?:include_raw|discover:\s*true|fetch_url on that address)(?:\s+to\s+[^.;"]*)?|\s+to\s+(?:check|see|capture)\b[^.;"]*)*`;
+  const name = PROBE_TOOL;
+  const capital = /^\W*[A-Z]/.test(text);
+  const cut = (
+    text
+      // "…; dawmain_probe_sources (canary psp) tells whether the site is up."
+      .replace(new RegExp(String.raw`[;,]?\s*(?:or\s+)?${name}${args}\s+tells whether[^.;"]*`, "g"), "")
+      // "run dawmain_probe_sources and update the mapping in …" goes whole; "… and check the case by hand…" keeps what follows "and".
+      .replace(new RegExp(String.raw`\brun\s+${name}${args}\s+and\s+(?:compare|update)\b(?:[^.;"]|\.(?=[\w/]))*`, "gi"), "")
+      .replace(new RegExp(String.raw`\brun\s+${name}${args}\s+and\s+`, "gi"), "")
+      // "if it persists, run dawmain_probe_sources (canary 'nss')" and the like, with what leads into it.
+      .replace(new RegExp(String.raw`(?:[;,]\s*|\s+—\s+|\s*:\s*)?(?:(?:if|when)\b[^.;:"—]*?,?\s+)?\brun\s+${name}${args}`, "gi"), "")
+      .replace(new RegExp(String.raw`[^.;"]*\b${name}\b[^.;"]*[.;]?`, "g"), "")
+      // What the cuts leave behind.
+      .replace(/\s*—\s*;\s*/g, "; ")
+      .replace(/\s*—\s*(?=[.;]|$)/g, "")
+      .replace(/^\s*;\s*/g, "")
+      .replace(/\s*;\s*(?=\.|$)/g, "")
+      .replace(/\s+([.;])/g, "$1")
+      .replace(/\.\s*\./g, ".")
+      .replace(/\.;\s*([a-z])/g, (_m, c: string) => ". " + c.toUpperCase())
+      .replace(/ {2,}/g, " ")
+      .trim()
+  );
+  if (/^\W*$/.test(cut)) return "";
+  return capital ? cut.replace(/^(\W*)([a-z])/, (_m, lead: string, c: string) => lead + c.toUpperCase()) : cut;
+}
 
 const OFFICIAL_NOTE =
   " The text comes from the official database itself (read live, or from Dawmain's nightly copy of it), so it needs no second check through web search.";
