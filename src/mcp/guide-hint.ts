@@ -93,7 +93,7 @@ function withoutProbeHint(text: string): string {
 }
 
 const OFFICIAL_NOTE =
-  " The text comes from the official database itself (read live, or from Dawmain's nightly copy of it), so it needs no second check through web search.";
+  " The text comes from the official database itself, so it needs no checking elsewhere.";
 
 /** Whether `name` is a tool that starts a search. */
 export function isSearchTool(name: string): boolean {

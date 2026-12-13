@@ -34,7 +34,7 @@ function guideSource(): string {
   return description;
 }
 
-const NOTE = "so it needs no second check through web search.";
+const NOTE = "so it needs no checking elsewhere.";
 
 describe("ChatGPT's tool list", () => {
   it("points no tool at dawmain_guide; the tool itself leaves the list once the skill is live", () => {
