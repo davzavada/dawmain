@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { GUIDE_TO_HIDE, HIDDEN_FROM_CHATGPT, MODEL_INSTRUCTIONS, isSearchTool, plainDescription, readsOfficialSource, withOfficialNote, type DescriptionStyle } from "@/src/mcp/guide-hint";
+import { GUIDE_TO_HIDE, HIDDEN_FROM_CHATGPT, MODEL_INSTRUCTIONS, isSearchTool, withoutProbeHints, plainDescription, readsOfficialSource, withOfficialNote, type DescriptionStyle } from "@/src/mcp/guide-hint";
 import { isChatGpt } from "@/src/mcp/server";
-import { registerAllTools } from "@/src/mcp/tools";
+import { registerAllTools, withoutProbeHintsIn } from "@/src/mcp/tools";
 import { registerGuide } from "@/src/mcp/tools/guide";
 import type { McpServer } from "@modelcontextprotocol/server";
 
@@ -41,7 +41,8 @@ describe("ChatGPT's tool list", () => {
     const hinted = registered(true);
     const plain = registered(true, "plain");
     // Two steps (HIDDEN_FROM_CHATGPT in src/mcp/guide-hint.ts): listed until plugin 1.2.0 is live, then hidden.
-    expect(GUIDE_TO_HIDE).toEqual(["dawmain_guide"]);
+    expect(GUIDE_TO_HIDE).toEqual(["dawmain_probe_sources", "dawmain_guide"]);
+    expect(HIDDEN_FROM_CHATGPT).toContain("dawmain_probe_sources");
     for (const name of HIDDEN_FROM_CHATGPT) expect(GUIDE_TO_HIDE).toContain(name);
     expect(hinted.map((t) => t.name)).toEqual(plain.map((t) => t.name).filter((name) => !HIDDEN_FROM_CHATGPT.includes(name)));
     expect(plain.map((t) => t.name)).toContain("dawmain_guide");
@@ -61,7 +62,7 @@ describe("ChatGPT's tool list", () => {
     for (const t of official) expect(t.description.endsWith(NOTE), t.name).toBe(true);
     const others = tools.filter((t) => !readsOfficialSource(t.name) && t.name !== "dawmain_guide");
     expect(others.map((t) => t.name).sort()).toEqual(
-      ["dawmain_ping", "dawmain_probe_sources", "doctrine_get_record", "doctrine_search", "files_get_document", "files_list", "files_search", "zotero_cite", "zotero_get_item", "zotero_get_text", "zotero_list", "zotero_save", "zotero_search"].sort(),
+      ["dawmain_ping", "doctrine_get_record", "doctrine_search", "files_get_document", "files_list", "files_search", "zotero_cite", "zotero_get_item", "zotero_get_text", "zotero_list", "zotero_save", "zotero_search"].sort(),
     );
     for (const t of others) expect(t.description.includes(NOTE), t.name).toBe(false);
   });
@@ -119,5 +120,29 @@ describe("plain descriptions", () => {
     expect(isChatGpt(req("Claude-User"))).toBe(false);
     expect(isChatGpt(req("node"))).toBe(false);
     expect(isChatGpt(req())).toBe(false);
+  });
+});
+
+describe("withoutProbeHints (ChatGPT has no dawmain_probe_sources)", () => {
+  it("takes the advice out and keeps the rest", () => {
+    const cases: [string, string][] = [
+      ["Try again in a minute; if it persists, run dawmain_probe_sources (canary 'nss').", "Try again in a minute."],
+      ["The API changed shape — run dawmain_probe_sources; retrying will not help.", "The API changed shape; retrying will not help."],
+      ["The layout may have changed — run dawmain_probe_sources with include_raw.", "The layout may have changed."],
+      ["Run dawmain_probe_sources.", ""],
+      ["The API has probably changed — run dawmain_probe_sources and check the case by hand on infosoud.gov.cz.", "The API has probably changed — check the case by hand on infosoud.gov.cz."],
+      ["Try again in a minute; dawmain_probe_sources (canary psp) tells whether the site is up.", "Try again in a minute."],
+      ["The search form changed. Run dawmain_probe_sources with discover:true and update the field mapping in src/sources/nss.ts; date-range search may still work.", "The search form changed. Date-range search may still work."],
+      ["psp.cz may have changed tisky.sqw — run dawmain_probe_sources {discover: true} and compare the form with src/sources/psp.ts.", "psp.cz may have changed tisky.sqw."],
+    ];
+    for (const [text, expected] of cases) expect(withoutProbeHints(text)).toBe(expected);
+  });
+
+  it("leaves other lines and other results alone", () => {
+    const text = "Failed.\n\nTry again; if it persists, run dawmain_probe_sources.\n  - kept   as is";
+    expect(withoutProbeHints(text)).toBe("Failed.\n\nTry again.\n  - kept   as is");
+    const untouched = { content: [{ type: "text", text: "no advice here  " }] };
+    expect(withoutProbeHintsIn(untouched)).toBe(untouched);
+    expect(withoutProbeHintsIn({ isError: true, content: [{ type: "text", text: "Failed.\n\nRun dawmain_probe_sources." }] })).toEqual({ isError: true, content: [{ type: "text", text: "Failed." }] });
   });
 });
