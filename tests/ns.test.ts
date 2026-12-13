@@ -25,6 +25,9 @@ describe("parseCaseNumberPrefix", () => {
     expect(parseCaseNumberPrefix(" sp. zn. 29 ICdo ")).toEqual({ senate: "29", registry: "ICdo" });
     expect(parseCaseNumberPrefix("23")).toEqual({ senate: "23", registry: null });
     expect(parseCaseNumberPrefix("Cdo")).toEqual({ senate: null, registry: "Cdo" });
+    expect(parseCaseNumberPrefix("23Cdo")).toEqual({ senate: "23", registry: "Cdo" });
+    expect(parseCaseNumberPrefix("Pl. ÚS")).toEqual({ senate: "Pl", registry: "ÚS" });
+    expect(parseCaseNumberPrefix("iv.ús")).toEqual({ senate: "IV", registry: "ÚS" });
     for (const not of ["23 Cdo 2474/2026", "Cpjn 202/2018", "Pl. ÚS 24/10", "1234", "23 Cdo x", ""]) expect(parseCaseNumberPrefix(not), not).toBeNull();
   });
 });

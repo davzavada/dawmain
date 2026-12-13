@@ -556,6 +556,10 @@ describe("filters outside the index, paging and listings (GET /v1/search)", () =
     expect((await (await get("/v1/search?source=ns&senate=1&registry=Cdo")).json()).total).toBe(0);
     expect((await (await get("/v1/search?source=ns&senate=33&registry=Tdo")).json()).total).toBe(0);
     expect((await get("/v1/search?source=ns&senate=33x")).status).toBe(400);
+    // The Ústavní soud: "I" is not "IV".
+    expect(await ids("source=us&senate=IV&registry=" + encodeURIComponent("ÚS"))).toContain("4-296-24_1");
+    expect(await ids("source=us&senate=I&registry=" + encodeURIComponent("ÚS"))).not.toContain("4-296-24_1");
+    expect(await ids("source=us&senate=I")).toContain("1-10-25_1");
   });
 
   it("refuses a call with nothing to search for and nothing to filter by, and unknown values of the new parameters", async () => {

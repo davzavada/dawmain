@@ -64,8 +64,8 @@ export const META_EXACT_MAX = 20_000;
 
 /** A registry is letters only — it goes into a pattern. */
 export const REGISTRY_RE = /^\p{L}{1,10}$/u;
-/** A senate is digits only — it goes into a pattern. */
-export const SENATE_RE = /^\d{1,3}$/;
+/** A senate is a number, or the ÚS plénum / senát (Pl, I–IV) — it goes into a pattern. */
+export const SENATE_RE = /^(?:\d{1,3}|Pl|IV|I{1,3})$/;
 
 export function hasMeta(f: MetaFilters): boolean {
   return Boolean(f.courtClass || f.registry || f.senate || f.area || f.publishedFrom || f.publishedTo || f.act || f.ownCase || f.inCollection || f.judge || f.outcomes?.length);
@@ -103,8 +103,10 @@ export function metaPredicates(f: MetaFilters, d: string, params: unknown[]): st
     out.push(`${d}.case_number ~* ${bind(pattern)}::text`);
   }
   if (f.senate) {
-    // "23 Cdo 2474/2026": the senate is the number before the registry ("23" is not "123", nor a number/year).
-    out.push(`${d}.case_number ~ ${bind("^" + String(Number(f.senate)) + "[[:space:]]+[^0-9[:space:]]")}::text`);
+    // "23 Cdo 2474/2026", "IV. ÚS 296/24": the senate is what comes before the registry
+    // ("23" is not "123", "I" is not "IV", nor is either a number/year).
+    const pattern = /^\d+$/.test(f.senate) ? `^${Number(f.senate)}[[:space:]]+[^0-9[:space:]]` : `^${f.senate}[.]`;
+    out.push(`${d}.case_number ~ ${bind(pattern)}::text`);
   }
   if (f.area) out.push(`${d}.source_meta->>'Oblast úpravy' ILIKE ${bind("%" + likeEscape(f.area) + "%")}::text`);
   if (f.publishedFrom) out.push(`${d}.published_on >= ${bind(f.publishedFrom)}::date`);

@@ -340,7 +340,7 @@ export function createMirrorApi(options: {
       meta.registry = q.registry.trim();
     }
     if (q.senate) {
-      if (!SENATE_RE.test(q.senate.trim())) throw new BadRequest("senate must be the number of a senát such as 23");
+      if (!SENATE_RE.test(q.senate.trim())) throw new BadRequest("senate must be a senát such as 23, or Pl, I–IV of the Ústavní soud");
       meta.senate = q.senate.trim();
     }
     if (q.area?.trim()) meta.area = q.area.trim().slice(0, 100);

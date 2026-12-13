@@ -501,6 +501,10 @@ describe("mirror routing", () => {
     expect(alone).toMatchObject({ senate: "23", registry: "Cdo" });
     expect(String(fetchMock.mock.calls[0][0])).toContain("/v1/search?");
     expect(await sent(MIRROR_TOOLS.ns_search({ case_number: "23" }))).not.toHaveProperty("registry");
+    fetchMock.mockImplementation(async () => json({ hits: [{ ...HIT, source: "us" }], channel: "ident", terms: [], total: 1 }));
+    fetchMock.mockClear();
+    textOf(await MIRROR_TOOLS.us_search({ case_number: "Pl. ÚS", date_from: "2026-01-01" }));
+    expect(Object.fromEntries(new URL(String(fetchMock.mock.calls[0][0])).searchParams)).toMatchObject({ senate: "Pl", registry: "ÚS" });
   });
 
   it("the mirror answers the courts' own filters and any page — the live court only what the mirror holds no data for", async () => {

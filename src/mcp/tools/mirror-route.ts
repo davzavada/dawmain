@@ -822,7 +822,7 @@ async function courtSearch(name: string, args: Args): Promise<MirrorAnswer> {
   const variants = uniqueQueries(str(args.query), args.queries as string[] | undefined);
   const given = str(args.case_number);
   // "23 Cdo", "23", "Cdo": the senát's or rejstřík's decisions, a listing — not one značka.
-  const prefix = given && spec.court !== "us" ? parseCaseNumberPrefix(given) : null;
+  const prefix = given ? parseCaseNumberPrefix(given) : null;
   const caseNumber = prefix ? undefined : given;
   const own = spec.extra?.(args) ?? {};
   if (typeof own === "string") return { fallback: own };
