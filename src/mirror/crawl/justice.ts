@@ -4,7 +4,7 @@ import { readCursor, writeCursor, type RunCounts } from "../db/store";
 import { keepRaw, pacedFetch } from "../http";
 import { JUSTICE_PARSER_VERSION, justiceUuid, mapJustice, type JusticeListItem } from "../map/justice";
 import type { DecisionRecord } from "../types";
-import { fetchAndStore, spread, type CrawlContext } from "./workers";
+import { fetchAndStore, reportGap, spread, type CrawlContext } from "./workers";
 
 /**
  * justice.cz backfill (v1-plan, zdroj 4) over the ministry's open data, by
@@ -53,7 +53,7 @@ export async function discoverJusticeDay(ctx: CrawlContext, date: string, count:
     if (!body.items?.length || page + 1 >= Number(body.totalPages ?? 0)) break;
   }
   const unique = [...new Map(entries.map((e) => [e.uuid, e])).values()];
-  if (unique.length !== count) ctx.log(`justice: ${date}: ${unique.length} rozhodnutí, den uvádí ${count}`);
+  if (unique.length !== count) reportGap(ctx, "justice", date, `${unique.length} rozhodnutí, den uvádí ${count}`);
   return unique;
 }
 

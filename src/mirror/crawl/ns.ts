@@ -4,7 +4,7 @@ import { readCursor, writeCursor, type RunCounts } from "../db/store";
 import { SourceStopped, keepRaw, pacedFetch } from "../http";
 import { NS_PARSER_VERSION, mapNs, markNsPictures, parseNsMarked } from "../map/ns";
 import type { DecisionImage, DecisionRecord } from "../types";
-import { fetchAndStore, spread, type CrawlContext } from "./workers";
+import { fetchAndStore, reportGap, spread, type CrawlContext } from "./workers";
 
 /**
  * NS backfill (v1-plan, zdroj 2). Discover: the Domino view behind the
@@ -60,7 +60,7 @@ export async function discoverNs(ctx: CrawlContext): Promise<NsEntry[]> {
     if (page.entries.length < NS_VIEW_PAGE || all.length >= total) break;
   }
   const unique = [...new Map(all.map((e) => [e.unid, e])).values()];
-  if (unique.length !== total) ctx.log(`ns: výčet ${unique.length} UNID, pohled uvádí ${total}`);
+  if (unique.length !== total) reportGap(ctx, "ns", "pohled", `výčet ${unique.length} UNID, pohled uvádí ${total}`);
   return unique;
 }
 
@@ -206,7 +206,7 @@ export async function fillNsCategories(
       await window(mid + DAY, to);
       return;
     }
-    if (page.hits.length < listed) ctx.log(`ns: ${iso(from)}: vyhledávání vypsalo ${page.hits.length} z ${listed}`);
+    if (page.hits.length < listed) reportGap(ctx, "ns", `kategorie ${iso(from)}`, `vyhledávání vypsalo ${page.hits.length} z ${listed}`);
     const rows = page.hits.filter((h) => h.category);
     const { rows: res } = await ctx.db.query<{ updated: number; known: number }>(
       `WITH x AS (SELECT * FROM unnest($1::text[], $2::text[]) AS x(unid, category)),
