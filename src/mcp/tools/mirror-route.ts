@@ -1,7 +1,7 @@
 import { SourceError, toToolError } from "@/src/sources/shared/errors";
 import { justiceCourtCode } from "@/src/sources/justice";
 import { withHighlight } from "@/src/sources/ns";
-import { DOC_PAGE_CHARS, interleave, parseInput, uniqueQueries } from "@/src/sources/shared/text";
+import { DOC_PAGE_CHARS, interleave, parseCaseNumberPrefix, parseInput, uniqueQueries } from "@/src/sources/shared/text";
 import {
   getMirrorDecision,
   judgesLine,
@@ -820,13 +820,21 @@ async function courtSearch(name: string, args: Args): Promise<MirrorAnswer> {
   const refused = unsupported(args, spec.handled, spec.defaults);
   if (refused) return { fallback: refused };
   const variants = uniqueQueries(str(args.query), args.queries as string[] | undefined);
-  const caseNumber = str(args.case_number);
+  const given = str(args.case_number);
+  // "23 Cdo", "23", "Cdo": the senát's or rejstřík's decisions, a listing — not one značka.
+  const prefix = given && spec.court !== "us" ? parseCaseNumberPrefix(given) : null;
+  const caseNumber = prefix ? undefined : given;
   const own = spec.extra?.(args) ?? {};
   if (typeof own === "string") return { fallback: own };
   if ("content" in own) return own;
   const decided = decidedFilters(args);
   if ("content" in decided) return decided;
-  const extra: Partial<MirrorSearchParams> = { ...own, ...decided };
+  const extra: Partial<MirrorSearchParams> = {
+    ...own,
+    ...decided,
+    ...(prefix?.senate ? { senate: prefix.senate } : {}),
+    ...(prefix?.registry ? { registry: prefix.registry } : {}),
+  };
   const from = str(args.date_from);
   const to = str(args.date_to);
   if (dateRangeError(from, to)) return { fallback: "inverted date range" };

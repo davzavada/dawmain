@@ -269,6 +269,8 @@ export interface MirrorSearchParams {
   courtClass?: "nss" | "rozsireny" | "krajske" | "karne";
   /** Docket registry: "Afs", "Cdo". */
   registry?: string;
+  /** Senát: "23" (of "23 Cdo 2474/2026"). */
+  senate?: string;
   /** NSS oblast úpravy, a substring. */
   area?: string;
   publishedFrom?: string;
@@ -338,6 +340,7 @@ function searchQuery(params: MirrorSearchParams): URLSearchParams {
   if (params.court?.trim()) qs.set("court", params.court.trim());
   if (params.courtClass) qs.set("court_class", params.courtClass);
   if (params.registry?.trim()) qs.set("registry", params.registry.trim());
+  if (params.senate?.trim()) qs.set("senate", params.senate.trim());
   if (params.area?.trim()) qs.set("area", params.area.trim());
   if (params.publishedFrom) qs.set("published_from", params.publishedFrom);
   if (params.publishedTo) qs.set("published_to", params.publishedTo);

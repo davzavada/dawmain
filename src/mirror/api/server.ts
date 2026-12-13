@@ -17,7 +17,7 @@ import {
   MAX_LIMIT,
   MAX_OFFSET,
 } from "./queries";
-import { REGISTRY_RE, hasMeta, type CourtClass, type JudgeRoleFilter, type MetaFilters } from "./filters";
+import { REGISTRY_RE, SENATE_RE, hasMeta, type CourtClass, type JudgeRoleFilter, type MetaFilters } from "./filters";
 import { judgeQuery } from "../judges";
 import { OUTCOME_CODES, type OutcomeCode } from "../outcome";
 import { renderDecisionHtml } from "./render";
@@ -48,7 +48,7 @@ import {
  *   GET /v1/by-case?case=&source=   the decisions carrying that sp. zn. / ECLI as their own
  *   GET /v1/search?q=&source=&court=&type=&category=&from=&to=&case=&limit=   (category: NS A–E, "A,B"; source: "ns,nss")
  *       &offset=  &match=all|any|phrase  &newest_by=decided|published  &type=nalez,stanovisko
- *       filters outside the index (./filters.ts): &court_class= &registry= &area= &published_from= &published_to=
+ *       filters outside the index (./filters.ts): &court_class= &registry= &senate= &area= &published_from= &published_to=
  *       &own_case=  &collection=1 (ÚS: in a Sbírka)  &act=&provision= | &cite=
  *       — without q or case, the filters list the decisions (with `total`)
  *                  &sort=relevance|newest &regional=1 (NSS with the regional courts) &per_source=N (one lane per court)
@@ -338,6 +338,10 @@ export function createMirrorApi(options: {
     if (q.registry) {
       if (!REGISTRY_RE.test(q.registry.trim())) throw new BadRequest("registry must be a docket registry such as Afs, Azs, Cdo");
       meta.registry = q.registry.trim();
+    }
+    if (q.senate) {
+      if (!SENATE_RE.test(q.senate.trim())) throw new BadRequest("senate must be the number of a senát such as 23");
+      meta.senate = q.senate.trim();
     }
     if (q.area?.trim()) meta.area = q.area.trim().slice(0, 100);
     meta.publishedFrom = date(q.published_from, "published_from");

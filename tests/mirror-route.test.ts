@@ -485,6 +485,24 @@ describe("mirror routing", () => {
     textOf(await MIRROR_TOOLS.ns_search({ query: "újma" }));
   });
 
+  it("a spisová značka given in part lists that senát's or rejstřík's own decisions, newest first, from the mirror", async () => {
+    fetchMock.mockImplementation(async () => json({ hits: [HIT], channel: "ident", terms: [], total: 1 }));
+    const sent = async (call: Promise<unknown>): Promise<Record<string, string>> => {
+      fetchMock.mockClear();
+      expect(textOf(await call)).toContain("NS: 1 decision, newest first");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      return Object.fromEntries(new URL(String(fetchMock.mock.calls[0][0])).searchParams);
+    };
+    const dated = await sent(MIRROR_TOOLS.ns_search({ case_number: "23 Cdo", date_from: "2026-09-01" }));
+    expect(dated).toMatchObject({ source: "ns", senate: "23", registry: "Cdo", from: "2026-09-01" });
+    expect(dated).not.toHaveProperty("own_case");
+    // Alone it is no longer one značka to look up (nor handed to the court as the phrase "23 Cdo").
+    const alone = await sent(MIRROR_TOOLS.ns_search({ case_number: "23 Cdo" }));
+    expect(alone).toMatchObject({ senate: "23", registry: "Cdo" });
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/v1/search?");
+    expect(await sent(MIRROR_TOOLS.ns_search({ case_number: "23" }))).not.toHaveProperty("registry");
+  });
+
   it("the mirror answers the courts' own filters and any page — the live court only what the mirror holds no data for", async () => {
     fetchMock.mockImplementation(async () => json({ hits: [HIT], channel: "and", terms: [] }));
     const sent = async (call: Promise<unknown>): Promise<Record<string, string>> => {
