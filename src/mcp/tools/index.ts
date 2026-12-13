@@ -29,7 +29,7 @@ import { trackToolCall } from "../usage";
 import { admitToolCall, dailyLimitRefusal } from "../daily-limit";
 import { mirrorConfigured, withMirrorAccount } from "@/src/sources/mirror";
 import { callerFromCtx } from "../caller";
-import { MIRROR_TOOLS, type MirrorAnswer } from "./mirror-route";
+import { MIRROR_TOOLS, type FallbackWhy, type MirrorAnswer } from "./mirror-route";
 import { mirrorOnlyRefusal, mirrorOnlySet } from "./decided";
 
 /**
@@ -146,9 +146,11 @@ async function withinBudget(name: string, run: () => Promise<ToolResult>): Promi
 /**
  * The case-law tools (MIRROR_TOOLS) read the home mirror for EVERY caller
  * wherever the deployment has one configured (MIRROR_API_URL + token):
- * answered from the mirror, or — when the mirror cannot answer this call
- * (a filter it does not index, a later page, a decision it does not hold,
- * an outage) — by the live tool, with the reason in front. There is no
+ * every search is answered from the mirror. The live tool answers only what
+ * the mirror does not have — a decision or značka it does not hold (new, or a
+ * gap of the sync: logged as "mirror miss"), the CJEU, a filter whose data it
+ * does not hold yet — and an outage, with the reason in front (liveNote). An
+ * input error is said by the mirror route itself, nobody is asked. There is no
  * per-account switch any more (removed 11/2026). Every other tool, and a
  * deployment without the mirror, goes straight to the live handler.
  */
@@ -168,14 +170,22 @@ async function routed(name: string, handler: ToolHandler, args: unknown[]): Prom
     // The live tool is handed along for what the mirror does not hold (the CJEU lane of caselaw_search).
     answer = await viaMirror((args[0] ?? {}) as Record<string, unknown>, (liveArgs) => handler(liveArgs, ...args.slice(1)));
   } catch (error) {
-    answer = { fallback: `the mirror failed (${error instanceof Error ? error.message : String(error)})` };
+    answer = { fallback: `the Dawmain database failed (${error instanceof Error ? error.message : String(error)})`, why: "outage" };
   }
   if (!("fallback" in answer)) return answer;
   if (mirrorOnly.length) return mirrorOnlyRefusal(mirrorOnly, answer.fallback);
+  // A decision the mirror should hold and does not is a gap of its sync: logged to be fixed.
+  if (answer.why === "missing") console.warn(`mirror miss ${name}: ${answer.fallback}`);
   const live = await handler(...args);
   const content = Array.isArray(live.content) ? (live.content as Array<{ type: string; text?: string }>) : [];
-  const note = { type: "text", text: `[Mirror not used: ${answer.fallback} — answered live from the court.]` };
-  return { ...live, content: [note, ...content] };
+  return { ...live, content: [{ type: "text", text: liveNote(answer, live.isError === true) }, ...content] };
+}
+
+/** The line in front of a live answer: why the court was asked, and whether it answered. Pure — exported for the tests. */
+export function liveNote(answer: { fallback: string; why: FallbackWhy }, failed: boolean): string {
+  const asked = failed ? "asked the court instead — it did not answer either:" : "answered live from the court.";
+  const why = answer.fallback.charAt(0).toUpperCase() + answer.fallback.slice(1);
+  return `[${why}${answer.why === "missing" ? " (new, or not mirrored yet)" : ""} — ${asked}]`;
 }
 
 /**

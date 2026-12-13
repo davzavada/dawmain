@@ -266,7 +266,7 @@ describe("mirror routing", () => {
     // caselaw_search and a list by spisová značka carry it the same way.
     expect(textOf(await MIRROR_TOOLS.caselaw_search({ query: "újma", per_source_limit: 1 }))).toContain("(usnesení, 2017-12-13) · odmítnuto · ~3 str.");
     fetchMock.mockImplementation(async () =>
-      json({ decisions: [{ source: "ns", id: "AB", caseNumber: "26 Cdo 4249/2016", court: "Nejvyšší soud", form: "rozsudek", date: "2017-01-18", chars: 5400, citedBy: 12, outcome: ["zruseno"] }] }),
+      json({ hits: [{ ...HIT, id: "AB", caseNumber: "26 Cdo 4249/2016", category: null, form: "rozsudek", date: "2017-01-18", chars: 5400, citedBy: 12, outcome: ["zruseno"] }], channel: "ident", terms: [], total: 1 }),
     );
     expect(textOf(await MIRROR_TOOLS.ns_search({ case_number: "26 Cdo 4249/2016" }))).toContain("(rozsudek, 2017-01-18) · zrušeno · 1 str. · cit. 12× →");
   });
@@ -479,7 +479,7 @@ describe("mirror routing", () => {
     expect(partial).toContain("a bracket is not closed");
     // Something the mirror cannot do (not a mistake in the query) still goes to the court with the reason.
     fetchMock.mockImplementation(async () => json({ error: "search operators and the case filter do not combine" }, 400));
-    expect(await MIRROR_TOOLS.ns_search({ query: "nájem NOT družstvo" })).toEqual({ fallback: expect.stringContaining("do not combine") });
+    expect(await MIRROR_TOOLS.ns_search({ query: "nájem NOT družstvo" })).toMatchObject({ fallback: expect.stringContaining("do not combine") });
     // And none of these refusals paused the mirror.
     fetchMock.mockImplementation(async () => json({ hits: [HIT], channel: "and", terms: [] }));
     textOf(await MIRROR_TOOLS.ns_search({ query: "újma" }));
@@ -563,15 +563,15 @@ describe("mirror routing", () => {
     expect(lone.content[0].text).toContain("judge_role needs judge");
     // What the mirror never downloaded: the NALUS číselník fields. Those go to the court, before any request.
     fetchMock.mockClear();
-    expect(await MIRROR_TOOLS.us_search({ query: "x", popular_name: "Data retention" })).toEqual({ fallback: 'the mirror has no "popular_name" filter' });
-    expect(await MIRROR_TOOLS.us_search({ contested_act_number: "106/1999" })).toEqual({ fallback: 'the mirror has no "contested_act_number" filter' });
-    expect(await MIRROR_TOOLS.us_search({ query: "x", dissenting_judge: "Šimíček" })).toEqual({ fallback: 'the mirror has no "dissenting_judge" filter' });
+    expect(await MIRROR_TOOLS.us_search({ query: "x", popular_name: "Data retention" })).toEqual({ fallback: 'the Dawmain database does not hold the data of the "popular_name" filter yet', why: "live-only" });
+    expect(await MIRROR_TOOLS.us_search({ contested_act_number: "106/1999" })).toEqual({ fallback: 'the Dawmain database does not hold the data of the "contested_act_number" filter yet', why: "live-only" });
+    expect(await MIRROR_TOOLS.us_search({ query: "x", dissenting_judge: "Šimíček" })).toEqual({ fallback: 'the Dawmain database does not hold the data of the "dissenting_judge" filter yet', why: "live-only" });
     // And two filters whose metadata the mirror holds for part of the decisions only, or not current
     // (a SbNU reference comes with the volume): answering them from it would silently leave the rest out.
-    expect(await MIRROR_TOOLS.nss_search({ query: "x", area: "Pobyt cizinců" })).toEqual({ fallback: 'the mirror has no "area" filter' });
-    expect(await MIRROR_TOOLS.us_search({ query: "x", only_published: true })).toEqual({ fallback: 'the mirror has no "only_published" filter' });
-    // A call with nothing to search for and nothing to filter by: the live tool says what it needs.
-    expect(await MIRROR_TOOLS.ns_search({ limit: 20, offset: 0 })).toEqual({ fallback: "no query, spisová značka or filter" });
+    expect(await MIRROR_TOOLS.nss_search({ query: "x", area: "Pobyt cizinců" })).toEqual({ fallback: 'the Dawmain database does not hold the data of the "area" filter yet', why: "live-only" });
+    expect(await MIRROR_TOOLS.us_search({ query: "x", only_published: true })).toEqual({ fallback: 'the Dawmain database does not hold the data of the "only_published" filter yet', why: "live-only" });
+    // A call with nothing to search for and nothing to filter by: said here, nobody is asked.
+    expect(textOf(await MIRROR_TOOLS.ns_search({ limit: 20, offset: 0 }))).toContain("ns_search needs a query, a case_number or a filter");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -592,17 +592,20 @@ describe("mirror routing", () => {
     expect(textOf(await MIRROR_TOOLS.ns_search({ category: "A", limit: 2, offset: 6 }))).toContain("No further hits");
   });
 
-  it("case_number finds THAT decision (by-case), never the ones citing it", async () => {
+  it("case_number finds THAT decision (its own značka), never the ones citing it — with its link and výrok", async () => {
     fetchMock.mockImplementation(async () =>
-      json({ decisions: [{ source: "ns", id: "BD87C5D0B5398F19C12580FF00256234", caseNumber: "26 Cdo 4249/2016", court: "Nejvyšší soud", form: "rozsudek", date: "2017-01-18" }] }),
+      json({ hits: [{ ...HIT, id: "BD87C5D0B5398F19C12580FF00256234", caseNumber: "26 Cdo 4249/2016", category: null, form: "rozsudek", date: "2017-01-18", url: "https://nsoud.cz/BD87", excerpt: "Rozsudek se zrušuje." }], channel: "ident", terms: [], total: 1 }),
     );
     const out = textOf(await MIRROR_TOOLS.ns_search({ case_number: "26 Cdo 4249/2016", limit: 20, offset: 0, read_top: 0 }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const url = new URL(fetchMock.mock.calls[0][0] as string);
-    expect(url.pathname).toBe("/v1/by-case");
-    expect(url.searchParams.get("case")).toBe("26 Cdo 4249/2016");
+    expect(url.pathname).toBe("/v1/search");
+    expect(url.searchParams.get("own_case")).toBe("26 Cdo 4249/2016");
+    expect(url.searchParams.has("case")).toBe(false);
     expect(url.searchParams.getAll("source")).toEqual(["ns"]);
-    expect(out).toContain("1. 26 Cdo 4249/2016 (rozsudek, 2017-01-18) → caselaw_get_decision source: ns, id: BD87C5D0B5398F19C12580FF00256234");
+    expect(out).toContain("1. 26 Cdo 4249/2016 (rozsudek, 2017-01-18)");
+    expect(out).toContain("→ caselaw_get_decision source: ns, id: BD87C5D0B5398F19C12580FF00256234\n   https://nsoud.cz/BD87");
+    expect(out).toContain("se zrušuje.");
   });
 
   it("caselaw_get_decision reads by spisová značka: one decision is read at once, several are listed, none goes to the court", async () => {
@@ -630,26 +633,40 @@ describe("mirror routing", () => {
     // None: the live tool answers (it says how to look the značka up at the court).
     fetchMock.mockImplementation(async () => json({ decisions: [] }));
     expect(await MIRROR_TOOLS.caselaw_get_decision({ source: "nss", case_number: "1 As 1/2099" })).toEqual({
-      fallback: 'the mirror holds no NSS decision with the spisová značka "1 As 1/2099"',
+      fallback: 'the Dawmain database holds no NSS decision with the spisová značka "1 As 1/2099"',
+      why: "missing",
     });
-    expect(await MIRROR_TOOLS.caselaw_get_decision({ source: "ns" })).toEqual({ fallback: "no id" });
+    expect(textOf(await MIRROR_TOOLS.caselaw_get_decision({ source: "ns" }))).toContain("Name the decision: id");
   });
 
   it("a značka looked up by a search carries the length and the citing count", async () => {
     fetchMock.mockImplementation(async () =>
-      json({ decisions: [{ source: "ns", id: "AB", caseNumber: "26 Cdo 4249/2016", court: "Nejvyšší soud", form: "rozsudek", date: "2017-01-18", chars: 5400, citedBy: 12 }] }),
+      json({ hits: [{ ...HIT, id: "AB", caseNumber: "26 Cdo 4249/2016", category: null, form: "rozsudek", date: "2017-01-18", chars: 5400, citedBy: 12 }], channel: "ident", terms: [], total: 1 }),
     );
     const out = textOf(await MIRROR_TOOLS.ns_search({ case_number: "26 Cdo 4249/2016" }));
     expect(out).toContain("1. 26 Cdo 4249/2016 (rozsudek, 2017-01-18) · 1 str. · cit. 12× → caselaw_get_decision source: ns, id: AB");
   });
 
   it("an ÚS ecli is looked up the same way; a značka the mirror lacks, or one with other filters, goes to the court", async () => {
-    fetchMock.mockImplementation(async () => json({ decisions: [{ source: "us", id: "Pl-24-10_1", caseNumber: "Pl. ÚS 24/10", court: null, form: "nalez", date: "2011-03-22" }] }));
+    fetchMock.mockImplementation(async () => json({ hits: [{ ...HIT, source: "us", id: "Pl-24-10_1", caseNumber: "Pl. ÚS 24/10", category: null, form: "nalez", date: "2011-03-22" }], channel: "ident", terms: [], total: 1 }));
     expect(textOf(await MIRROR_TOOLS.us_search({ ecli: "ECLI:CZ:US:2011:Pl.US.24.10.1", page: 0 }))).toContain("caselaw_get_decision source: us, id: Pl-24-10_1");
-    expect(new URL(fetchMock.mock.calls[0][0] as string).pathname).toBe("/v1/by-case");
+    expect(new URL(fetchMock.mock.calls[0][0] as string).searchParams.get("own_case")).toBe("ECLI:CZ:US:2011:Pl.US.24.10.1");
+    // A značka the mirror holds no decision of: the court is asked (new, or missed by the sync).
     fetchMock.mockClear();
-    fetchMock.mockImplementation(async () => json({ decisions: [] }));
-    expect(await MIRROR_TOOLS.nss_search({ case_number: "1 As 113/2012", page: 1 })).toEqual({ fallback: 'the mirror holds no NSS decision with the spisová značka "1 As 113/2012"' });
+    fetchMock.mockImplementation(async () => json({ hits: [], channel: "ident", terms: [], total: 0 }));
+    expect(await MIRROR_TOOLS.nss_search({ case_number: "1 As 113/2012", page: 1 })).toEqual({ fallback: 'the Dawmain database holds no NSS decision with the spisová značka "1 As 113/2012"', why: "missing" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // With a date beside it: none passing the date, but the značka is held — an empty list, nobody else asked.
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(async (input) =>
+      new URL(String(input)).pathname === "/v1/by-case"
+        ? json({ decisions: [{ source: "nss", id: "9", caseNumber: "1 As 113/2012", court: null, form: "rozsudek", date: "2012-08-01" }] })
+        : json({ hits: [], channel: "ident", terms: [], total: 0 }),
+    );
+    expect(textOf(await MIRROR_TOOLS.nss_search({ case_number: "1 As 113/2012", date_from: "2020-01-01" }))).toContain("No decision in the mirror passes these filters.");
+    // Not held at all, even with the date: the court.
+    fetchMock.mockImplementation(async (input) => (new URL(String(input)).pathname === "/v1/by-case" ? json({ decisions: [] }) : json({ hits: [], channel: "ident", terms: [], total: 0 })));
+    expect(await MIRROR_TOOLS.nss_search({ case_number: "1 As 113/2012", date_from: "2020-01-01" })).toMatchObject({ why: "missing" });
     // A značka WITH words or filters stays in the mirror: it becomes the search's own-case filter.
     fetchMock.mockClear();
     fetchMock.mockImplementation(async () => json({ hits: [{ ...HIT, source: "justice", id: "u-9", caseNumber: "8 Co 60/2025", court: "Krajský soud v Brně" }], channel: "and", terms: [] }));
@@ -744,8 +761,13 @@ describe("mirror routing", () => {
     // An API that predates the citing counts: the header has no such line.
     expect(out).not.toContain("Citováno");
     expect(await MIRROR_TOOLS.caselaw_get_decision({ source: "nss", id: "2", page: 1 })).toEqual({
-      fallback: "the mirror does not hold this decision (yet)",
+      fallback: "the Dawmain database does not hold this decision (yet)",
+      why: "missing",
     });
+    // A page past the end: said so, not page 2 again.
+    const past = (await MIRROR_TOOLS.caselaw_get_decision({ source: "nss", id: "1", page: 5 })) as { isError?: boolean; content: Array<{ text: string }> };
+    expect(past.isError).toBe(true);
+    expect(past.content[0].text).toContain("page 5 does not exist");
   });
 
   it("get_decision: the header says who cites the decision; outline returns its parts instead of the text", async () => {

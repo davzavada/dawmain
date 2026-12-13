@@ -49,7 +49,14 @@ import { readDecision } from "./reading";
  */
 
 export type ToolText = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
-export type MirrorAnswer = ToolText | { fallback: string };
+/**
+ * Why a call goes to the live court. Searches are answered from the mirror alone; the court is asked
+ * only for what the mirror does not have — a decision or značka it does not hold (new, or missed by
+ * the sync: a gap to fix, so it is logged), a source it does not mirror (the CJEU) or a filter whose
+ * data it does not hold yet — and when the mirror does not answer at all.
+ */
+export type FallbackWhy = "missing" | "outage" | "live-only";
+export type MirrorAnswer = ToolText | { fallback: string; why: FallbackWhy };
 type Args = Record<string, unknown>;
 /** The live tool of the same name, for the part of a call the mirror does not hold (the CJEU lane). */
 export type LiveCall = (args: Args) => Promise<Record<string, unknown>>;
@@ -79,6 +86,20 @@ function text(lines: string[], isError = false): ToolText {
   return { content: [{ type: "text", text: lines.join("\n") }], ...(isError ? { isError: true } : {}) };
 }
 
+/** The mirror does not hold it: the court may (a decision of the last day, or one the sync missed). */
+const missing = (reason: string): MirrorAnswer => ({ fallback: reason, why: "missing" });
+/** The mirror did not answer: the court answers instead. */
+const outage = (error: unknown): MirrorAnswer => ({
+  fallback: `the Dawmain database did not answer (${error instanceof Error ? error.message : String(error)})`,
+  why: "outage",
+});
+/** What the mirror holds no data for (yet): the court's own search answers it. */
+const liveOnly = (reason: string): MirrorAnswer => ({ fallback: reason, why: "live-only" });
+/** A call that cannot be answered as given — said here, nobody is asked. */
+const invalid = (message: string): ToolText => text([message], true);
+const INVERTED = "date_from is after date_to — swap them.";
+const INVERTED_PUBLISHED = "published_from is after published_to — swap them.";
+
 /** Unset = what the schema's default leaves: nothing, false, [] or the given default. */
 function isSet(value: unknown, fallback?: unknown): boolean {
   if (value === undefined || value === null || value === false || value === "") return false;
@@ -90,7 +111,7 @@ function isSet(value: unknown, fallback?: unknown): boolean {
 function unsupported(args: Args, handled: readonly string[], defaults: Record<string, unknown> = {}): string | null {
   for (const [key, value] of Object.entries(args)) {
     if (handled.includes(key)) continue;
-    if (isSet(value, defaults[key])) return `the mirror has no "${key}" filter`;
+    if (isSet(value, defaults[key])) return `the Dawmain database does not hold the data of the "${key}" filter yet`;
   }
   return null;
 }
@@ -492,15 +513,15 @@ async function caselawSearch(args: Args, live?: LiveCall): Promise<MirrorAnswer>
     if (typeof request === "string") return text([request], true);
     applies = request;
   }
-  if (!variants.length) return { fallback: "no query" };
+  if (!variants.length) return invalid("caselaw_search needs a query (or applies_act with applies_provision) — to list decisions by date, judge or outcome use ns_search, nss_search, us_search.");
   const from = str(args.date_from);
   const to = str(args.date_to);
-  if (dateRangeError(from, to)) return { fallback: "inverted date range" };
+  if (dateRangeError(from, to)) return invalid(INVERTED);
   const requested = Array.isArray(args.sources) && args.sources.length ? (args.sources as string[]) : null;
   const wantsEu = requested ? requested.includes("sdeu") : args.include_eu === true;
   // The CJEU is not mirrored: a call that is about it alone goes live whole.
   const lanes = CASELAW_LANES.filter((lane) => (requested ? requested.includes(lane) : true));
-  if (!lanes.length) return { fallback: "the mirror does not hold the CJEU" };
+  if (!lanes.length) return liveOnly("the CJEU is not in the Dawmain database");
   const limit = Math.min(10, Math.max(1, num(args.per_source_limit, 5)));
   const readTop = Math.min(3, Math.max(0, num(args.read_top, 0)));
   // The CJEU is not mirrored: its lane is asked of the court itself, alongside the mirror's lanes, so
@@ -528,7 +549,7 @@ async function caselawSearch(args: Args, live?: LiveCall): Promise<MirrorAnswer>
   const unreadable = settled.find((lane) => !lane.ok && lane.syntax);
   if (unreadable && !unreadable.ok && unreadable.syntax && settled.every((lane) => !lane.ok)) return syntaxAnswer(unreadable.syntax);
   if (settled.every((lane) => !lane.ok)) {
-    return { fallback: `the mirror did not answer (${settled.map((lane) => (lane.ok ? "" : lane.error)).join("; ")})` };
+    return outage(settled.map((lane) => (lane.ok ? "" : lane.error)).join("; "));
   }
   const statusLines = settled.map((lane) => {
     if (!lane.ok) return `✗ ${lane.lane.toUpperCase()}: ${lane.error} — retry with ${lane.lane}_search`;
@@ -655,7 +676,7 @@ function nssApplies(args: Args): Partial<MirrorSearchParams> | string {
     const m = /^\s*(\d{1,4})\s*\/\s*(\d{4})\b/.exec(value);
     act = m ? `${key === "applies_treaty" && Number(m[2]) >= 2000 ? "sm:" : ""}${Number(m[1])}/${m[2]}` : null;
   }
-  if (!act) return `the mirror could not read ${key}: "${value}"`;
+  if (!act) return `Could not read ${key}: "${value}" — give it as číslo/rok ('106/1999') or, for EU law, as '2016/679'.`;
   return { act, ...(provision ? { provision: markedProvision(provision, key !== "applies_act") } : {}) };
 }
 
@@ -784,48 +805,24 @@ const COURT_SEARCH: Record<string, CourtSearchSpec> = {
 };
 
 /**
- * case_number alone (or an ÚS ecli) = THAT decision, as the live tools match
- * it field by field: /v1/by-case lists the decisions carrying the značka as
- * their own — several where one case has more decisions — where
- * /v1/search?case= would find every decision whose text names it (measured:
- * 26 Cdo 4249/2016, 1 As 113/2012: twenty citing decisions, the decision
- * itself not among them). With words or filters beside it the značka becomes
- * the search's own_case filter (courtSearch). A značka the mirror does not
- * hold goes to the court: a decision of the last day is there first.
+ * case_number (or an ÚS ecli) = THAT decision: the mirror's own_case filter
+ * matches the značka as the decision's own (decision_key — the same keys
+ * /v1/by-case reads), never the decisions citing it, so alone it lists the
+ * decisions carrying it with their links and výrok. A značka the mirror does
+ * not hold goes to the court: a decision of the last day is there first, and
+ * any other is a gap of the sync.
  */
-async function byCaseNumber(court: MirrorCourt, caseNumber: string, limit: number): Promise<MirrorAnswer> {
-  let found: MirrorLinkedDecision[];
-  try {
-    found = await mirrorDecisionsByCase(caseNumber, [court]);
-  } catch (error) {
-    return { fallback: `the mirror did not answer (${error instanceof Error ? error.message : String(error)})` };
-  }
-  if (!found.length) return { fallback: `the mirror holds no ${court.toUpperCase()} decision with the spisová značka "${caseNumber}"` };
-  const shown = found.slice(0, limit);
-  return text([
-    MIRROR_NOTE,
-    `${court.toUpperCase()} in the mirror: ${shown.length} decision${shown.length === 1 ? "" : "s"} with the spisová značka "${caseNumber}" as ${shown.length === 1 ? "its" : "their"} own (the decisions citing it: caselaw_citations).`,
-    "",
-    ...shown.map((d, i) => {
-      const facts = [d.form ? (FORM[d.form] ?? d.form) : null, d.date].filter(Boolean).join(", ");
-      const named = courtLabel({ source: court, court: d.court });
-      return `${i + 1}. ${d.caseNumber ?? caseNumber}${facts ? ` (${facts})` : ""}${named ? ` — ${named}` : ""}${factsNote(d)} → ${readCall(court, d.id)}`;
-    }),
-    ...(shown.some((d) => factsNote(d)) ? ["", HIT_LEGEND] : []),
-  ]);
-}
-
 async function courtSearch(name: string, args: Args): Promise<MirrorAnswer> {
   const spec = COURT_SEARCH[name];
   const refused = unsupported(args, spec.handled, spec.defaults);
-  if (refused) return { fallback: refused };
+  if (refused) return liveOnly(refused);
   const variants = uniqueQueries(str(args.query), args.queries as string[] | undefined);
   const given = str(args.case_number);
   // "23 Cdo", "23", "Cdo": the senát's or rejstřík's decisions, a listing — not one značka.
   const prefix = given ? parseCaseNumberPrefix(given) : null;
   const caseNumber = prefix ? undefined : given;
   const own = spec.extra?.(args) ?? {};
-  if (typeof own === "string") return { fallback: own };
+  if (typeof own === "string") return invalid(own);
   if ("content" in own) return own;
   const decided = decidedFilters(args);
   if ("content" in decided) return decided;
@@ -837,17 +834,16 @@ async function courtSearch(name: string, args: Args): Promise<MirrorAnswer> {
   };
   const from = str(args.date_from);
   const to = str(args.date_to);
-  if (dateRangeError(from, to)) return { fallback: "inverted date range" };
+  if (dateRangeError(from, to)) return invalid(INVERTED);
   const publishedFrom = str(args.published_from);
   const publishedTo = str(args.published_to);
-  if (dateRangeError(publishedFrom, publishedTo, "published")) return { fallback: "inverted date range" };
+  if (dateRangeError(publishedFrom, publishedTo, "published")) return invalid(INVERTED_PUBLISHED);
   const page = spec.page(args);
   const { sort: _sort, newestBy: _newestBy, ownCase: extraCase, ...filters } = extra;
   const ownCase = caseNumber ?? extraCase;
   const filtered = Boolean(from || to || publishedFrom || publishedTo || Object.keys(filters).length);
   // Nothing to search for and nothing to filter by: the live tool says what a call needs.
-  if (!variants.length && !ownCase && !filtered) return { fallback: "no query, spisová značka or filter" };
-  if (ownCase && !variants.length && !filtered && page.offset === 0) return byCaseNumber(spec.court, ownCase, page.limit);
+  if (!variants.length && !ownCase && !filtered) return invalid(`${name} needs a query, a case_number or a filter (dates, judge, outcome …).`);
   let run;
   try {
     run = await searchVariants(variants, {
@@ -863,9 +859,22 @@ async function courtSearch(name: string, args: Args): Promise<MirrorAnswer> {
     });
   } catch (error) {
     if (error instanceof QuerySyntaxError) return syntaxAnswer(error);
-    return { fallback: `the mirror did not answer (${error instanceof Error ? error.message : String(error)})` };
+    return outage(error);
   }
   const hits = run.hits.slice(0, page.limit);
+  // Nothing under a značka: if the mirror holds no decision carrying it at all (not just none passing
+  // the other filters), the court is asked — a decision of the last day, or one the sync missed.
+  if (ownCase && !hits.length && page.offset === 0) {
+    let held = !filtered && !variants.length ? 0 : -1;
+    if (held < 0) {
+      try {
+        held = (await mirrorDecisionsByCase(ownCase, [spec.court])).length;
+      } catch (error) {
+        return outage(error);
+      }
+    }
+    if (!held) return missing(`the Dawmain database holds no ${spec.court.toUpperCase()} decision with the spisová značka "${ownCase}"`);
+  }
   const readTop = Math.min(3, Math.max(0, num(args.read_top, 0)));
   const first = page.offset + 1;
   const last = page.offset + hits.length;
@@ -982,7 +991,7 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
   const court = MIRROR_COURTS.find((c) => c === args.source);
   let id = str(args.id);
   // An unknown court or nothing naming the decision: the live tool says what is wrong with the call.
-  if (!court) return { fallback: "no source the mirror holds" };
+  if (!court) return invalid("source must be ns, nss, us or justice.");
   const caseNumber = str(args.case_number);
   // "23 Cdo" names a senát's decisions, not one to read: the court would not find it either.
   if (!id && caseNumber && parseCaseNumberPrefix(caseNumber))
@@ -992,15 +1001,25 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
     try {
       resolved = await resolveCaseNumber(court, caseNumber);
     } catch (error) {
-      return { fallback: `the mirror did not answer (${error instanceof Error ? error.message : String(error)})` };
+      return outage(error);
     }
-    if (!resolved) return { fallback: `the mirror holds no ${court.toUpperCase()} decision with the spisová značka "${caseNumber}"` };
+    if (!resolved) return missing(`the Dawmain database holds no ${court.toUpperCase()} decision with the spisová značka "${caseNumber}"`);
     if ("content" in resolved) return resolved;
     id = resolved.id;
   }
-  if (!id) return { fallback: "no id" };
-  // An ÚS decision named by ECLI: the mirror keys ÚS by sz, the court resolves the ECLI.
-  if (court === "us" && /^ECLI:/i.test(id)) return { fallback: "the mirror reads ÚS decisions by sz, not by ECLI" };
+  if (!id) return invalid("Name the decision: id (from a search hit) or case_number.");
+  // An ÚS decision named by ECLI: the mirror keys ÚS by sz and knows each decision's ECLI.
+  if (court === "us" && /^ECLI:/i.test(id)) {
+    let resolved;
+    try {
+      resolved = await resolveCaseNumber(court, id);
+    } catch (error) {
+      return outage(error);
+    }
+    if (!resolved) return missing(`the Dawmain database holds no ÚS decision with the ECLI ${id}`);
+    if ("content" in resolved) return resolved;
+    id = resolved.id;
+  }
   let decision;
   try {
     decision = await getMirrorDecision(court, id);
@@ -1010,15 +1029,16 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
       decision = await getMirrorDecision(court, other);
     }
   } catch (error) {
-    return { fallback: `the mirror did not answer (${error instanceof Error ? error.message : String(error)})` };
+    return outage(error);
   }
-  if (!decision) return { fallback: "the mirror does not hold this decision (yet)" };
-  if (!decision.text) return { fallback: "the mirror has no text of this decision" };
+  if (!decision) return missing("the Dawmain database does not hold this decision (yet)");
+  if (!decision.text) return missing("the Dawmain database has no text of this decision");
   const find = str(args.find);
+  const asked = Math.max(1, num(args.page, 1));
   const paged = readDecision(
     decision.text,
     {
-      page: Math.max(1, num(args.page, 1)),
+      page: asked,
       find,
       paragraphs: str(args.paragraphs),
       outline: args.outline === true,
@@ -1026,6 +1046,9 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
     // The parts as the mirror stores them: for the obecné soudy the court's own, which the text does not show.
     decision.structure,
   );
+  // A page past the end is not the last page again: the reader has it already.
+  if (!find && !args.paragraphs && args.outline !== true && "total_pages" in paged && asked > (paged.total_pages as number))
+    return invalid(`This decision has ${paged.total_pages} page${paged.total_pages === 1 ? "" : "s"} only — page ${asked} does not exist; page ${paged.total_pages} is its end.`);
   // For NS with 'find', the link opens the document scrolled to the term, as
   // the live tool's does (./ns.ts) — only when the term is there.
   const link = court === "ns" && find && paged.matches ? withHighlight(decision.url, [find]) : decision.url;
