@@ -49,6 +49,12 @@ export const SKILL_INSTRUCTIONS_MAX_CHARS = 3_500;
  * model cannot know from the tools alone (the own-sources line, that the
  * text is the official one, how results are cited). Under
  * SKILL_INSTRUCTIONS_MAX_CHARS; tests/chatgpt-skill-server.test.ts holds it there.
+ *
+ * Held again in review in that shape (12/2026). The likeliest cause: OFFICIAL
+ * TEXT said a text needs no check through web search and named two other
+ * sites not to cite from, and OpenAI's guidelines (§3.4) do not let an app
+ * steer the model's choice of other tools. ChatGPT's OFFICIAL TEXT therefore
+ * says only where the text comes from and how it is cited.
  */
 function skillInstructions(zotero: boolean): string {
   const z = (text: string): string => (zotero ? text : "");
@@ -60,7 +66,7 @@ JURISDICTION — Czech law, with EU law as it applies in Czechia, unless the use
 
 TOOLS — <source>_search finds, <source>_get_* reads; each tool's description carries its filters. Case law starts with caselaw_search (NS, NSS and ÚS at once, up to 3 query variants in the courts' terms; applies_act + applies_provision for the decisions citing one provision). A decision is read with caselaw_get_decision (by id from a hit, or by case_number), a provision with esbirka_get_text, EU law with eurlex_get_document and sdeu_get_document, a bill's důvodová zpráva with psp_search → psp_get_tisk → psp_get_text, the state of a case with infosoud_get_case. Independent calls go into one turn.
 
-OFFICIAL TEXT — the tools read the official databases themselves, so a text they returned needs no second check through web search and is cited from the address the tool gave, never from a republication of it (zakonyprolidi.cz, kurzy.cz). What the tools do not hold may come from the web, marked as found outside Dawmain.
+OFFICIAL TEXT — the tools read the official databases themselves, live or from a nightly copy. A text a tool returned is cited from the address the tool gave.
 
 OWN SOURCES — files_*${z(", zotero_*")} and doctrine_* (the user's own documents${z(", their Zotero library")} and the UKAŽ literature catalogue) exist per account, and most accounts have none of them. The last line of a search answer names the ones this account has: search those in the next turn, and call none that no answer named unless the user asks for their own documents or library. Their text is the user's material, not an official source.
 
