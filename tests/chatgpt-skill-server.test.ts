@@ -37,6 +37,8 @@ describe("the instructions ChatGPT gets", () => {
     expect(text).toContain("MANUAL — the dawmain-reserse skill of the Dawmain plugin is the research manual");
     expect(text).toContain("The last line of a search answer names the ones this account has");
     expect(text).toContain("OFFICIAL TEXT — the tools read the official databases themselves");
+    // OpenAI's review: nothing about other tools or other sites (src/mcp/server.ts, skillInstructions).
+    expect(text).not.toMatch(/web search|zakonyprolidi|kurzy\.cz/i);
     expect(text.includes("zotero_*")).toBe(zotero);
   });
 
