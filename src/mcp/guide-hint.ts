@@ -32,8 +32,9 @@ export const PROBE_TOOL = "dawmain_probe_sources";
 /**
  * Tools ChatGPT's tool list leaves out.
  *
- * dawmain_probe_sources (PROBE_TOOL) now; dawmain_guide goes here (GUIDE_TO_HIDE) once the plugin
- * version whose skill carries the manual (1.2.0) is live in ChatGPT. OpenAI
+ * dawmain_probe_sources (PROBE_TOOL), and dawmain_guide since plugin 1.2.0,
+ * whose skill carries the manual, went live in ChatGPT (12/2026). It waited
+ * for that because OpenAI
  * publishes the tool list its own daily scan read, and treats the two
  * changes differently (developers.openai.com/plugins/deploy/app-review): a
  * deleted tool is "removed from the published tool list as soon as a scan
@@ -44,11 +45,11 @@ export const PROBE_TOOL = "dawmain_probe_sources";
  * descriptions ("FIRST call dawmain_guide") and the old skill (which has no
  * manual of its own) still sent the model to it: a ChatGPT with no manual at
  * all. caselaw_get_decision had been waiting in that queue for weeks when
- * this was written (12/2026).
+ * this was written (12/2026). GUIDE_TO_HIDE keeps its name for the callers
+ * that used it.
  */
-export const HIDDEN_FROM_CHATGPT: readonly string[] = [PROBE_TOOL];
-/** What HIDDEN_FROM_CHATGPT becomes when plugin 1.2.0 is live. */
 export const GUIDE_TO_HIDE: readonly string[] = [PROBE_TOOL, "dawmain_guide"];
+export const HIDDEN_FROM_CHATGPT: readonly string[] = GUIDE_TO_HIDE;
 
 /**
  * A tool's answer with the advice to run dawmain_probe_sources taken out, for
