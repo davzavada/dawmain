@@ -15,6 +15,7 @@ import {
   UnsupportedSearch,
   type SearchInput,
   MAX_LIMIT,
+  MAX_LIST_OFFSET,
   MAX_OFFSET,
 } from "./queries";
 import { REGISTRY_RE, SENATE_RE, hasMeta, type CourtClass, type JudgeRoleFilter, type MetaFilters } from "./filters";
@@ -322,8 +323,10 @@ export function createMirrorApi(options: {
         "type must be rozsudek, usneseni, nalez, stanovisko or jine (several: nalez,stanovisko)",
       );
     const offset = q.offset ? Number(q.offset) : undefined;
-    if (offset !== undefined && !(Number.isInteger(offset) && offset >= 0 && offset <= MAX_OFFSET))
-      throw new BadRequest(`offset must be 0–${MAX_OFFSET} — narrow the search rather than page deeper`);
+    // A listing (no words) pages to its end; a ranked search is narrowed instead.
+    const maxOffset = q.q?.trim() || q.case?.trim() ? MAX_OFFSET : MAX_LIST_OFFSET;
+    if (offset !== undefined && !(Number.isInteger(offset) && offset >= 0 && offset <= maxOffset))
+      throw new BadRequest(`offset must be 0–${maxOffset} — narrow the search rather than page deeper`);
     if (q.match && q.match !== "all" && q.match !== "any" && q.match !== "phrase")
       throw new BadRequest("match must be all, any or phrase");
     if (q.newest_by && q.newest_by !== "decided" && q.newest_by !== "published")

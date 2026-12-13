@@ -98,6 +98,8 @@ const liveOnly = (reason: string): MirrorAnswer => ({ fallback: reason, why: "li
 /** A call that cannot be answered as given — said here, nobody is asked. */
 const invalid = (message: string): ToolText => text([message], true);
 const INVERTED = "date_from is after date_to — swap them.";
+/** The deepest page of a search with words (the mirror's MAX_OFFSET). */
+const RANKED_MAX_OFFSET = 2000;
 const INVERTED_PUBLISHED = "published_from is after published_to — swap them.";
 
 /** Unset = what the schema's default leaves: nothing, false, [] or the given default. */
@@ -839,6 +841,9 @@ async function courtSearch(name: string, args: Args): Promise<MirrorAnswer> {
   const publishedTo = str(args.published_to);
   if (dateRangeError(publishedFrom, publishedTo, "published")) return invalid(INVERTED_PUBLISHED);
   const page = spec.page(args);
+  // Words rank the hits: past the first RANKED_MAX_OFFSET a search is narrowed, not walked. A listing pages to its end.
+  if (variants.length && page.offset > RANKED_MAX_OFFSET)
+    return invalid(`A search with words pages through its first ${RANKED_MAX_OFFSET} hits — narrow it (dates, court, judge, outcome, a closer query) instead of paging deeper. Without words, the list by date pages to its end.`);
   const { sort: _sort, newestBy: _newestBy, ownCase: extraCase, ...filters } = extra;
   const ownCase = caseNumber ?? extraCase;
   const filtered = Boolean(from || to || publishedFrom || publishedTo || Object.keys(filters).length);

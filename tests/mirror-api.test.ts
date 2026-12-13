@@ -510,6 +510,9 @@ describe("filters outside the index, paging and listings (GET /v1/search)", () =
     expect(both.length).toBeGreaterThanOrEqual(2);
     expect(await ids(`${words}&source=us&limit=1&offset=1`)).toEqual([both[1]]);
     expect((await get(`/v1/search?${words}&offset=999999`)).status).toBe(400);
+    // A listing (no words) is ordered by date: it pages to its end; a ranked search stops at MAX_OFFSET.
+    expect((await get(`/v1/search?source=us&offset=5000`)).status).toBe(200);
+    expect((await get(`/v1/search?${words}&offset=2001`)).status).toBe(400);
   });
 
   it("a cited provision is a filter: alone it lists the decisions citing it, with words it narrows the search", async () => {
