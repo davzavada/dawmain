@@ -42,7 +42,7 @@ describe("ChatGPT's tool list", () => {
     const plain = registered(true, "plain");
     // Two steps (HIDDEN_FROM_CHATGPT in src/mcp/guide-hint.ts): listed until plugin 1.2.0 is live, then hidden.
     expect(GUIDE_TO_HIDE).toEqual(["dawmain_probe_sources", "dawmain_guide"]);
-    expect(HIDDEN_FROM_CHATGPT).toContain("dawmain_probe_sources");
+    expect(HIDDEN_FROM_CHATGPT).toEqual(GUIDE_TO_HIDE);
     for (const name of HIDDEN_FROM_CHATGPT) expect(GUIDE_TO_HIDE).toContain(name);
     expect(hinted.map((t) => t.name)).toEqual(plain.map((t) => t.name).filter((name) => !HIDDEN_FROM_CHATGPT.includes(name)));
     expect(plain.map((t) => t.name)).toContain("dawmain_guide");
