@@ -113,7 +113,7 @@ export function registerNs(server: McpServer): void {
           .string()
           .optional()
           .describe(
-            "Spisová značka, e.g. '23 Cdo 116/2017' or '20 Cdo 2018/98' — matched field by field (senát/značka/číslo/rok), so it returns THAT decision, not the ones citing it.",
+            "Spisová značka, e.g. '23 Cdo 116/2017' or '20 Cdo 2018/98' — matched field by field (senát/značka/číslo/rok), so it returns THAT decision, not the ones citing it. Only a part of it — '23 Cdo' (senát and rejstřík), '23' (senát), 'Cdo' (rejstřík) — lists that senát's or rejstřík's own decisions, newest first; combine with date_from or a query.",
           ),
         category: z
           .string()

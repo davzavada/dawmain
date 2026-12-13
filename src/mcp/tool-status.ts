@@ -24,15 +24,18 @@
 
 export const STATUS_MAX_CHARS = 64;
 
+/** Every line says whose step it is: a research mixes Dawmain's calls with ChatGPT's own (12/2026). */
+export const STATUS_PREFIX = "Dawmain: ";
+
 /** Tool name → [while it runs, after it finished]. */
 export const TOOL_STATUS: Readonly<Record<string, readonly [invoking: string, invoked: string]>> = {
   dawmain_guide: ["Načítám návod k rešerši…", "Návod k rešerši načten"],
   dawmain_ping: ["Ověřuji spojení s Dawmainem…", "Kontrola spojení dokončena"],
   dawmain_probe_sources: ["Ověřuji dostupnost databází…", "Kontrola databází dokončena"],
 
-  caselaw_search: ["Hledám v judikatuře NS, NSS a ÚS…", "Judikatura NS, NSS a ÚS prohledána"],
+  caselaw_search: ["Hledám v judikatuře…", "Judikatura prohledána"],
   caselaw_get_decision: ["Čtu text rozhodnutí…", "Čtení rozhodnutí dokončeno"],
-  caselaw_citations: ["Zjišťuji, kdo rozhodnutí cituje…", "Citace rozhodnutí prověřeny"],
+  caselaw_citations: ["Prověřuji citace rozhodnutí…", "Citace rozhodnutí prověřeny"],
   ns_search: ["Hledám v rozhodnutích Nejvyššího soudu…", "Nejvyšší soud prohledán"],
   nss_search: ["Hledám v rozhodnutích Nejvyššího správního soudu…", "Nejvyšší správní soud prohledán"],
   us_search: ["Hledám v NALUSu Ústavního soudu…", "NALUS Ústavního soudu prohledán"],
@@ -86,8 +89,8 @@ export function withInvocationStatus<T extends { _meta?: unknown }>(name: string
     ...config,
     _meta: {
       ...((config._meta ?? {}) as Record<string, unknown>),
-      "openai/toolInvocation/invoking": status[0],
-      "openai/toolInvocation/invoked": status[1],
+      "openai/toolInvocation/invoking": STATUS_PREFIX + status[0],
+      "openai/toolInvocation/invoked": STATUS_PREFIX + status[1],
     },
   };
 }

@@ -699,6 +699,11 @@ export interface EurlexDocument {
   fallback: boolean;
 }
 
+/** The EUR-Lex page of a CELEX in one language (ISO 639-1, any case). Pure. */
+export function eurlexUrl(celex: string, language = "en"): string {
+  return `https://eur-lex.europa.eu/legal-content/${language.toUpperCase()}/TXT/?uri=CELEX:${celex}`;
+}
+
 export async function getEurlexDocument(options: {
   celex?: string;
   ecli?: string;
@@ -718,7 +723,8 @@ export async function getEurlexDocument(options: {
   });
   if (celex) {
     const document = await fetchCellarDocument(SOURCE, `/celex/${encodeURIComponent(celex)}`, requested.iso2, { deadline });
-    if (document) return found(document, `https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:${celex}`);
+    // The link opens the language version the text was read in (EUR-Lex names it in capitals: /CS/TXT/).
+    if (document) return found(document, eurlexUrl(celex, document.language));
   }
   if (ecli) {
     if (celex && !hasBudget(deadline)) {

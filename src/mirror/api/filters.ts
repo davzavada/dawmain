@@ -33,8 +33,10 @@ export type CourtClass = "nss" | "rozsireny" | "krajske" | "karne";
 export interface MetaFilters {
   /** NSS index: the NSS itself, its rozšířený senát, the krajské soudy, the kárné senáty. */
   courtClass?: CourtClass;
-  /** Docket registry as the spisová značka carries it: "Afs", "Cdo", "Azs". */
+  /** Docket registry as the spisová značka carries it: "Afs", "Cdo", "Azs" (any case). */
   registry?: string;
+  /** Senát, the number a spisová značka starts with: "23" in "23 Cdo 2474/2026". */
+  senate?: string;
   /** NSS "Oblast úpravy", a substring. */
   area?: string;
   /** The day the court put the decision on the web. */
@@ -62,9 +64,11 @@ export const META_EXACT_MAX = 20_000;
 
 /** A registry is letters only — it goes into a pattern. */
 export const REGISTRY_RE = /^\p{L}{1,10}$/u;
+/** A senate is a number, or the ÚS plénum / senát (Pl, I–IV) — it goes into a pattern. */
+export const SENATE_RE = /^(?:\d{1,3}|Pl|IV|I{1,3})$/;
 
 export function hasMeta(f: MetaFilters): boolean {
-  return Boolean(f.courtClass || f.registry || f.area || f.publishedFrom || f.publishedTo || f.act || f.ownCase || f.inCollection || f.judge || f.outcomes?.length);
+  return Boolean(f.courtClass || f.registry || f.senate || f.area || f.publishedFrom || f.publishedTo || f.act || f.ownCase || f.inCollection || f.judge || f.outcomes?.length);
 }
 
 const nssOwn = (d: string): string => `${d}.court ILIKE 'Nejvyšší správní soud%'`;
@@ -95,6 +99,13 @@ export function metaPredicates(f: MetaFilters, d: string, params: unknown[]): st
   if (f.registry) {
     // "1 Afs 25/2024", "Pst 1/2019": the registry is the letters before number/year.
     const pattern = "(^|[[:space:]])" + f.registry + "[[:space:]]+[0-9]+/";
+    // "cdo" is Cdo: no two registries differ only in case.
+    out.push(`${d}.case_number ~* ${bind(pattern)}::text`);
+  }
+  if (f.senate) {
+    // "23 Cdo 2474/2026", "IV. ÚS 296/24": the senate is what comes before the registry
+    // ("23" is not "123", "I" is not "IV", nor is either a number/year).
+    const pattern = /^\d+$/.test(f.senate) ? `^${Number(f.senate)}[[:space:]]+[^0-9[:space:]]` : `^${f.senate}[.]`;
     out.push(`${d}.case_number ~ ${bind(pattern)}::text`);
   }
   if (f.area) out.push(`${d}.source_meta->>'Oblast úpravy' ILIKE ${bind("%" + likeEscape(f.area) + "%")}::text`);

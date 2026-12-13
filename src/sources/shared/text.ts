@@ -320,6 +320,31 @@ export function parseCaseNumber(raw: string): CaseNumberParts | null {
   return { senate: m[1] ?? null, registry: m[2], number: m[3], year: m[4] };
 }
 
+/** The senát and/or the rejstřík of a spisová značka without its number and year. */
+export interface CaseNumberPrefix {
+  senate: string | null;
+  registry: string | null;
+}
+
+/**
+ * A spisová značka given only in part: "23 Cdo" (that senát's decisions in
+ * that rejstřík), "23" (every decision of the senát), "Cdo" (the rejstřík),
+ * as asked for "the latest decisions of 23 Cdo". Matched as a whole značka it
+ * found nothing in the mirror, and the NS box read it as the phrase "23 Cdo",
+ * listing every decision that CITES a 23 Cdo case (12/2026: 13 331 in no
+ * order, against the senát's own 6 394). Null for a full značka or anything
+ * else. Pure — unit-tested.
+ */
+export function parseCaseNumberPrefix(raw: string): CaseNumberPrefix | null {
+  const bare = raw.replace(/^\s*(?:sp\.\s*zn\.|č\.\s*j\.)\s*/iu, "").trim();
+  // The Ústavní soud: "Pl. ÚS", "IV. ÚS" — the plénum or a senát in Roman numerals.
+  const us = /^(pl|iv|i{1,3})\.?\s*ús$/iu.exec(bare);
+  if (us) return { senate: us[1].toLowerCase() === "pl" ? "Pl" : us[1].toUpperCase(), registry: "ÚS" };
+  const m = /^(?:(\d{1,3})(?:\s*(\p{L}{1,10}))?|(\p{L}{1,10}))$/u.exec(bare);
+  if (!m) return null;
+  return { senate: m[1] ?? null, registry: m[2] ?? m[3] ?? null };
+}
+
 /** First occurrence wins; order preserved. */
 export function dedupeBy<T>(items: T[], key: (item: T) => string): T[] {
   const seen = new Set<string>();

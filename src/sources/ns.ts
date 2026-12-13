@@ -2,7 +2,7 @@ import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 import type { CheerioAPI } from "cheerio";
 import { loadHtml } from "./shared/html";
-import { SEARCH_OPERATORS, czechToIso, parseCaseNumber, stripEdges } from "./shared/text";
+import { SEARCH_OPERATORS, czechToIso, parseCaseNumber, parseCaseNumberPrefix, stripEdges } from "./shared/text";
 import { DECISION_TTL_MS, SEARCH_TTL_MS, TtlCache, memoKey } from "./shared/cache";
 
 /**
@@ -214,9 +214,14 @@ export function buildNsQuery(input: NsSearchInput): string {
     // separates "this decision" from "every decision that CITES it" — the
     // phrase form used to return both.
     const sz = parseSpisovaZnacka(input.caseNumber);
+    const prefix = sz ? null : parseCaseNumberPrefix(input.caseNumber);
     if (sz) {
       if (sz.senate) clauses.push(`[spzn1]=${sz.senate}`);
       clauses.push(`[spzn2]=${sz.mark}`, `[spzn3]=${sz.number}`, `[spzn4]=${sz.year}`);
+    } else if (prefix) {
+      // "23 Cdo": the senát's own decisions by the same fields — as a phrase it found every decision citing one.
+      if (prefix.senate) clauses.push(`[spzn1]=${prefix.senate}`);
+      if (prefix.registry) clauses.push(`[spzn2]=${prefix.registry.toLowerCase()}`);
     } else {
       // Not a značka we can split — fall back to a phrase, with quotes and
       // grouping stripped so the caller cannot close it and inject selectors.

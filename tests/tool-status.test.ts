@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { registerAllTools } from "@/src/mcp/tools";
 import { mcpHandler } from "@/src/mcp/server";
 import type { DescriptionStyle } from "@/src/mcp/guide-hint";
-import { STATUS_MAX_CHARS, TOOL_STATUS, withInvocationStatus } from "@/src/mcp/tool-status";
+import { STATUS_MAX_CHARS, STATUS_PREFIX, TOOL_STATUS, withInvocationStatus } from "@/src/mcp/tool-status";
 
 /**
  * The two lines ChatGPT shows while a tool runs and after it finished. Pinned
@@ -40,7 +40,7 @@ describe("tool status lines for ChatGPT", () => {
   it("each line fits ChatGPT's limit and reads as a status", () => {
     for (const [name, [invoking, invoked]] of Object.entries(TOOL_STATUS)) {
       for (const line of [invoking, invoked]) {
-        expect(line.length, `${name}: ${line}`).toBeLessThanOrEqual(STATUS_MAX_CHARS);
+        expect((STATUS_PREFIX + line).length, `${name}: ${line}`).toBeLessThanOrEqual(STATUS_MAX_CHARS);
         expect(line.trim(), name).toBe(line);
         expect(line.length, name).toBeGreaterThan(8);
         // No „·“ between pieces of information, here as anywhere in the product.
@@ -57,7 +57,7 @@ describe("tool status lines for ChatGPT", () => {
 
   it("keeps what a tool already has in _meta and leaves an unknown tool alone", () => {
     const merged = withInvocationStatus("ns_search", { _meta: { other: 1 } });
-    expect(merged._meta).toMatchObject({ other: 1, [INVOKING]: TOOL_STATUS.ns_search[0], [INVOKED]: TOOL_STATUS.ns_search[1] });
+    expect(merged._meta).toMatchObject({ other: 1, [INVOKING]: STATUS_PREFIX + TOOL_STATUS.ns_search[0], [INVOKED]: STATUS_PREFIX + TOOL_STATUS.ns_search[1] });
     const unknown: { title: string; _meta?: unknown } = { title: "x" };
     expect(withInvocationStatus("no_such_tool", unknown)).toBe(unknown);
   });
@@ -86,8 +86,8 @@ describe("tool status lines on the wire", () => {
     const tools = await listedTools("openai-mcp/1.0.0");
     expect(tools.length).toBeGreaterThan(30);
     for (const tool of tools) {
-      expect(tool._meta?.[INVOKING], tool.name).toBe(TOOL_STATUS[tool.name][0]);
-      expect(tool._meta?.[INVOKED], tool.name).toBe(TOOL_STATUS[tool.name][1]);
+      expect(tool._meta?.[INVOKING], tool.name).toBe(STATUS_PREFIX + TOOL_STATUS[tool.name][0]);
+      expect(tool._meta?.[INVOKED], tool.name).toBe(STATUS_PREFIX + TOOL_STATUS[tool.name][1]);
     }
   });
 

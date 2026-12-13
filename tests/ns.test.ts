@@ -15,8 +15,22 @@ import {
   usToIso,
 } from "@/src/sources/ns";
 import { SourceError } from "@/src/sources/shared/errors";
+import { parseCaseNumberPrefix } from "@/src/sources/shared/text";
 
 const UNID_OF = (html: string) => /WebSearch\/([0-9A-Fa-f]{32})\?openDocument/.exec(html)![1];
+
+describe("parseCaseNumberPrefix", () => {
+  it("reads a senát, a rejstřík or both, never a whole značka", () => {
+    expect(parseCaseNumberPrefix("23 Cdo")).toEqual({ senate: "23", registry: "Cdo" });
+    expect(parseCaseNumberPrefix(" sp. zn. 29 ICdo ")).toEqual({ senate: "29", registry: "ICdo" });
+    expect(parseCaseNumberPrefix("23")).toEqual({ senate: "23", registry: null });
+    expect(parseCaseNumberPrefix("Cdo")).toEqual({ senate: null, registry: "Cdo" });
+    expect(parseCaseNumberPrefix("23Cdo")).toEqual({ senate: "23", registry: "Cdo" });
+    expect(parseCaseNumberPrefix("Pl. ÚS")).toEqual({ senate: "Pl", registry: "ÚS" });
+    expect(parseCaseNumberPrefix("iv.ús")).toEqual({ senate: "IV", registry: "ÚS" });
+    for (const not of ["23 Cdo 2474/2026", "Cpjn 202/2018", "Pl. ÚS 24/10", "1234", "23 Cdo x", ""]) expect(parseCaseNumberPrefix(not), not).toBeNull();
+  });
+});
 
 describe("buildNsQuery", () => {
   it("splits a case number into the four indexed fields", () => {
@@ -36,6 +50,11 @@ describe("buildNsQuery", () => {
     expect(buildNsQuery({ query: "nájem", court: 'Vrchní soud v Praze"' })).toBe(
       '[SoudCreate]="Vrchní soud v Praze" AND ([ARozhodnutiRT]=(nájem))',
     );
+  });
+  it("matches a značka given in part by its fields, not as a phrase that finds every decision citing it", () => {
+    expect(buildNsQuery({ caseNumber: "23 Cdo", dateFrom: "2026-09-01" })).toBe("[spzn1]=23 AND [spzn2]=cdo AND [datum_rozhodnuti]>=01.09.2026");
+    expect(buildNsQuery({ caseNumber: "23" })).toBe("[spzn1]=23");
+    expect(buildNsQuery({ caseNumber: "ICdo" })).toBe("[spzn2]=icdo");
   });
   it("falls back to a phrase for unparsable case numbers", () => {
     expect(buildNsQuery({ caseNumber: "Pl. ÚS-st 1/93" })).toBe('"Pl. ÚS-st 1/93"');
