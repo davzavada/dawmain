@@ -130,12 +130,13 @@ export async function withActAround(
   // The footnotes the provisions refer to stand at the act's end — with the
   // whole act they are in it already; otherwise they follow the provisions.
   const quoted = `${sectionText}${footnoteBlock(footnotes)}`;
+  const isAre = shown.startsWith("these ") ? "are" : "is";
   let extent: Awaited<ReturnType<typeof getActExtent>>;
   try {
     extent = await getActExtent(staleUrl);
   } catch {
     return {
-      body: `${quoted}\n\n— Only ${shown} is quoted; the rest of the act could not be read now. Provisions elsewhere in it can govern ${shown} — ${GOVERNED_ELSEWHERE}. —`,
+      body: `${quoted}\n\n— Only ${shown} ${isAre} quoted; the rest of the act could not be read now. Provisions elsewhere in it can govern ${shown} — ${GOVERNED_ELSEWHERE}. —`,
       whole: false,
     };
   }
@@ -163,13 +164,13 @@ export async function withActAround(
         ? `: when the question is who or what ${shown} applies to, read it whole.`
         : `.${ends}`;
     return {
-      body: `${quoted}\n\n— Only ${shown} is quoted.${where} Provisions elsewhere in the act can govern it — ${GOVERNED_ELSEWHERE}. ${size}${advice} —`,
+      body: `${quoted}\n\n— Only ${shown} ${isAre} quoted.${where} Provisions elsewhere in the act can govern ${isAre === "are" ? "them" : "it"} — ${GOVERNED_ELSEWHERE}. ${size}${advice} —`,
       whole: false,
       actChars: extent.chars,
     };
   }
   return {
-    body: `${quoted}\n\n— Only ${shown} is quoted, of a long act (${extent.fragmentPages} e-Sbírka fragment pages).${where} Provisions elsewhere in the act can govern it — ${GOVERNED_ELSEWHERE}.${ends} —`,
+    body: `${quoted}\n\n— Only ${shown} ${isAre} quoted, of a long act (${extent.fragmentPages} e-Sbírka fragment pages).${where} Provisions elsewhere in the act can govern ${isAre === "are" ? "them" : "it"} — ${GOVERNED_ELSEWHERE}.${ends} —`,
     whole: false,
   };
 }
@@ -189,8 +190,8 @@ export function footnoteBlock(footnotes: string[] | null | undefined): string {
 export function notInForceNote(version: ActVersion | null, date: string | undefined): string | null {
   if (!version) return null;
   if (version.repealed) {
-    const by = version.repealedBy ? ` by ${version.repealedBy}` : "";
-    return `⚠ This act is REPEALED — no longer law since ${version.repealed}${by}. The text below is ${date ? `its wording on ${date}` : "its last wording"}; cite it only for facts governed by it.`;
+    const by = version.repealedBy ? ` (by ${version.repealedBy})` : "";
+    return `⚠ This act is REPEALED${by} — no longer law since ${version.repealed}. The text below is ${date ? `its wording on ${date}` : "its last wording"}; cite it only for facts governed by it.`;
   }
   if (date) return null;
   if (version.type === "MINULE" && version.to) return `⚠ This act is NOT in force today: its last version ended ${version.to}. The text below is that last version.`;
