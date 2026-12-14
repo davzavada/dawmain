@@ -47,7 +47,7 @@ describe("e-Sbírka: what a range and a section must not leave out", () => {
 
   it("a repealed act says so, whatever version is read", () => {
     const repealed = { staleUrl: "/sb/1991/513/2013-07-01", type: "MINULE", to: "2013-12-31", repealed: "2014-01-01", repealedBy: "89/2012 Sb." };
-    expect(notInForceNote(repealed, undefined)).toContain("REPEALED — no longer law since 2014-01-01 by 89/2012 Sb.");
+    expect(notInForceNote(repealed, undefined)).toContain("REPEALED (by 89/2012 Sb.) — no longer law since 2014-01-01.");
     expect(notInForceNote(repealed, "2010-01-01")).toContain("its wording on 2010-01-01");
     expect(notInForceNote({ staleUrl: "/sb/2012/89/2026-01-01", type: "AKTUALNI" }, undefined)).toBeNull();
     // A past version asked for by date is what was asked for.
@@ -143,7 +143,7 @@ describe("esbirka_get_text through its handler", () => {
     serve({ typZneni: "MINULE", datumUcinnostiZneniDo: "2013-12-31", datumZruseni: "2014-01-01", rusiciDokumentSbirky: { kodDokumentuSbirky: "89/2012 Sb." } });
     const { handler } = await tool();
     const text = (await handler({ ...base, section: "§ 76" })).content[0].text;
-    expect(text).toContain("⚠ This act is REPEALED — no longer law since 2014-01-01 by 89/2012 Sb.");
+    expect(text).toContain("⚠ This act is REPEALED (by 89/2012 Sb.) — no longer law since 2014-01-01. The text below is");
   });
 
   it("date '0000-00-00' (the as-announced version) passes the schema, a wrong date does not", async () => {
