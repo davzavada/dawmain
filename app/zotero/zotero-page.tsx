@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { CONTACT } from "@/app/_legal";
+import { CONTACT } from "@/src/content/contact";
 import { api } from "@/app/_zdroje/api";
 import { Confirm } from "@/app/_zdroje/dialog";
 import { formatCount, formatDate, plural } from "@/app/_zdroje/format";
@@ -95,7 +95,7 @@ const MODES: ReadonlyArray<{ value: ZoteroModeView; title: string; text: string 
   { value: "write", title: "Číst a ukládat", text: "Asistent může i rovnou do Zotera ukládat nalezené dokumenty." },
 ];
 
-/** The second line under "Připojeno jako": "od dneška · čtení a ukládání". */
+/** The second line under "Připojeno jako": "od dneška, čtení a ukládání". */
 export function modeText(mode: ZoteroModeView): string {
   return mode === "write" ? "čtení a ukládání" : "jen čtení";
 }
@@ -139,7 +139,7 @@ export function ZoteroPanel({ stav }: { stav: string | null }) {
     setStatus(null);
     setError(null);
     setReload((r) => r + 1);
-    // The home page row (app/_zdroje/own-sources.tsx) must not keep showing the old connection.
+    // The home page card (app/_ui/pro-sources.tsx) must not keep showing the old connection.
     notifyZoteroChanged();
   }, []);
 
@@ -235,7 +235,7 @@ export function ZoteroPanel({ stav }: { stav: string | null }) {
     body = (
       <Reconnect
         title="Klíč přestal platit"
-        who={`Zotero ${status.revoked.username}${from ? ` · neplatí ${from}` : ""}`}
+        who={`Zotero ${status.revoked.username}${from ? `, neplatí ${from}` : ""}`}
         text="Klíč přestal platit (smazali jste ho v Zoteru?). Připojte Zotero znovu."
       />
     );
@@ -274,8 +274,8 @@ export function ZoteroPanel({ stav }: { stav: string | null }) {
           </h1>
           {conn ? (
             <p>
-              Účet <b className="zd-zotero-user">{conn.username}</b> · {modeText(conn.mode)}
-              {since(conn.connectedAt) ? ` · připojeno ${since(conn.connectedAt)}` : ""}
+              Účet <b className="zd-zotero-user">{conn.username}</b>, {modeText(conn.mode)}
+              {since(conn.connectedAt) ? `, připojeno ${since(conn.connectedAt)}` : ""}
             </p>
           ) : (
             <p>Vaše knihovna ze zotero.org, ve které asistent hledá, čte a případně ukládá.</p>
@@ -613,7 +613,7 @@ function Libraries({ state, mode, onRevoked }: { state: LibrariesState; mode: Zo
         {data ? (
           <span className="zp-sum">
             zapnuto {onCount} z {data.libraries.length}
-            {known.length ? ` · ${itemsText(known.reduce((sum, l) => sum + (l.items ?? 0), 0))}` : ""}
+            {known.length ? `, ${itemsText(known.reduce((sum, l) => sum + (l.items ?? 0), 0))}` : ""}
           </span>
         ) : null}
       </div>
@@ -646,7 +646,7 @@ function LibraryRow({ lib, mode, busy, locked, onToggle }: { lib: ZoteroLibraryV
       </span>
       <span className="zp-lib-text">
         <b>{lib.name}</b>
-        <span>{bits.join(" · ")}</span>
+        <span>{bits.join(", ")}</span>
       </span>
       <button
         type="button"

@@ -174,8 +174,8 @@ export function typeLabel(type: DocType): string {
 }
 
 /**
- * The line under a file's title: "Článek · Právník 2/2024 · 28 stran"; with
- * `uploadedAt` (the open row) also "· nahráno 12. 9. 2026".
+ * The line under a file's title: "Článek, Právník 2/2024, 28 stran"; with
+ * `uploadedAt` (the open row) also ", nahráno 12. 9. 2026".
  */
 export function fileLine(
   doc: { docType: DocType; publication: string | null; physicalPages: number | null; billablePages: number },
@@ -185,5 +185,5 @@ export function fileLine(
   const pages = doc.physicalPages ?? doc.billablePages;
   return [typeLabel(doc.docType), doc.publication, pages > 0 ? countPages(pages) : null, uploadedAt ? `nahráno ${formatDate(uploadedAt, now)}` : null]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }

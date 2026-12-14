@@ -786,6 +786,15 @@ describe("POST /api/zotero/disconnect", () => {
     expect(revokedKeys()).toEqual([]);
   });
 
+  it("limits one account's disconnects per hour: each reads and writes the account in Clerk", async () => {
+    for (let i = 0; i < 10; i++) expect((await disconnectPOST(disconnectRequest())).status).toBe(200);
+    const writes = mocks.updateUserMetadata.mock.calls.length;
+    const refused = await disconnectPOST(disconnectRequest());
+    expect(refused.status).toBe(429);
+    expect((await refused.json()).error).toMatch(/Zkuste to prosím později/);
+    expect(mocks.updateUserMetadata.mock.calls.length).toBe(writes);
+  });
+
   it("answers 503 when Clerk fails, so the modal can say so and the user can retry", async () => {
     mocks.getUser.mockRejectedValueOnce(Object.assign(new Error("Clerk 500"), { code: "api_response_error", status: 500 }));
     const res = await disconnectPOST(disconnectRequest());

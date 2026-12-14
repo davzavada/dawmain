@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
+  citeLink,
   FIND_DESCRIPTION,
   READING_DESCRIPTION,
   READ_ONLY,
@@ -388,7 +389,7 @@ export function registerCuria(server: McpServer): void {
           content: [
             {
               type: "text",
-              text: `${document.url} (via ${document.via})${fallbackNote}\n\n${paged.text}${continuationHint(paged)}`,
+              text: `${citeLink(document.url)} (via ${document.via})${fallbackNote}\n\n${paged.text}${continuationHint(paged)}`,
             },
           ],
           structuredContent: output,

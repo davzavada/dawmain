@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { getPublicOrigin } from "mcp-handler";
 import { authForced, forwardedHostTrusted, productionOrigin } from "@/src/runtime";
 import { TtlCache } from "@/src/sources/shared/cache";
+import { ClerkBusy, clientAddress, drawForToken, resetClerkBudget, settleToken, warnSparingly } from "./clerk-budget";
 import { clerkConfigured, getBearerToken, getClerkPublishableKey, tokenMatches } from "./config";
 
 /**
@@ -86,15 +87,78 @@ export function authMode(): AuthMode {
  * cached for in src/files/access.ts.
  */
 const VERIFIED_TTL_MS = 60_000;
-let verifiedTokens = new TtlCache<AuthInfo>(VERIFIED_TTL_MS, 500);
+/** Enough that tokens in use are not pushed out (each push-out is a check with Clerk), a few MB at most. */
+const VERIFIED_MAX = 5_000;
+let verifiedTokens = new TtlCache<AuthInfo>(VERIFIED_TTL_MS, VERIFIED_MAX);
 
 function tokenKey(token: string): string {
   return createHash("sha256").update(token).digest("base64");
 }
 
-/** Tests: forget every verified token. */
+/** Tests: forget every verified token, and how many unknown ones were checked. */
 export function resetVerifiedTokens(): void {
-  verifiedTokens = new TtlCache<AuthInfo>(VERIFIED_TTL_MS, 500);
+  verifiedTokens = new TtlCache<AuthInfo>(VERIFIED_TTL_MS, VERIFIED_MAX);
+  resetClerkBudget();
+}
+
+/** Checks with Clerk still running, by token hash. */
+const checking = new Map<string, Promise<AuthInfo | undefined>>();
+
+/**
+ * One check of an OAuth token with Clerk, within the budget of
+ * ./clerk-budget.ts: every check is a call to Clerk's Backend API, which a
+ * loop of random tokens would exhaust. Throws ClerkBusy when the budget
+ * says no.
+ */
+/**
+ * authenticateRequest (instead of the middleware-backed auth()) keeps
+ * verification self-contained in this route AND surfaces the concrete
+ * rejection reason, which auth() swallows — without it a failing
+ * deployment logs nothing but "Invalid OAuth access token".
+ */
+async function askClerk(request: Request, bearerToken: string) {
+  const client = await clerkClient();
+  // The token alone: the request's cookies would be read too, and a malformed __session made Clerk throw.
+  const bare = new Request(request.url, { headers: { authorization: `Bearer ${bearerToken}` } });
+  return client.authenticateRequest(bare, { acceptsToken: "oauth_token" });
+}
+
+async function checkWithClerk(request: Request, bearerToken: string, key: string): Promise<AuthInfo | undefined> {
+  const address = clientAddress(request);
+  const draw = drawForToken(key, address);
+  if (draw === "refused") {
+    warnSparingly("Clerk not asked: over the budget for this address, account or server, or Clerk just failed — 503.");
+    throw new ClerkBusy();
+  }
+  const settle = (outcome: { accepted: string } | "rejected" | "failed") => settleToken(key, address, draw, outcome);
+  let state: Awaited<ReturnType<typeof askClerk>>;
+  try {
+    state = await askClerk(request, bearerToken);
+  } catch (error) {
+    // authenticateRequest throws only on what it reads locally (a token it cannot parse): a bad token, 401.
+    settle("rejected");
+    warnSparingly(`Clerk could not read the OAuth token: ${error instanceof Error ? error.message : String(error)}`);
+    return undefined;
+  }
+  if (!state.isAuthenticated) {
+    // Clerk reports its own trouble (a 5xx, 429 or network error; a wrong secret key) as signed out, not as a
+    // throw. The token could not be checked, so 503 for this request: a 401 would make the client drop a token
+    // that may be valid and send its user through the sign-in again.
+    const failed = state.reason === "unexpected-error" || state.reason === "secret-key-invalid";
+    settle(failed ? "failed" : "rejected");
+    warnSparingly(`Clerk ${failed ? "could not check" : "rejected"} the OAuth token: ${state.reason ?? "?"} — ${state.message ?? ""}`);
+    if (failed) throw new ClerkBusy();
+    return undefined;
+  }
+  const info = verifyClerkToken(state.toAuth(), bearerToken) ?? undefined;
+  if (!info) {
+    settle("rejected");
+    return undefined;
+  }
+  verifiedTokens.set(key, info);
+  // The account the token belongs to: its rechecks share one bucket, and it vouches for the address.
+  settle({ accepted: typeof info.extra?.userId === "string" ? info.extra.userId : `client:${info.clientId}` });
+  return info;
 }
 
 /**
@@ -104,7 +168,8 @@ export function resetVerifiedTokens(): void {
  * rides in x-api-key (the reason those fallbacks exist). Only the
  * Authorization bearer value is tried against Clerk — that is where OAuth
  * clients put access tokens; the route verifies it itself with
- * authenticateRequest (below), never through the middleware's `auth()`.
+ * authenticateRequest (above), never through the middleware's `auth()`.
+ * Throws ClerkBusy when Clerk may not be asked now (the route answers 503).
  */
 export async function verifyRequestAuth(
   request: Request,
@@ -122,26 +187,12 @@ export async function verifyRequestAuth(
     const key = tokenKey(bearerToken);
     const known = verifiedTokens.get(key);
     if (known) return known;
-    try {
-      // authenticateRequest (instead of the middleware-backed auth()) keeps
-      // verification self-contained in this route AND surfaces the concrete
-      // rejection reason, which auth() swallows — without it a failing
-      // deployment logs nothing but "Invalid OAuth access token".
-      const client = await clerkClient();
-      const state = await client.authenticateRequest(request, { acceptsToken: "oauth_token" });
-      if (!state.isAuthenticated) {
-        console.warn(`Clerk rejected the OAuth token: ${state.reason ?? "?"} — ${state.message ?? ""}`);
-        return undefined;
-      }
-      const info = verifyClerkToken(state.toAuth(), bearerToken) ?? undefined;
-      if (info) verifiedTokens.set(key, info);
-      return info;
-    } catch (error) {
-      // A throw means something operational (Clerk unreachable, bad secret
-      // key) rather than a bad token. Either way: 401.
-      console.warn("Clerk token verification failed unexpectedly:", error);
-      return undefined;
-    }
+    // Requests carrying the same token at once (a client's initialize, tools/list and first call) share one check.
+    const running = checking.get(key);
+    if (running) return running;
+    const check = checkWithClerk(request, bearerToken, key).finally(() => checking.delete(key));
+    checking.set(key, check);
+    return check;
   }
   return undefined;
 }

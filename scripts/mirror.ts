@@ -8,14 +8,23 @@
  *                       [--quarters 2004Q2 (us)] [--months 2024-03 (nss)] [--days 2025-03-12 (justice)]
  *                                                   without --quarters: from the cursor to today
  *   npx tsx scripts/mirror.ts reindex --source us   rebuild chunks and dissents from the stored text (no network)
+ *   npx tsx scripts/mirror.ts dates [--source ns] [--dry-run]  the signature date of decisions the source gave no date (no network)
  *   npx tsx scripts/mirror.ts citations [--source us]  own keys and cited decisions from the stored chunks (no network)
- *   npx tsx scripts/mirror.ts structure [--source us]  sections, numbered paragraphs, headings and výroky from the stored text (no network)
+ *   npx tsx scripts/mirror.ts structure [--source us]  sections, numbered paragraphs, headings and výroky from the stored text (no network);
+ *                                                      decisions whose sections came out otherwise are stale for outcomes, judges and contested
  *   npx tsx scripts/mirror.ts sync [--source us] [--days 7] [--no-retry]
  *                                                   fetch_queue retry + the last days' publications
  *   npx tsx scripts/mirror.ts acts import [--skip-eu]  act registry from e-Sbírka and Cellar
  *   npx tsx scripts/mirror.ts ns-categories [--from 1990-01-01] [--to YYYY-MM-DD] [--days 30]
  *                                                   NS "Kategorie rozhodnutí" of stored decisions from search rows
+ *   npx tsx scripts/mirror.ts us-rows [--quarters 1994Q1,2003Q2] [--from 1993Q1] [--to 2026Q4]
+ *                                                   ÚS soudce zpravodaj and citation of stored decisions from search rows,
+ *                                                   then their judges again (no decision is downloaded)
  *   npx tsx scripts/mirror.ts provisions [--source us] [--limit N]  cited § / články of new, changed or stale decisions
+ *   npx tsx scripts/mirror.ts outcomes [--source us] [--limit N]  how new, changed or stale decisions came out (no network)
+ *   npx tsx scripts/mirror.ts contested [--source us] [--limit N]  which decisions new, changed or stale decisions review (no network)
+ *   npx tsx scripts/mirror.ts judges [--source us] [--limit N] [--pending]  the judges of new, changed or stale decisions (no network);
+ *                                                      --pending: again those a fuller dictionary of names may read better
  *                                                   (no network; sync runs it after each source)
  *   npx tsx scripts/mirror.ts status                per-source counts, last run, queue
  *   npx tsx scripts/mirror.ts api                   HTTP API on MIRROR_API_HOST:MIRROR_API_PORT (MIRROR_API_WORKERS processes, default 1)
@@ -29,17 +38,21 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { migrate } from "./db-migrate.mjs";
-import { closeMirrorPools, loadMirrorEnv, mirrorPool, mirrorUrl, poolDb, type Db } from "../src/mirror/db/client";
-import { finishRun, startRun, updateRun, type RunCounts, type RunMode } from "../src/mirror/db/store";
+import { closeMirrorPools, databaseAnswers, loadMirrorEnv, mirrorPool, mirrorUrl, poolDb, type Db } from "../src/mirror/db/client";
+import { finishRun, startRun, updateRun, type CoverageGap, type RunCounts, type RunMode } from "../src/mirror/db/store";
 import { reindexSource } from "../src/mirror/reindex";
 import { backfillCitations } from "../src/mirror/citations";
 import { backfillStructure } from "../src/mirror/structure-db";
+import { datesFromText } from "../src/mirror/signed-date";
 import { provisionsSource } from "../src/mirror/provisions";
+import { judgesSource, refreshJudgeNames, type JudgesOptions } from "../src/mirror/judges-db";
+import { contestedSource } from "../src/mirror/contested-db";
+import { outcomesSource } from "../src/mirror/outcome-db";
 import { loadActLookup } from "../src/mirror/legal/lookup";
 import type { ActLookup } from "../src/mirror/legal/provisions";
 import { retrySource, syncSource } from "../src/mirror/sync";
 import { MIRROR_SOURCES, type MirrorSource } from "../src/mirror/types";
-import { backfillUs, newUsPacer } from "../src/mirror/crawl/us";
+import { backfillUs, currentQuarter, fillUsRows, newUsPacer, nextQuarter, quarterRange, US_FIRST_QUARTER } from "../src/mirror/crawl/us";
 import { fetchRawMissing } from "../src/mirror/raw";
 import { backfillNs, fillNsCategories } from "../src/mirror/crawl/ns";
 import { backfillNss } from "../src/mirror/crawl/nss";
@@ -174,10 +187,27 @@ async function runSync(args: string[]): Promise<number> {
       worst = Math.max(worst, code);
       if (code === EXIT_SOURCE_STOPPED) break; // the source refused us: no retry after a stopped sync
     }
-    // What the sync brought, read for cited provisions (no network).
+    // A decision the source gave no date: the date its text was signed (no network).
+    worst = Math.max(worst, await runTracked(source, "reindex", (ctx, counts) => datesFromText(ctx, source, counts)));
+    // What the sync brought, read for cited provisions, its judges, its outcome and what it reviews (no network).
     worst = Math.max(worst, await runProvisions(source));
+    worst = Math.max(worst, await runJudges(source));
+    worst = Math.max(worst, await runTracked(source, "reindex", (ctx, counts) => outcomesSource(ctx, source, counts)));
+    worst = Math.max(worst, await runTracked(source, "reindex", (ctx, counts) => contestedSource(ctx, source, counts)));
   }
   return worst;
+}
+
+/**
+ * `mirror judges`: decision_judge of new, changed or stale decisions of one
+ * source, read against the names counted so far (judge_name, recounted first).
+ */
+async function runJudges(source: MirrorSource, options: JudgesOptions = {}): Promise<number> {
+  return runTracked(source, "reindex", async (ctx, counts) => {
+    const { dictionary, names } = await refreshJudgeNames(ctx.db);
+    ctx.log(`${source}: soudci — ve slovníku ${names} jmen`);
+    await judgesSource(ctx, source, dictionary, counts, options);
+  });
 }
 
 let actLookup: Promise<ActLookup> | null = null;
@@ -274,10 +304,11 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 async function runTracked(
   source: MirrorSource,
   mode: RunMode,
-  work: (ctx: { db: Db; log: (line: string) => void; progress: (c: RunCounts) => Promise<void>; shouldStop: () => boolean }, counts: RunCounts) => Promise<void>,
+  work: (ctx: { db: Db; log: (line: string) => void; progress: (c: RunCounts) => Promise<void>; shouldStop: () => boolean; gaps: CoverageGap[] }, counts: RunCounts) => Promise<void>,
 ): Promise<number> {
   const db = poolDb(mirrorPool("writer"));
-  const counts: RunCounts = { fetched: 0, changed: 0, failed: 0 };
+  const gaps: CoverageGap[] = [];
+  const counts: RunCounts = { fetched: 0, changed: 0, failed: 0, gaps };
   const runId = await startRun(db, source, mode);
   const log = (line: string) => console.log(`${new Date().toISOString().slice(11, 19)} ${line}`);
   const stopRequested = () => stopSignal;
@@ -292,7 +323,7 @@ async function runTracked(
   let error: string | null = null;
   let stopped = false;
   try {
-    if (!stopRequested()) await work({ db, log, progress, shouldStop: () => stopRequested() !== null }, counts);
+    if (!stopRequested()) await work({ db, log, progress, shouldStop: () => stopRequested() !== null, gaps }, counts);
     if (stopRequested()) error = `zastaveno (${stopRequested()})`;
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
@@ -301,7 +332,7 @@ async function runTracked(
   } finally {
     await finishRun(db, runId, counts, error);
   }
-  log(`${source}: ${mode} konec — zpracováno ${counts.fetched}, nových/změněných ${counts.changed}, chyb ${counts.failed}`);
+  log(`${source}: ${mode} konec — zpracováno ${counts.fetched}, nových/změněných ${counts.changed}, chyb ${counts.failed}${gaps.length ? `, mezer ve výčtu ${gaps.length}` : ""}`);
   if (stopped) return EXIT_SOURCE_STOPPED;
   return error && !stopRequested() ? 1 : 0;
 }
@@ -315,7 +346,7 @@ async function runApi(): Promise<number> {
   const token = process.env.MIRROR_API_TOKEN?.trim() ?? "";
   const hostname = process.env.MIRROR_API_HOST?.trim() || "127.0.0.1";
   const port = Number(process.env.MIRROR_API_PORT ?? "8080");
-  const app = createMirrorApi({ db: mirrorPool("reader"), token });
+  const app = createMirrorApi({ db: mirrorPool("reader"), token, databaseAnswers: () => databaseAnswers("reader") });
   const server = serve({ fetch: app.fetch, hostname, port }, (info) =>
     console.log(`mirror-api: listening on http://${info.address}:${info.port}`),
   );
@@ -347,6 +378,14 @@ async function main(argv: string[]): Promise<number> {
         worst = Math.max(worst, await runTracked(source, "reindex", (ctx, counts) => backfillStructure(ctx, source, counts)));
       return worst;
     }
+    if (command === "dates") {
+      const only = option(args, "--source");
+      if (only && !(MIRROR_SOURCES as readonly string[]).includes(only)) throw new Error(`unknown source ${only}`);
+      let worst = 0;
+      for (const source of (only ? [only] : SYNCED_SOURCES) as MirrorSource[])
+        worst = Math.max(worst, await runTracked(source, "reindex", (ctx, counts) => datesFromText(ctx, source, counts, { dryRun: args.includes("--dry-run") })));
+      return worst;
+    }
     if (command === "citations") {
       const only = option(args, "--source");
       if (only && !(MIRROR_SOURCES as readonly string[]).includes(only)) throw new Error(`unknown source ${only}`);
@@ -366,6 +405,24 @@ async function main(argv: string[]): Promise<number> {
         ctx.log(`ns: kategorie hotovo — ${result.unknown} rozhodnutí z hledání v zrcadle chybí`);
       });
     }
+    if (command === "us-rows") {
+      let quarters = option(args, "--quarters")?.split(",").map((q) => q.trim());
+      const from = option(args, "--from");
+      const to = option(args, "--to");
+      if (quarters && (from || to)) throw new Error("--quarters or --from/--to, not both");
+      for (const q of quarters ?? [from ?? US_FIRST_QUARTER, to ?? currentQuarter()]) quarterRange(q); // throws on anything but 2024Q1
+      if (!quarters && (from ?? US_FIRST_QUARTER) > (to ?? currentQuarter())) throw new Error("--from must not come after --to (or after this quarter)");
+      if (!quarters) {
+        quarters = [];
+        for (let q = from ?? US_FIRST_QUARTER; q <= (to ?? currentQuarter()); q = nextQuarter(q)) quarters.push(q);
+      }
+      const listed = await runTracked("us", "backfill", async (ctx, counts) => {
+        const result = await fillUsRows({ ...ctx, pacer: newUsPacer(rate("us", ctx.log).rps) }, quarters, counts);
+        ctx.log(`us: řádky hotovo — zpravodaj nově u ${result.judges} rozhodnutí, ${result.missing} rozhodnutí z výpisu v zrcadle chybí`);
+      });
+      // What the rows changed, read for its judges (no network).
+      return Math.max(listed, await runJudges("us"));
+    }
     if (command === "provisions") {
       const only = option(args, "--source");
       if (only && !(MIRROR_SOURCES as readonly string[]).includes(only)) throw new Error(`unknown source ${only}`);
@@ -374,6 +431,29 @@ async function main(argv: string[]): Promise<number> {
       if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1)) throw new Error("--limit must be a positive integer");
       let worst = 0;
       for (const source of (only ? [only] : SYNCED_SOURCES) as MirrorSource[]) worst = Math.max(worst, await runProvisions(source, limit));
+      return worst;
+    }
+    if (command === "outcomes" || command === "contested") {
+      const only = option(args, "--source");
+      if (only && !(MIRROR_SOURCES as readonly string[]).includes(only)) throw new Error(`unknown source ${only}`);
+      const limitArg = option(args, "--limit");
+      const limit = limitArg ? Number(limitArg) : undefined;
+      if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1)) throw new Error("--limit must be a positive integer");
+      const read = command === "outcomes" ? outcomesSource : contestedSource;
+      let worst = 0;
+      for (const source of (only ? [only] : SYNCED_SOURCES) as MirrorSource[])
+        worst = Math.max(worst, await runTracked(source, "reindex", (ctx, counts) => read(ctx, source, counts, limit)));
+      return worst;
+    }
+    if (command === "judges") {
+      const only = option(args, "--source");
+      if (only && !(MIRROR_SOURCES as readonly string[]).includes(only)) throw new Error(`unknown source ${only}`);
+      const limitArg = option(args, "--limit");
+      const limit = limitArg ? Number(limitArg) : undefined;
+      if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1)) throw new Error("--limit must be a positive integer");
+      let worst = 0;
+      for (const source of (only ? [only] : SYNCED_SOURCES) as MirrorSource[])
+        worst = Math.max(worst, await runJudges(source, { limit, pending: args.includes("--pending") }));
       return worst;
     }
     if (command === "sync") return await runSync(args);
@@ -385,7 +465,7 @@ async function main(argv: string[]): Promise<number> {
   } finally {
     await closeMirrorPools();
   }
-  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | raw --source us|ns|nss|justice [--limit N] | sync [--source …] [--days N] | acts import | status | api");
+  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | judges [--source …] [--limit N] [--pending] | outcomes [--source …] [--limit N] | contested [--source …] [--limit N] | raw --source us|ns|nss|justice [--limit N] | sync [--source …] [--days N] | acts import | status | api");
   return 2;
 }
 

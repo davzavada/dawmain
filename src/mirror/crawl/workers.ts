@@ -1,5 +1,5 @@
 import type { Db } from "../db/client";
-import { dequeue, enqueue, idsWithText, saveDecision, type RunCounts } from "../db/store";
+import { dequeue, enqueue, idsWithText, saveDecision, type CoverageGap, type RunCounts } from "../db/store";
 import { Pacer, SourceStopped } from "../http";
 import type { DecisionRecord, MirrorSource } from "../types";
 
@@ -32,6 +32,21 @@ export interface CrawlContext {
   shouldStop?: () => boolean;
   /** Test hook: how a cool-down waits. */
   sleep?: (ms: number) => Promise<void>;
+  /** Where reportGap keeps the run's gaps (the CLI: the run's own counts.gaps). */
+  gaps?: CoverageGap[];
+}
+
+/**
+ * A listing that did not come back whole: logged, and kept with the run
+ * (sync_run.gaps) so `mirror status` shows it. A unit reported again in the
+ * same run (a retry of the range) replaces its earlier entry.
+ */
+export function reportGap(ctx: Pick<CrawlContext, "log" | "gaps">, source: MirrorSource, unit: string, reason: string): void {
+  ctx.log(`${source}: MEZERA VE VÝČTU ${unit} — ${reason}`);
+  if (!ctx.gaps) return;
+  const at = ctx.gaps.findIndex((g) => g.unit === unit);
+  if (at >= 0) ctx.gaps[at] = { unit, reason };
+  else ctx.gaps.push({ unit, reason });
 }
 
 export const COOL_DOWN_AFTER = 5;

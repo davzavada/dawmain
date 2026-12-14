@@ -8,6 +8,7 @@ import { registerNs } from "./ns";
 import { registerNalus } from "./nalus";
 import { registerNss } from "./nss";
 import { registerCzCaselaw } from "./cz-caselaw";
+import { registerCaselawGet } from "./caselaw-get";
 import { registerCitations } from "./citations";
 import { registerCuria } from "./curia";
 import { registerEurlex } from "./eurlex";
@@ -16,16 +17,20 @@ import { registerSkPredpisy } from "./sk-predpisy";
 import { registerSkLp } from "./sk-lp";
 import { registerSkJudikatura } from "./sk-judikatura";
 import { registerJustice } from "./justice";
+import { registerInfosoud } from "./infosoud";
 import { registerDoctrine } from "./doctrine";
 import { registerFiles } from "./files";
 import { registerZotero } from "./zotero";
 import { zoteroConfigured } from "@/src/zotero/config";
-import { styled, type DescriptionStyle } from "../guide-hint";
+import { HIDDEN_FROM_CHATGPT, PROBE_TOOL, isSearchTool, withoutProbeHints, readsOfficialSource, styled, type DescriptionStyle } from "../guide-hint";
+import { GATED_SECTIONS, sourcesFor, type GatedSource } from "./guide";
+import { withInvocationStatus } from "../tool-status";
 import { trackToolCall } from "../usage";
 import { admitToolCall, dailyLimitRefusal } from "../daily-limit";
-import { mirrorConfigured } from "@/src/sources/mirror";
+import { mirrorConfigured, withMirrorAccount } from "@/src/sources/mirror";
 import { callerFromCtx } from "../caller";
-import { MIRROR_TOOLS, type MirrorAnswer } from "./mirror-route";
+import { MIRROR_TOOLS, type FallbackWhy, type MirrorAnswer } from "./mirror-route";
+import { mirrorOnlyRefusal, mirrorOnlySet } from "./decided";
 
 /**
  * Every tool the server exposes. To add one: create `./<name>.ts` exporting a
@@ -40,11 +45,10 @@ import { MIRROR_TOOLS, type MirrorAnswer } from "./mirror-route";
  * for both used to sit here dormant; they were unreachable code aging against
  * sites nobody was checking, so they went. Git history has them if either
  * source ever opens up, but by then they would want rewriting anyway.
- * InfoSoud (infosoud.gov.cz, the course of proceedings and právní moc) is
- * left out for the same reason: it answers an ordinary form query with
- * "Požadavek nebude zpracován. Vypadá jako odeslán robotem." (live 2026-11-20)
- * — the site refuses automated requests and nothing here works around that;
- * the skill sends the user there to check by hand.
+ * InfoSoud was left out with them until 2026-12: the message "Požadavek
+ * nebude zpracován. Vypadá jako odeslán robotem." turned out to be the web
+ * form's own reaction to the Enter key, not the server's — the JSON API
+ * behind the page answers plainly (./infosoud.ts).
  */
 const registrars: Array<(server: McpServer) => void> = [
   registerPing,
@@ -55,8 +59,10 @@ const registrars: Array<(server: McpServer) => void> = [
   registerNalus,
   registerNss,
   registerCzCaselaw,
+  registerCaselawGet,
   registerCitations,
   registerJustice,
+  registerInfosoud,
   registerCuria,
   registerEurlex,
   registerPsp,
@@ -140,26 +146,46 @@ async function withinBudget(name: string, run: () => Promise<ToolResult>): Promi
 /**
  * The case-law tools (MIRROR_TOOLS) read the home mirror for EVERY caller
  * wherever the deployment has one configured (MIRROR_API_URL + token):
- * answered from the mirror, or — when the mirror cannot answer this call
- * (a filter it does not index, a later page, a decision it does not hold,
- * an outage) — by the live tool, with the reason in front. There is no
+ * every search is answered from the mirror. The live tool answers only what
+ * the mirror does not have — a decision or značka it does not hold (new, or a
+ * gap of the sync: logged as "mirror miss"), the CJEU, a filter whose data it
+ * does not hold yet — and an outage, with the reason in front (liveNote). An
+ * input error is said by the mirror route itself, nobody is asked. There is no
  * per-account switch any more (removed 11/2026). Every other tool, and a
  * deployment without the mirror, goes straight to the live handler.
  */
+/** Whose share of the mirror a call spends: the signed-in account, else the kind of caller. */
+function mirrorAccountOf(ctx: unknown): string {
+  const caller = callerFromCtx(ctx);
+  return caller.kind === "user" ? caller.userId : caller.kind;
+}
+
 async function routed(name: string, handler: ToolHandler, args: unknown[]): Promise<ToolResult> {
   const viaMirror = MIRROR_TOOLS[name];
-  if (!viaMirror || !mirrorConfigured()) return handler(...args);
+  // Filters only the mirror can answer: the live court would ignore them and answer unfiltered.
+  const mirrorOnly = name in MIRROR_TOOLS ? mirrorOnlySet(args[0]) : [];
+  if (!viaMirror || !mirrorConfigured()) return mirrorOnly.length ? mirrorOnlyRefusal(mirrorOnly, "this deployment has no mirror") : handler(...args);
   let answer: MirrorAnswer;
   try {
-    answer = await viaMirror((args[0] ?? {}) as Record<string, unknown>);
+    // The live tool is handed along for what the mirror does not hold (the CJEU lane of caselaw_search).
+    answer = await viaMirror((args[0] ?? {}) as Record<string, unknown>, (liveArgs) => handler(liveArgs, ...args.slice(1)));
   } catch (error) {
-    answer = { fallback: `the mirror failed (${error instanceof Error ? error.message : String(error)})` };
+    answer = { fallback: `the Dawmain database failed (${error instanceof Error ? error.message : String(error)})`, why: "outage" };
   }
   if (!("fallback" in answer)) return answer;
+  if (mirrorOnly.length) return mirrorOnlyRefusal(mirrorOnly, answer.fallback);
+  // A decision the mirror should hold and does not is a gap of its sync: logged to be fixed.
+  if (answer.why === "missing") console.warn(`mirror miss ${name}: ${answer.fallback}`);
   const live = await handler(...args);
   const content = Array.isArray(live.content) ? (live.content as Array<{ type: string; text?: string }>) : [];
-  const note = { type: "text", text: `[Mirror not used: ${answer.fallback} — answered live from the court.]` };
-  return { ...live, content: [note, ...content] };
+  return { ...live, content: [{ type: "text", text: liveNote(answer, live.isError === true) }, ...content] };
+}
+
+/** The line in front of a live answer: why the court was asked, and whether it answered. Pure — exported for the tests. */
+export function liveNote(answer: { fallback: string; why: FallbackWhy }, failed: boolean): string {
+  const asked = failed ? "asked the court instead — it did not answer either:" : "answered live from the court.";
+  const why = answer.fallback.charAt(0).toUpperCase() + answer.fallback.slice(1);
+  return `[${why}${answer.why === "missing" ? " (new, or not mirrored yet)" : ""} — ${asked}]`;
 }
 
 /**
@@ -175,11 +201,71 @@ export function withAnnotationTitle<T extends { title?: unknown; annotations?: u
   return { ...config, annotations: { title: config.title, ...annotations } };
 }
 
+/** The search tool a research opens an own source with. */
+const OWN_SEARCH: Record<GatedSource, string> = { files: "files_search", zotero: "zotero_search", ukaz: "doctrine_search" };
+
+/**
+ * The last line of a search answer for an account that has own sources
+ * (Vlastní soubory, Zotero, UKAŽ), or null for one that has none. Pure.
+ *
+ * Most accounts have none of the three, and a model that does not know calls
+ * all of them in every research, to be refused three times. dawmain_guide
+ * says which the account has in its first lines — but ChatGPT reads its
+ * manual from the plugin's skill, the same text for every account, and a
+ * Claude that skipped the manual for a quick question never saw the note.
+ * The server knows the caller on every call, so the searches of the official
+ * sources say it themselves: one line, and only where there is something to
+ * say. Without it the model is told to leave those tools alone.
+ */
+export function ownSourcesLine(off: readonly GatedSource[]): string | null {
+  const on = (Object.keys(GATED_SECTIONS) as GatedSource[]).filter((source) => !off.includes(source));
+  if (!on.length) return null;
+  const named = on.map((source) => `${GATED_SECTIONS[source].label.replace(/\s*\(.*\)$/, "")} (${OWN_SEARCH[source]})`).join(", ");
+  return `[Own sources on this account: ${named} — search ${on.length > 1 ? "them" : "it"} too, in your next turn.]`;
+}
+
+/** Whether `name` is a search of an official source: the answers that carry the own-sources line. */
+export function carriesOwnSourcesLine(name: string): boolean {
+  return isSearchTool(name) && readsOfficialSource(name) && !name.startsWith("sk_");
+}
+
+/** The own-sources line for this call, looked up while the tool runs (one lookup a minute per account, shared with the sources' own gates); null where none belongs. */
+function ownSourcesFor(name: string, ctx: unknown): Promise<string | null> | null {
+  if (!carriesOwnSourcesLine(name)) return null;
+  // The answer itself matters more than the line: a failed lookup leaves it out.
+  return sourcesFor(ctx).then(
+    (sources) => ownSourcesLine(sources.off),
+    () => null,
+  );
+}
+
+/** The result with the line as its last text; an error, or a result without a line, as it is. */
+export async function withOwnSources(result: ToolResult, pending: Promise<string | null> | null): Promise<ToolResult> {
+  if (!pending || result.isError || !Array.isArray(result.content)) return result;
+  const line = await pending;
+  return line ? { ...result, content: [...result.content, { type: "text", text: line }] } : result;
+}
+
+/** The result with withoutProbeHints applied to its text items. Pure. */
+export function withoutProbeHintsIn(result: ToolResult): ToolResult {
+  if (!Array.isArray(result.content) || !JSON.stringify(result.content).includes(PROBE_TOOL)) return result;
+  return {
+    ...result,
+    content: result.content.map((item) =>
+      item && typeof item === "object" && (item as { type?: unknown }).type === "text" && typeof (item as { text?: unknown }).text === "string"
+        ? { ...item, text: withoutProbeHints((item as { text: string }).text).trimEnd() }
+        : item,
+    ),
+  };
+}
+
 function textOnly(server: McpServer, style: DescriptionStyle): McpServer {
   return {
     registerTool(name: string, config: ToolConfig, handler: ToolHandler) {
       const { outputSchema: _structured, ...bare } = config;
-      const rest = withAnnotationTitle(styled(name, bare, style));
+      const described = withAnnotationTitle(styled(name, bare, style));
+      // ChatGPT alone reads the status lines it shows while a tool runs (../tool-status.ts).
+      const rest = style === "hinted" ? withInvocationStatus(name, described) : described;
       // A method call on the real server — registerTool relies on `this`.
       return (server as unknown as { registerTool: (...args: unknown[]) => unknown }).registerTool(
         name,
@@ -190,7 +276,20 @@ function textOnly(server: McpServer, style: DescriptionStyle): McpServer {
           if (!(await admitToolCall(name, args[1]))) return dailyLimitRefusal();
           // Counted once per call that runs, whatever its outcome.
           void trackToolCall(name, args[1]);
-          const { structuredContent: _dropped, ...result } = await withinBudget(name, () => routed(name, handler, args));
+          // One line per call in the service log: how long the request waited before the tool started
+          // (auth, the transport's handshake) and how long the tool took. "It is slow" could not be
+          // placed without it — the sources answer in under a second, yet a call takes seconds end to end.
+          const startedAt = Date.now();
+          const waited = startedAt - callStartedAt();
+          // Every tool's requests to the mirror (caselaw_citations too) count against the account's share of its connections.
+          const ownSources = ownSourcesFor(name, args[1]);
+          const { structuredContent: _dropped, ...answered } = await withinBudget(name, () =>
+            withMirrorAccount(mirrorAccountOf(args[1]), () => routed(name, handler, args)),
+          );
+          const owned = await withOwnSources(answered, ownSources);
+          // ChatGPT's list has no dawmain_probe_sources: its answers do not send it there (../guide-hint.ts).
+          const result = style === "hinted" && HIDDEN_FROM_CHATGPT.includes(PROBE_TOOL) ? withoutProbeHintsIn(owned) : owned;
+          console.info(`mcp tool ${name}: ${Date.now() - startedAt} ms (waited ${waited} ms before it)${result.isError ? " error" : ""}`);
           return result;
         },
       );
@@ -225,7 +324,9 @@ function registrations(zotero: boolean, style: DescriptionStyle): Registration[]
     } as unknown as McpServer, style);
     for (const register of registrars) register(recorder);
     if (zotero) registerZotero(recorder);
-    recorded.set(key, (list = acc));
+    // ChatGPT reads its manual from the plugin's skill: dawmain_guide is not in its list (../guide-hint.ts).
+    list = style === "hinted" ? acc.filter(([name]) => !HIDDEN_FROM_CHATGPT.includes(name)) : acc;
+    recorded.set(key, list);
   }
   return list;
 }

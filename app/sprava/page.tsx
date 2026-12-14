@@ -12,7 +12,7 @@ import { AdminTabs } from "./_tabs";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Správa · Dawmain", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Správa – Dawmain", robots: { index: false, follow: false } };
 
 /** The window of the usage numbers, in UTC days including today. */
 const WINDOW_DAYS = 30;
@@ -75,10 +75,6 @@ export default async function AdminPage() {
           defaultQuotaMb={Math.round(LIMITS.personalBytes / (1024 * 1024))}
         />
       )}
-      <p className="muted small adm-foot">
-        První správce se zapíše do proměnné <code>ADMIN_USER_IDS</code> v nastavení serveru (Clerk id, <code>user_…</code>). Ten pak další správce povyšuje tady a
-        proměnná zůstává jako cesta zpět.
-      </p>
     </div>
   );
 }

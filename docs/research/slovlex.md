@@ -81,4 +81,9 @@ Další sekce (nepoužito): `/eslp/filter`, `/sdeu/filter` (ESĽP a SD EÚ ve sl
 
 Ústavný súd SR je na slov-lex jen ve sbírce judikátů: `sud` „USSR“, ≈ 2,2 tis. nálezů a uznesení
 z let 1993–2014 (vedle NS SR „NSSR“, ≈ 715, do 2018; jiný kód → 422). Novější rozhodnutí ÚS SR
-jsou jen na ustavnysud.sk — mimo rozsah.
+jsou jen na ustavnysud.sk. Od 12/2026 je čte třetí databáze `ustavny` (`src/sources/ussr.ts`):
+vlastní vyhledávání soudu, veřejné JSON API za stránkou „Vyhľadávanie rozhodnutí“
+(`POST /o/v1/dms/search`, `/details`, `/content`, PDF na `/docDownload/<uuid>`), všechna
+zveřejněná rozhodnutí 1993–dosud (54 284 k 1. 12. 2026) s plným textem. Bez klíče, cookie
+i tokenu; robots.txt nic nezakazuje; reCAPTCHA chrání jen export do Excelu a hromadný ZIP,
+které nepoužíváme. Zachycené odpovědi: `tests/fixtures/ussr/`.

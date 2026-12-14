@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import { deriveChunks, findDissents } from "../index";
 import { citationsOf, ownKeys, writeCitations, writeKeys } from "../citations";
 import { structureOf } from "../structure";
+import { withSignatureDate } from "../signed-date";
 import { writeStructure } from "../structure-db";
 import type { DecisionImage, DecisionRecord, MirrorSource, RawDocument } from "../types";
 import type { Db, Queryable } from "./client";
@@ -52,7 +53,8 @@ function withoutNul(record: DecisionRecord): DecisionRecord {
 }
 
 export async function saveDecision(db: Db, input: DecisionRecord, options: { reindex?: boolean } = {}): Promise<SaveResult> {
-  const record = withoutNul(input);
+  // A source that gives no date of decision: the date the text was signed (flagged).
+  const record = withSignatureDate(withoutNul(input));
   const sha = record.text ? textSha256(record.text.body) : null;
   return db.transaction(async (tx) => {
     const { rows } = await tx.query<{ id: string | number; prev_sha: string | null; prev_parser: number | null; inserted: boolean }>(
@@ -237,14 +239,21 @@ export async function idsWithText(db: Queryable, source: MirrorSource, ids: stri
 
 export type QueueKind = "decision" | "text";
 
-/** Retry after 1 h, 2 h, 4 h … capped at 7 days. */
+/**
+ * Retry after 1 h, 2 h, 4 h … capped at 7 days. The exponent is capped, not
+ * only the result: `interval '1 hour' * power(2, attempts)` overflows the
+ * interval type before least() ever sees it — at 32 attempts Postgres throws
+ * "interval out of range", and a decision that fails forever (two NSS rows
+ * with no case number, 11/2026) took the whole nightly retry run down with it.
+ * 2^8 hours is already past the 7 days.
+ */
 export async function enqueue(db: Queryable, source: MirrorSource, sourceId: string, kind: QueueKind, error: string): Promise<void> {
   await db.query(
     `INSERT INTO mirror.fetch_queue AS q (source, source_id, kind, attempts, next_try_at, last_error)
      VALUES ($1, $2, $3, 1, now() + interval '1 hour', $4)
      ON CONFLICT (source, source_id, kind) DO UPDATE SET
        attempts = q.attempts + 1,
-       next_try_at = now() + least(interval '1 hour' * power(2, q.attempts), interval '7 days'),
+       next_try_at = now() + least(interval '1 hour' * power(2, least(q.attempts, 8)), interval '7 days'),
        last_error = EXCLUDED.last_error`,
     [source, sourceId, kind, error.slice(0, 1000)],
   );
@@ -269,11 +278,24 @@ export async function writeCursor(db: Queryable, source: MirrorSource, cursor: u
   );
 }
 
+/** A listing unit (a search range, a day, a view) that did not come back whole: the decisions behind it may be missing. */
+export interface CoverageGap {
+  unit: string;
+  reason: string;
+}
+
+/** The most gaps one run keeps (a broken source would otherwise write thousands). */
+export const MAX_RUN_GAPS = 200;
+
 export interface RunCounts {
   fetched: number;
   changed: number;
   failed: number;
+  /** Listing units that came back short (migration 0023); absent = the run lists nothing. */
+  gaps?: CoverageGap[];
 }
+
+const gapsJson = (counts: RunCounts) => JSON.stringify((counts.gaps ?? []).slice(0, MAX_RUN_GAPS));
 
 export type RunMode = "backfill" | "sync" | "reindex" | "retry" | "raw";
 
@@ -287,17 +309,18 @@ export async function startRun(db: Queryable, source: MirrorSource, mode: RunMod
 
 /** Counts so far of a run still going — `mirror status` shows progress of a days-long backfill. */
 export async function updateRun(db: Queryable, id: number, counts: RunCounts): Promise<void> {
-  await db.query("UPDATE mirror.sync_run SET fetched = $2, changed = $3, failed = $4 WHERE id = $1", [
+  await db.query("UPDATE mirror.sync_run SET fetched = $2, changed = $3, failed = $4, gaps = $5::jsonb WHERE id = $1", [
     id,
     counts.fetched,
     counts.changed,
     counts.failed,
+    gapsJson(counts),
   ]);
 }
 
 export async function finishRun(db: Queryable, id: number, counts: RunCounts, error: string | null): Promise<void> {
   await db.query(
-    "UPDATE mirror.sync_run SET finished_at = now(), fetched = $2, changed = $3, failed = $4, error = $5 WHERE id = $1",
-    [id, counts.fetched, counts.changed, counts.failed, error?.slice(0, 2000) ?? null],
+    "UPDATE mirror.sync_run SET finished_at = now(), fetched = $2, changed = $3, failed = $4, error = $5, gaps = $6::jsonb WHERE id = $1",
+    [id, counts.fetched, counts.changed, counts.failed, error?.slice(0, 2000) ?? null, gapsJson(counts)],
   );
 }

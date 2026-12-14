@@ -8,7 +8,7 @@ import { dbUsage, getSystemState } from "@/src/files/db/usage";
 import { GUARDS_STATE_KEY } from "@/src/files/guards";
 import { appEnvironment, appRegion, gitCommit } from "@/src/runtime";
 import { mirrorApiStatus, mirrorConfigured, type MirrorStatusJson } from "@/src/sources/mirror";
-import { concurrencyLimit } from "@/src/sources/shared/limits";
+import { concurrencyLimit, minIntervalMs } from "@/src/sources/shared/limits";
 
 /**
  * What the Systém tab of the admin area shows (app/sprava/system/page.tsx):
@@ -69,6 +69,8 @@ export const UPSTREAM_DAYS = 7;
 export interface UpstreamRow extends UpstreamSummary {
   /** The concurrency limit this process applies to the source (undefined = none). */
   limit: number | undefined;
+  /** The least time between the starts of two requests to the source, ms (undefined = not paced). */
+  minIntervalMs: number | undefined;
 }
 
 function serverInfo(now: Date): ServerInfo {
@@ -119,7 +121,7 @@ async function filesInfo(): Promise<FilesDbInfo | null> {
 async function upstreamInfo(): Promise<UpstreamRow[] | null> {
   try {
     const rows = await withScope([], (db) => upstreamSummary(db, UPSTREAM_DAYS));
-    return rows.map((r) => ({ ...r, limit: concurrencyLimit(r.source) }));
+    return rows.map((r) => ({ ...r, limit: concurrencyLimit(r.source), minIntervalMs: minIntervalMs(r.source) }));
   } catch {
     return null;
   }

@@ -10,9 +10,9 @@ import type { LibrarySummary, SummaryResponse } from "@/src/files/web-types";
  * that is not exactly a hint is ignored, an oversized summary is dropped
  * but the initials stay, and only a picture on Clerk's image host is kept. The pages are static, so the hint is applied in
  * the browser before the first paint: the inline script marks <html> and
- * hands the texts to CSS, and until Clerk loads the header and the home
- * page group carry both variants — so nothing jumps, and hydration finds
- * exactly the markup it renders.
+ * hands the texts to CSS, and until Clerk loads the header carries both
+ * variants — so nothing jumps, and hydration finds exactly the markup it
+ * renders.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,8 +22,11 @@ vi.mock("@clerk/nextjs", () => ({ useUser: () => ({ isLoaded: clerkUser !== unde
 
 const { applyHint, avatarSrc, encodeHint, filesRowView, FILES_DESC, hintCookie, hintView, parseHint, readHint, HINT_COOKIE, HINT_SCRIPT } = await import("@/app/_zdroje/hint");
 const store = await import("@/app/_zdroje/store");
-const { AccountControl } = await import("@/app/_zdroje/account");
-const { OwnSourcesGroup } = await import("@/app/_zdroje/own-sources");
+const { AccountControl } = await import("@/app/_ui/account");
+const { ProSources } = await import("@/app/_ui/pro-sources");
+
+/** The Pro cards' lines as the home page hands them over. */
+const TEXTS = { files: "Nahrané knihy a dokumenty.", zotero: "Vaše knihovna.", ukaz: "Doktrína." };
 
 const LIB: LibrarySummary = {
   id: "user_a",
@@ -127,7 +130,7 @@ function cssVar(doc: Document, name: string): string {
 
 describe("the cookie keeps what the hint shows", () => {
   it("the view: crown with Pro, the files line, the lock without Pro", () => {
-    expect(hintView(SUMMARY)).toEqual({ pro: true, files: { desc: "2 dokumenty · 12 MB", locked: false } });
+    expect(hintView(SUMMARY)).toEqual({ pro: true, files: { desc: "2 dokumenty, 12 MB", locked: false } });
     const noPro = { ...SUMMARY, libraries: [{ ...LIB, pro: false }] };
     expect(hintView(noPro)).toEqual({ pro: false, files: { desc: FILES_DESC, locked: true } });
     expect(filesRowView(null)).toEqual({ desc: "Načítám…", locked: false });
@@ -138,9 +141,9 @@ describe("the cookie keeps what the hint shows", () => {
 
   it("the files line counts the user's teams too; a team unlocks the row without personal Pro", () => {
     const team: LibrarySummary = { ...LIB, id: "org_t", kind: "org", name: "Spory", role: "org:member", canManageAll: false, bytesUsed: 30 * 1024 * 1024, counts: { ...LIB.counts!, total: 3 } };
-    expect(filesRowView({ ...SUMMARY, libraries: [LIB, team] })).toEqual({ desc: "5 dokumentů · 42 MB · včetně týmu", locked: false });
+    expect(filesRowView({ ...SUMMARY, libraries: [LIB, team] })).toEqual({ desc: "5 dokumentů, 42 MB, včetně týmu", locked: false });
     const teamOnly = { ...SUMMARY, libraries: [{ ...LIB, pro: false, canUpload: false, counts: null, bytesUsed: null }, team] };
-    expect(filesRowView(teamOnly)).toEqual({ desc: "3 dokumenty · 30 MB · včetně týmu", locked: false });
+    expect(filesRowView(teamOnly)).toEqual({ desc: "3 dokumenty, 30 MB, včetně týmu", locked: false });
     expect(filesRowView({ ...SUMMARY, libraries: [{ ...LIB, pro: false }, { ...team, pro: false }] }).locked).toBe(true);
   });
 
@@ -161,7 +164,7 @@ describe("before the first paint (applyHint, HINT_SCRIPT)", () => {
     expect(root.hasAttribute("data-hint-pro")).toBe(true);
     expect(root.hasAttribute("data-hint-files-locked")).toBe(false);
     expect(cssVar(doc, "--hint-initials")).toBe('"DZ"');
-    expect(cssVar(doc, "--hint-files")).toBe('"2 dokumenty · 12 MB"');
+    expect(cssVar(doc, "--hint-files")).toBe('"2 dokumenty, 12 MB"');
   });
 
   it("without Pro: no crown, the lock and its line", () => {
@@ -226,27 +229,21 @@ describe("until Clerk loads: both variants, CSS picks", () => {
 
   it("the header: the sign-in button for visitors, the hinted avatar for the signed in", () => {
     const html = renderToString(createElement(AccountControl));
-    expect(html).toContain('class="zd-signin zd-hint-out"');
-    expect(html).toContain("zd-account zd-hint-in");
-    expect(html).toContain("zd-hint-initials");
-    expect(html).toContain("zd-avatar-image zd-hint-image");
-    expect(html).toContain("zd-pro-badge zd-hint-pro");
+    expect(html).toMatch(/<button[^>]*class="[^"]*\bhint-out\b[^>]*>Přihlásit se<\/button>/);
+    expect(html).toMatch(/<span[^>]*class="hint-in hint-avatar\b/);
   });
 
-  it("the home page group: the locked invitation and the hinted rows", () => {
-    const html = renderToString(createElement(OwnSourcesGroup, { zotero: true }));
-    expect(html).toContain("source-group locked zd-own zd-hint-out");
-    expect(html).toContain("source-group zd-own zd-hint-in");
-    // Signed in, the card reads as for visitors: no counts, no "Spravovat"; only the lock is the hint's.
-    expect(html).toContain("zd-hint-files-lock");
-    expect(html).not.toContain("Spravovat");
+  it("the home page's Pro cards read as for a visitor: locked, nothing to click", () => {
+    const html = renderToString(createElement(ProSources, { zotero: true, texts: TEXTS }));
+    expect(html.match(/aria-label="Jen s Pro"/g)).toHaveLength(2);
+    expect(html).not.toContain("<a ");
   });
 
   it("hydrates over the hinted page without a mismatch", async () => {
     document.cookie = hintCookie({ initials: "DZ", image: null, summary: SUMMARY }, false);
     store.rereadHint();
     applyHint(document, HINT_COOKIE);
-    const tree = createElement("div", null, createElement(AccountControl), createElement(OwnSourcesGroup, { zotero: true }));
+    const tree = createElement("div", null, createElement(AccountControl), createElement(ProSources, { zotero: true, texts: TEXTS }));
     const box = document.createElement("div");
     document.body.appendChild(box);
     box.innerHTML = renderToString(tree);
@@ -286,14 +283,17 @@ describe("once Clerk says signed in, the hint's texts stay until the real ones c
     vi.unstubAllGlobals();
   });
 
-  it("the avatar shows the remembered initials and crown, the row its usual line", async () => {
+  const avatar = () => host.querySelector<HTMLButtonElement>('button[aria-label^="Účet"]')!;
+
+  it("the avatar shows the remembered initials and crown, the files card no lock", async () => {
     store.setAuth("signed_in");
-    await act(async () => root.render(createElement("div", null, createElement(AccountControl), createElement(OwnSourcesGroup, { zotero: false }))));
-    const avatar = host.querySelector(".zd-avatar-button")!;
-    expect(avatar.textContent).toBe("DZ");
-    expect(avatar.querySelector(".zd-pro-badge")).not.toBeNull();
-    expect(host.querySelector(".zd-hint-in, .zd-hint-out")).toBeNull();
-    expect(host.querySelector(".source-desc")?.textContent).toContain("Nahrané knihy");
+    await act(async () => root.render(createElement("div", null, createElement(AccountControl), createElement(ProSources, { zotero: false, texts: TEXTS }))));
+    expect(avatar().textContent).toBe("DZ");
+    expect(avatar().getAttribute("aria-label")).toBe("Účet (Pro)");
+    expect(host.querySelector(".hint-in, .hint-out")).toBeNull();
+    const files = host.querySelector<HTMLAnchorElement>('a[href="/soubory"]')!;
+    expect(files.textContent).toContain("Nahrané knihy");
+    expect(files.querySelector('[aria-label="Jen s Pro"]')).toBeNull();
   });
 
   it("the avatar shows the remembered picture until Clerk's user loads", async () => {
@@ -301,25 +301,24 @@ describe("once Clerk says signed in, the hint's texts stay until the real ones c
     store.rereadHint();
     store.setAuth("signed_in");
     await act(async () => root.render(createElement(AccountControl)));
-    const avatar = host.querySelector(".zd-avatar-button")!;
-    const img = avatar.querySelector("img.zd-avatar-image");
+    const img = avatar().querySelector("img");
     expect(img?.getAttribute("src")).toBe(avatarSrc(IMAGE));
     expect(img?.getAttribute("alt")).toBe("");
-    expect(avatar.textContent).toBe("");
-    expect(avatar.querySelector(".zd-pro-badge")).not.toBeNull();
+    expect(avatar().textContent).toBe("");
+    expect(avatar().getAttribute("aria-label")).toBe("Účet (Pro)");
   });
 
   it("shows Clerk's picture, keeps it for the next visit, and falls back to the initials when it does not load", async () => {
     clerkUser = { fullName: "Jana Nováková", imageUrl: IMAGE, primaryEmailAddress: { emailAddress: "jana@example.cz" } };
     store.setAuth("signed_in");
     await act(async () => root.render(createElement(AccountControl)));
-    const img = host.querySelector<HTMLImageElement>(".zd-avatar-button img")!;
+    const img = avatar().querySelector("img")!;
     expect(img.getAttribute("src")).toBe(avatarSrc(IMAGE));
     expect(readHint(document.cookie)?.image).toBe(IMAGE);
     await act(async () => {
       img.dispatchEvent(new Event("error"));
     });
-    expect(host.querySelector(".zd-avatar-button img")).toBeNull();
-    expect(host.querySelector(".zd-avatar-button")?.textContent).toBe("JN");
+    expect(avatar().querySelector("img")).toBeNull();
+    expect(avatar().textContent).toBe("JN");
   });
 });

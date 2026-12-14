@@ -38,7 +38,7 @@ zákonov SR v kterémkoli znění, legislativní procesy z eLegislatívy (včetn
 důvodových zpráv) a rozhodnutí slovenských soudů — všech všeobecných súdů
 včetně NS SR a NSS SR i vybraných judikátů s právní větou. Server je
 použije, jen když se otázka týká slovenského práva nebo srovnání CZ/SK.
-Ústavný súd SR jen ve sbírce judikátů (1993–2014); novější rozhodnutí pokrytá nejsou.
+Rozhodnutí Ústavného súdu SR (1993–dosud) čte z jeho vlastní databáze na ustavnysud.sk.
 
 Doktrína (knihy, kapitoly, články) přes
 [UKAŽ](https://cuni.primo.exlibrisgroup.com/discovery/search?vid=420CKIS_INST:UKAZ)
@@ -50,8 +50,8 @@ zda je dílo k věci. Text díla se nestahuje; k němu vede odkaz na záznam
 byla vyřazena: její WorldCat Discovery blokuje adresy serverů.)
 
 **Vlastní zdroje (Pro).** Kdo má režim Pro (je zdarma, v testovacím provozu ho přiděluji ručně), si
-na webu nahraje vlastní knihy, články, komentáře a vzory. Dokument se převede na text přímo v prohlížeči, takže originál
-počítač neopustí; na server jde jen text. Asistent v dokumentech pak hledá a
+na webu nahraje vlastní knihy, články, komentáře a vzory. Na server se ukládá nahraný soubor i jeho převedený text
+(podrobnosti a doby uchování jsou v zásadách na webu). Asistent v dokumentech pak hledá a
 čte vedle oficiálních databází. Funguje to jen s přihlášením vlastním účtem.
 Záloha to není, text svých dokumentů si ale
 můžete stáhnout. Pravidla jsou v
@@ -80,7 +80,9 @@ V Claude stačí
 [tento odkaz](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Dawmain&connectorUrl=https%3A%2F%2Fdawmain.davidzavada.cz%2Fapi%2Fmcp):
 otevře okno „Přidat vlastní konektor“ s vyplněným názvem i adresou, které jen
 potvrdíte. Ručně: **Nastavení → Konektory → Přidat vlastní konektor** a vložit
-adresu výše. Návod pro ChatGPT je na [webu](https://dawmain.davidzavada.cz/#chatgpt).
+adresu výše. V ChatGPT je Dawmain
+[plugin](https://chatgpt.com/plugins/plugin_asdk_app_6b057f78a0808191905833a8d015646d):
+otevřít a **Připojit** (návod na [webu](https://dawmain.davidzavada.cz/#chatgpt)).
 
 Po přidání konektoru se otevře přihlášení - stačí registrace e-mailem.
 

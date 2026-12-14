@@ -189,9 +189,11 @@ export const USAGE_KEEP_DAYS = 365;
 export const READ_COUNTER_KEEP_DAYS = 1;
 /** db_activity feeds the estimate of the current month; the previous one is kept for comparison. */
 export const ACTIVITY_KEEP_DAYS = 62;
+/** usage_calls (5-minute buckets): the course of the last month; the per-day totals stay in usage_daily. */
+export const USAGE_CALLS_KEEP_DAYS = 35;
 
 /** Drop counters and activity minutes past their retention. Returns rows deleted per table. */
-export async function pruneUsage(db: Queryable): Promise<{ usage: number; activity: number }> {
+export async function pruneUsage(db: Queryable): Promise<{ usage: number; activity: number; calls: number }> {
   const usage = await db.query(
     `DELETE FROM usage_daily
       WHERE day < ${TODAY_UTC} - $1::int
@@ -202,7 +204,8 @@ export async function pruneUsage(db: Queryable): Promise<{ usage: number; activi
   const activity = await db.query("DELETE FROM db_activity WHERE minute < now() - make_interval(days => $1) RETURNING 1", [
     ACTIVITY_KEEP_DAYS,
   ]);
-  return { usage: usage.rows.length, activity: activity.rows.length };
+  const calls = await db.query("DELETE FROM usage_calls WHERE bucket < now() - make_interval(days => $1) RETURNING 1", [USAGE_CALLS_KEEP_DAYS]);
+  return { usage: usage.rows.length, activity: activity.rows.length, calls: calls.rows.length };
 }
 
 /** A deleted Clerk user: their per-document read counters and tool-call counts go with the account. */
@@ -212,6 +215,7 @@ export async function forgetUserUsage(db: Queryable, userId: string): Promise<vo
     `read:${userId}:`,
     `${CALLS_PREFIX}${userId}:`,
   ]);
+  await db.query("DELETE FROM usage_calls WHERE who = $1", [userId]);
 }
 
 // ---------------------------------------------------------------------------
@@ -225,10 +229,25 @@ const TOOL_NAME_RE = /^[a-z0-9_]{1,64}$/;
 /** A Clerk user id, or one of the two callers without an account. */
 export type CallerKey = string | "shared" | "anon";
 
-/** Count one tool call of `who` (a Clerk user id, "shared" or "anon"). Anything else is ignored. */
+/** The bucket of usage_calls a moment falls in. */
+const CALL_BUCKET = "date_bin('5 minutes', now(), timestamptz '2000-01-01 00:00:00+00')";
+
+/**
+ * Count one tool call of `who` (a Clerk user id, "shared" or "anon"): today's
+ * usage_daily row and the current 5-minute bucket of usage_calls, in one
+ * statement. Anything else is ignored.
+ */
 export async function recordToolCall(db: Queryable, who: CallerKey, tool: string): Promise<void> {
   if (!(who === "shared" || who === "anon" || USER_ID_RE.test(who)) || !TOOL_NAME_RE.test(tool)) return;
-  await bumpUsage(db, `${CALLS_PREFIX}${who}:${tool}`, { tool_calls: 1 });
+  await db.query(
+    `WITH daily AS (
+       INSERT INTO usage_daily (day, scope, tool_calls) VALUES (${TODAY_UTC}, $1, 1)
+       ON CONFLICT (day, scope) DO UPDATE SET tool_calls = usage_daily.tool_calls + 1
+     )
+     INSERT INTO usage_calls (bucket, who, tool, calls) VALUES (${CALL_BUCKET}, $2, $3, 1)
+     ON CONFLICT (bucket, who, tool) DO UPDATE SET calls = usage_calls.calls + 1`,
+    [`${CALLS_PREFIX}${who}:${tool}`, who, tool],
+  );
 }
 
 /**
@@ -304,6 +323,97 @@ export async function callUsage(db: Queryable, days: number): Promise<CallerUsag
     .sort((a, b) => b.calls - a.calls || a.who.localeCompare(b.who));
 }
 
+/** One count of the timeline: calls of `who` in the bucket starting at `t` (epoch ms). */
+export interface TimelineCount {
+  t: number;
+  who: CallerKey;
+  calls: number;
+}
+
+export interface CallTimeline {
+  /** Calls per bucket of `stepMinutes` and caller, from `sinceMs` on (buckets with no call are absent). */
+  counts: TimelineCount[];
+  /** The busiest 5-minute bucket of each caller in the window (null for a per-day timeline). */
+  peaks: TimelineCount[] | null;
+  /** Calls per caller and tool over the window. */
+  tools: Array<{ who: CallerKey; tool: string; calls: number }>;
+  /** The last bucket with a call, per caller (start of a 5-minute bucket, or of a UTC day). */
+  last: Array<{ who: CallerKey; t: number }>;
+}
+
+const ms = (value: unknown): number => (value instanceof Date ? value.getTime() : new Date(String(value)).getTime());
+
+/**
+ * Tool calls from `sinceMs` on, from the 5-minute buckets, grouped into
+ * buckets of `stepMinutes` (5, 15, 60… aligned to whole hours in UTC, so
+ * to Prague's hours too). System scope.
+ */
+export async function callTimeline(db: Queryable, sinceMs: number, stepMinutes: number): Promise<CallTimeline> {
+  const since = new Date(sinceMs);
+  const step = Math.max(5, Math.floor(stepMinutes));
+  const [counts, peaks, tools, last] = await Promise.all([
+    db.query(
+      `SELECT date_bin(make_interval(mins => $2), bucket, timestamptz '2000-01-01 00:00:00+00') AS t, who, sum(calls)::int AS calls
+         FROM usage_calls WHERE bucket >= $1 GROUP BY 1, 2 ORDER BY 1`,
+      [since, step],
+    ),
+    db.query(
+      `SELECT DISTINCT ON (who) who, bucket AS t, n AS calls
+         FROM (SELECT who, bucket, sum(calls)::int AS n FROM usage_calls WHERE bucket >= $1 GROUP BY 1, 2) b
+        ORDER BY who, n DESC, bucket DESC`,
+      [since],
+    ),
+    db.query("SELECT who, tool, sum(calls)::int AS calls FROM usage_calls WHERE bucket >= $1 GROUP BY 1, 2 ORDER BY 3 DESC, 2", [since]),
+    db.query("SELECT who, max(bucket) AS t FROM usage_calls WHERE calls > 0 GROUP BY 1"),
+  ]);
+  return {
+    counts: counts.rows.map((r) => ({ t: ms(r.t), who: String(r.who), calls: num(r.calls) })),
+    peaks: peaks.rows.map((r) => ({ t: ms(r.t), who: String(r.who), calls: num(r.calls) })),
+    tools: tools.rows.map((r) => ({ who: String(r.who), tool: String(r.tool), calls: num(r.calls) })),
+    last: last.rows.map((r) => ({ who: String(r.who), t: ms(r.t) })),
+  };
+}
+
+/**
+ * The same shape per UTC day over the last `days` days including today, from
+ * usage_daily — reaches back before the 5-minute buckets (and past their
+ * retention). System scope.
+ */
+export async function dailyTimeline(db: Queryable, days: number): Promise<CallTimeline> {
+  const span = Number.isFinite(days) ? Math.max(1, Math.floor(days)) : 1;
+  const { rows } = await db.query(
+    `SELECT day::text AS day, substr(scope, ${CALLS_PREFIX.length + 1}) AS rest, tool_calls
+       FROM usage_daily
+      WHERE starts_with(scope, '${CALLS_PREFIX}') AND tool_calls > 0 AND day > ${TODAY_UTC} - $1::int`,
+    [span],
+  );
+  const counts = new Map<string, TimelineCount>();
+  const tools = new Map<string, { who: string; tool: string; calls: number }>();
+  const last = new Map<string, number>();
+  for (const r of rows) {
+    const rest = String(r.rest);
+    const cut = rest.indexOf(":");
+    if (cut <= 0) continue;
+    const who = rest.slice(0, cut);
+    const tool = rest.slice(cut + 1);
+    const t = Date.parse(`${String(r.day)}T00:00:00Z`);
+    const n = num(r.tool_calls);
+    const c = counts.get(`${t}|${who}`) ?? { t, who, calls: 0 };
+    c.calls += n;
+    counts.set(`${t}|${who}`, c);
+    const k = tools.get(`${who}|${tool}`) ?? { who, tool, calls: 0 };
+    k.calls += n;
+    tools.set(`${who}|${tool}`, k);
+    last.set(who, Math.max(last.get(who) ?? 0, t));
+  }
+  return {
+    counts: [...counts.values()].sort((a, b) => a.t - b.t || a.who.localeCompare(b.who)),
+    peaks: null,
+    tools: [...tools.values()].sort((a, b) => b.calls - a.calls || a.tool.localeCompare(b.tool)),
+    last: [...last.entries()].map(([who, t]) => ({ who, t })),
+  };
+}
+
 /** A purged library: its own counters go with it (the 'global' totals stay). */
 export async function forgetLibraryUsage(db: Queryable, libraryId: string): Promise<void> {
   if (!LIBRARY_ID_RE.test(libraryId)) return;
@@ -312,7 +422,7 @@ export async function forgetLibraryUsage(db: Queryable, libraryId: string): Prom
 
 /**
  * What is left of purged libraries: their audit rows and the library rows
- * themselves, so nothing remains (migration 0009) — files_forget_purged_audit,
+ * themselves, so nothing remains (migration 0010) — files_forget_purged_audit,
  * as the app role cannot delete from the log. Returns how many audit rows.
  */
 export async function forgetPurgedAudit(db: Queryable): Promise<number> {

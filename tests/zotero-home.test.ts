@@ -5,11 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ZoteroStatus } from "@/src/zotero/web-types";
 
 /**
- * The Zotero row of the home page's "Pro" group (OwnSourcesGroup
- * in app/_zdroje/own-sources.tsx, with `zotero` only where the deployment
- * can connect Zotero): the connection state in one row, and the
- * way to the /zotero page — or the sign-in for a visitor, who
- * never makes the status request.
+ * The Zotero card among the home page's Pro sources (ProSources in
+ * app/_ui/pro-sources.tsx, with `zotero` only where the deployment can
+ * connect Zotero): its one line, the lock, and the way to the /zotero page
+ * — nothing to click for a visitor, who never makes the status request.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,7 +19,7 @@ vi.mock("next/link", () => ({
 }));
 
 const store = await import("@/app/_zdroje/store");
-const { OwnSourcesGroup } = await import("@/app/_zdroje/own-sources");
+const { ProSources } = await import("@/app/_ui/pro-sources");
 const { notifyZoteroChanged } = await import("@/app/_zdroje/zotero-status");
 
 const NOT_CONNECTED: ZoteroStatus = { state: "ok", configured: true, pro: true, connection: null, revoked: null, unreadable: null };
@@ -93,47 +92,47 @@ const PRO_SUMMARY = {
   maxFileBytes: 104_857_600,
 };
 
-async function render(auth: "signed_in" | "signed_out" = "signed_in"): Promise<void> {
+/** The cards' lines as the home page hands them over (editable texts). */
+const TEXTS = { files: "Nahrané knihy a dokumenty.", zotero: "Vaše knihovna na zotero.org.", ukaz: "Doktrína." };
+
+async function render(auth: "signed_in" | "signed_out" = "signed_in", zotero = true): Promise<void> {
   store.setAuth(auth);
-  await act(async () =>
-    root.render(createElement(OwnSourcesGroup, { zotero: true })),
-  );
+  await act(async () => root.render(createElement(ProSources, { zotero, texts: TEXTS })));
   await settle();
 }
 
-/** The Zotero row; `locked` reads its own lock or, for a visitor, the whole group's. */
-function group(): (HTMLLIElement & { locked: boolean }) | null {
-  const row = [...host.querySelectorAll<HTMLLIElement>(".source")].find((r) => r.querySelector(".source-title")?.textContent?.trim() === "Zotero");
-  if (!row) return null;
-  const locked = row.className.includes("zd-row-locked") || (row.closest(".source-group")?.className.includes("locked") ?? false);
-  return Object.assign(row, { locked });
+/** The Zotero card (a link where it leads somewhere), with whether it shows the lock. */
+function group(): (HTMLElement & { locked: boolean }) | null {
+  const card = [...host.querySelectorAll<HTMLElement>("a, div")].find(
+    (el) => el.className.includes("rounded-xl") && el.querySelector(".font-semibold")?.textContent?.trim() === "Zotero",
+  );
+  if (!card) return null;
+  return Object.assign(card, { locked: card.querySelector('[aria-label="Jen s Pro"]') !== null });
 }
 
 function statusCalls(): number {
   return calls.filter((c) => c === "/api/zotero/status").length;
 }
 
-describe("the Zotero row on the home page", () => {
-  it("shows a visitor the row locked and not clickable, without asking the server", async () => {
+describe("the Zotero card on the home page", () => {
+  it("shows a visitor the card locked and not clickable, without asking the server", async () => {
     await render("signed_out");
     const g = group()!;
     expect(g).not.toBeNull();
     expect(g.locked).toBe(true);
     expect(g.textContent).toContain("Vaše knihovna");
     expect(statusCalls()).toBe(0);
-    expect(g.querySelector("button")).toBeNull();
-    expect(g.querySelector("a.source-title")).toBeNull();
+    expect(g.tagName).toBe("DIV");
+    expect(host.querySelector("a, button")).toBeNull();
   });
 
-  it("stays in the group, locked and without a button, where the deployment cannot connect Zotero", async () => {
-    store.setAuth("signed_in");
-    await act(async () => root.render(createElement(OwnSourcesGroup, { zotero: false })));
-    await settle();
+  it("stays among the cards, locked and leading nowhere, where the deployment cannot connect Zotero", async () => {
+    await render("signed_in", false);
     const g = group()!;
     expect(g).not.toBeNull();
     expect(g.locked).toBe(true);
     expect(g.textContent).toContain("Vaše knihovna");
-    expect(g.querySelector("button")).toBeNull();
+    expect(g.tagName).toBe("DIV");
     expect(statusCalls()).toBe(0);
   });
 
@@ -142,17 +141,17 @@ describe("the Zotero row on the home page", () => {
     const g = group()!;
     expect(g.locked).toBe(false);
     expect(g.textContent).toContain("Vaše knihovna");
-    expect(g.querySelector<HTMLAnchorElement>("a.source-title")?.getAttribute("href")).toBe("/zotero");
+    expect(g.tagName).toBe("A");
+    expect(g.getAttribute("href")).toBe("/zotero");
   });
 
-  it("never shows the connected account or a light: that lives on /zotero", async () => {
+  it("never shows the connected account: that lives on /zotero", async () => {
     status = { code: 200, body: CONNECTED };
     await render();
     const g = group()!;
     expect(g.locked).toBe(false);
     expect(g.textContent).toContain("Vaše knihovna");
     expect(g.textContent).not.toContain("jnovakova");
-    expect(g.querySelector(".source-dot")).toBeNull();
   });
 
   it("asks for the status once, and the Vlastní soubory card shows no counts", async () => {

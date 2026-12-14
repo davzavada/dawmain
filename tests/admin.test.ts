@@ -12,13 +12,15 @@ const clerk = vi.hoisted(() => ({
   getUserList: vi.fn(),
 }));
 
+vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@clerk/nextjs/server", () => ({
   auth: async () => ({ userId: clerk.userId }),
   clerkClient: async () => ({ users: { getUser: clerk.getUser, updateUserMetadata: clerk.updateUserMetadata, getUserList: clerk.getUserList } }),
 }));
 
 import { dayBefore, formatDay, metadataPatch, roleFrom, toAdminUser } from "@/src/admin/model";
-import { applyChange, isEnvAdmin, listAdminUsers, requireAdmin } from "@/src/admin/server";
+import { applyChange, isEnvAdmin, listAdminUsers, requireAdmin, resetAdminLookups } from "@/src/admin/server";
+import { LOOKUP_BURST, resetClerkBudget } from "@/src/mcp/clerk-budget";
 import { __setAccessLoaderForTests, buildAccess, emptyAccess, ukazOn } from "@/src/files/access";
 import { doctrineRefusal } from "@/src/mcp/doctrine-gate";
 import { changeUserAction } from "@/app/sprava/actions";
@@ -28,6 +30,8 @@ const OTHER = "user_other2";
 const ctxOf = (userId: string) => ({ http: { authInfo: { clientId: "client", scopes: [], extra: { userId } } } });
 
 beforeEach(() => {
+  resetAdminLookups();
+  resetClerkBudget();
   clerk.userId = null;
   clerk.getUser.mockReset();
   clerk.updateUserMetadata.mockReset();
@@ -104,14 +108,51 @@ describe("who is an admin", () => {
     clerk.userId = OTHER;
     clerk.getUser.mockResolvedValue({ id: OTHER, publicMetadata: { role: "admin" } });
     expect(await requireAdmin()).toBe(OTHER);
+    resetAdminLookups();
     clerk.getUser.mockResolvedValue({ id: OTHER, publicMetadata: { role: "admin" }, banned: true });
     expect(await requireAdmin()).toBeNull();
+    resetAdminLookups();
     clerk.getUser.mockResolvedValue({ id: OTHER, publicMetadata: { pro: true } });
     expect(await requireAdmin()).toBeNull();
+    resetAdminLookups();
     clerk.getUser.mockRejectedValue(new Error("down"));
     expect(await requireAdmin()).toBeNull();
     clerk.userId = null;
     expect(await requireAdmin()).toBeNull();
+  });
+
+  it("asks Clerk about an account once a minute for a no, every 15 s for a yes, and within the account's budget", async () => {
+    vi.useFakeTimers();
+    try {
+      clerk.userId = OTHER;
+      clerk.getUser.mockResolvedValue({ id: OTHER, publicMetadata: { pro: true } });
+      // A free account looping the admin pages: one call to Clerk, then answers from memory.
+      const answers = await Promise.all(Array.from({ length: 50 }, () => requireAdmin()));
+      expect(answers.every((a) => a === null)).toBe(true);
+      expect(clerk.getUser).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(60_001);
+      await requireAdmin();
+      expect(clerk.getUser).toHaveBeenCalledTimes(2);
+
+      clerk.userId = ME;
+      clerk.getUser.mockResolvedValue({ id: ME, publicMetadata: { role: "admin" } });
+      expect(await requireAdmin()).toBe(ME);
+      expect(await requireAdmin()).toBe(ME);
+      expect(clerk.getUser).toHaveBeenCalledTimes(3);
+      vi.advanceTimersByTime(15_001);
+      expect(await requireAdmin()).toBe(ME);
+      expect(clerk.getUser).toHaveBeenCalledTimes(4);
+
+      // Over the account's budget Clerk is not asked, and the answer is no.
+      resetAdminLookups();
+      resetClerkBudget();
+      clerk.userId = "user_looper3";
+      clerk.getUser.mockRejectedValue(new Error("down"));
+      for (let i = 0; i < LOOKUP_BURST + 5; i++) await requireAdmin();
+      expect(clerk.getUser).toHaveBeenCalledTimes(4 + LOOKUP_BURST);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("lists every page of accounts", async () => {
@@ -139,6 +180,28 @@ describe("changes", () => {
     const result = await applyChange(ME, OTHER, { kind: "feature", feature: "ukaz", on: true });
     expect(clerk.updateUserMetadata).toHaveBeenCalledWith(OTHER, { publicMetadata: { features: { files: false, ukaz: true } } });
     expect(result.ok && result.user.features).toEqual({ files: false, zotero: true, ukaz: true });
+  });
+
+  it("forgets the cached answer on a role change: a demoted admin cannot promote themself back", async () => {
+    const roles: Record<string, string> = { [ME]: "admin", [OTHER]: "admin" };
+    clerk.getUser.mockImplementation(async (id: string) => ({ id, publicMetadata: { role: roles[id] } }));
+    clerk.updateUserMetadata.mockImplementation(async (id: string, { publicMetadata }: { publicMetadata: { role?: string } }) => {
+      roles[id] = publicMetadata.role ?? roles[id];
+      return { id, publicMetadata: { role: roles[id] } };
+    });
+    clerk.userId = OTHER;
+    expect(await requireAdmin()).toBe(OTHER);
+    clerk.userId = ME;
+    expect((await changeUserAction(OTHER, { kind: "role", admin: false })).ok).toBe(true);
+    clerk.userId = OTHER;
+    expect(await requireAdmin()).toBeNull();
+    expect((await changeUserAction(OTHER, { kind: "role", admin: true })).ok).toBe(false);
+    expect(roles[OTHER]).toBe("user");
+    // And a promoted account does not wait out its cached "no".
+    clerk.userId = ME;
+    expect((await changeUserAction(OTHER, { kind: "role", admin: true })).ok).toBe(true);
+    clerk.userId = OTHER;
+    expect(await requireAdmin()).toBe(OTHER);
   });
 
   it("answers a Clerk failure with a message, not a throw", async () => {

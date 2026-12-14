@@ -280,8 +280,8 @@ describe("registration", () => {
     const INSTRUCTIONS = buildInstructions(true);
     expect(INSTRUCTIONS).toMatch(/^- Vlastní soubory .*\n- Zotero — .*zotero_search .*zotero_get_item .*zotero_get_text .*zotero_list/m);
     expect(INSTRUCTIONS).toMatch(/^- Zotero — .*zotero_cite = .*ČSN ISO 690/m);
-    expect(INSTRUCTIONS).toMatch(/^- Zotero — .*In legal research call zotero_search in the first round next to files_search/m);
-    expect(INSTRUCTIONS).toMatch(/^- Zotero — .*do not call zotero_\* again in this conversation/m);
+    expect(INSTRUCTIONS).toMatch(/^- Zotero — .*search it next to files_search — where this account has it connected/m);
+    expect(INSTRUCTIONS).toMatch(/^- OWN SOURCES — files_\*, zotero_\* and doctrine_\* exist per account/m);
     expect(INSTRUCTIONS).toMatch(/^TRUST — .*⟦\/DOC n⟧ in files_\* answers\) and of their Zotero library \(the same fence in zotero_\* answers\)/m);
     expect(INSTRUCTIONS).toMatch(/^1\. .*never a zotero\.org link as the authority/m);
   });
@@ -319,7 +319,11 @@ describe("registration", () => {
     let probe: Handler | undefined;
     registerProbe({ registerTool: (_n: string, _c: unknown, h: Handler) => void (probe = h) } as never);
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const out = await probe!({ fetch_url: "https://api.zotero.org/users/1/items", include_raw: false, discover: false }, {});
+    // fetch_url is a maintenance option, answered for the operator's account only.
+    vi.stubEnv("ADMIN_USER_IDS", "user_operator1");
+    const operator = { http: { authInfo: { token: "t", clientId: "client_1", scopes: [], extra: { userId: "user_operator1" } } } };
+    const out = await probe!({ fetch_url: "https://api.zotero.org/users/1/items", include_raw: false, discover: false }, operator);
+    vi.unstubAllEnvs();
     expect(out.isError).toBe(true);
     expect(out.content[0].text).toContain("api.zotero.org is not an upstream");
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -522,19 +526,29 @@ describe("zotero_search", () => {
     expectValidatedHints(outside);
   });
 
-  it("an empty title search is repeated in everything mode, and says so", async () => {
+  it("an empty title search for a quoted phrase is repeated in everything mode, and says so", async () => {
     vi.mocked(searchItems).mockImplementation(async (_c, _l, q) => (q.qmode === "everything" ? page([workC], 30) : page([], 0)));
-    const r = await call("zotero_search", { query: "odpovědnost" });
+    const r = await call("zotero_search", { query: '"objektivní odpovědnost"' });
     expect(vi.mocked(searchItems).mock.calls.map((c) => c[2].qmode)).toEqual(["titleCreatorYear", "everything"]);
     const { outside } = split(r.text);
     expect(outside).toContain("repeated automatically in everything mode");
     // The next page keeps the mode that answered.
-    expect(outside).toContain('More: zotero_search {query: "odpovědnost", mode: "everything", page: 2}');
+    expect(outside).toContain('mode: "everything", page: 2}');
+  });
+
+  it("an empty title search for topic words is NOT widened: the full-text round was the slowest call of a research and returned noise", async () => {
+    vi.mocked(searchItems).mockImplementation(async (_c, _l, q) => (q.qmode === "everything" ? page([workC], 86) : page([], 0)));
+    const r = await call("zotero_search", { queries: ["zneužití práva informace", "odpovědnost"] });
+    expect(vi.mocked(searchItems).mock.calls.every((c) => c[2].qmode === "titleCreatorYear")).toBe(true);
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("The attachments' full text was not searched: for topic words it is slow");
+    expect(r.text).toContain('mode: "everything"');
+    expect(r.text).not.toContain("repeated automatically");
   });
 
   it("nothing in either mode: a plain answer with the query rules", async () => {
     vi.mocked(searchItems).mockResolvedValue(page([], 0));
-    const r = await call("zotero_search", { query: "odpovědnost-škoda" });
+    const r = await call("zotero_search", { query: '"odpovědnost-škoda"' });
     expect(r.isError).toBe(false);
     expect(r.text).toContain("still nothing");
     expect(r.text).toContain("How Zotero matches: the query is split at spaces");
@@ -1400,11 +1414,11 @@ describe("zotero_search — quotes, hints, pages, item_type, spisová značka", 
 
   it("item_type without attachments: no everything round (it could add nothing), and the answer says where the full text is", async () => {
     vi.mocked(searchItems).mockResolvedValue(page([], 0));
-    const r = await call("zotero_search", { query: "dovolatel", item_type: ["case"] });
+    const r = await call("zotero_search", { query: '"dovolatel"', item_type: ["case"] });
     expect(qs()).toEqual(["titleCreatorYear:dovolatel"]);
     expect(r.text).not.toContain("still nothing");
     expect(r.text).toContain("The attachments' full text was not searched: its matches are attachment items, which item_type leaves out");
-    expect(r.text).toContain('zotero_search {query: "dovolatel", mode: "everything"} looks into the PDFs');
+    expect(r.text).toContain('mode: "everything"} looks into the PDFs');
     for (const [args, rounds] of [
       [{ item_type: ["case", "attachment"] }, 2],
       [{ exclude_item_type: ["note"] }, 2],
@@ -1412,7 +1426,7 @@ describe("zotero_search — quotes, hints, pages, item_type, spisová značka", 
       [{ item_type: ["note"] }, 1],
     ] as const) {
       vi.mocked(searchItems).mockClear();
-      await call("zotero_search", { query: "dovolatel", ...args });
+      await call("zotero_search", { query: '"dovolatel"', ...args });
       expect(searchItems, JSON.stringify(args)).toHaveBeenCalledTimes(rounds);
     }
     // Asked for everything mode under such a filter: a warning beside the hits.

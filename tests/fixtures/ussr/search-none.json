@@ -1,0 +1,48 @@
+{
+ "captured": "2026-12-01",
+ "requests": [
+  {
+   "url": "https://www.ustavnysud.sk/o/v1/dms/search",
+   "body": {
+    "docType": "USSR_DECISION_MK",
+    "start": 0,
+    "pageSize": 20,
+    "searchFilter": {
+     "filterNameValue": [
+      {
+       "type": "STRING",
+       "fieldName": "mkRSAPNumberOfFileNorm",
+       "fieldValue": "II. ÚS 999999/2024"
+      }
+     ]
+    },
+    "facetFilter": {
+     "facetFilterNameValue": []
+    },
+    "facets": [],
+    "fieldsToReturn": [
+     "id",
+     "mkDocumentType",
+     "mkRSAPNumberOfFile",
+     "mkECLI",
+     "mkDateOfDecision",
+     "mkDateOfLegalForce",
+     "mkFormOfDecision",
+     "mkTypeOfProceeding",
+     "mkResultOfNegotiation",
+     "mkJudgeReporter"
+    ],
+    "clustering": false
+   },
+   "status": 200,
+   "response": {
+    "documents": [],
+    "facetCount": {},
+    "clusterToDocs": {},
+    "clusterCount": {},
+    "numFound": 0,
+    "excludedStopWordsSk": []
+   }
+  }
+ ]
+}

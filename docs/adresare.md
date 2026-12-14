@@ -1,7 +1,8 @@
 # Dawmain v adresářích Claude a ChatGPT
 
 Jeden zdroj, dvě podání. Obojí stojí na stejném MCP serveru
-(`https://dawmain.davidzavada.cz/api/mcp`), stejném logu a stejném skillu.
+(`https://dawmain.davidzavada.cz/api/mcp`), stejném logu a stejných skillech
+(`dawmain-reserse` pro rešerši, `dawmain-setup` jako kontrola připojení po instalaci).
 
 | Co | Kde v repu |
 | --- | --- |
@@ -69,5 +70,6 @@ Předem:
   `plugin/openai/plugin.json`; všechny pozitivní musí s testovacím účtem projít.
 
 V hledání ChatGPT se plugin objeví až po zveřejnění (a v přehledu adresáře
-jen když ho OpenAI vybere). Přímý odkaz na stránku pluginu ukáže portál po
-zveřejnění; ten patří na web do sekce `#chatgpt`.
+jen když ho OpenAI vybere). Stránka pluginu je
+<https://chatgpt.com/plugins/plugin_asdk_app_6b057f78a0808191905833a8d015646d>;
+odkaz na ni má web v sekci `#chatgpt` (`CHATGPT_PLUGIN` v `app/_ui/guide.tsx`).

@@ -6,7 +6,8 @@ import type { Hono } from "hono";
 import type { Db } from "@/src/mirror/db/client";
 import { saveDecision } from "@/src/mirror/db/store";
 import { createMirrorApi } from "@/src/mirror/api/server";
-import { BM25_CANDIDATES, COURT_EXACT_MAX, searchDecisions } from "@/src/mirror/api/queries";
+import { passageAround, passageBefore } from "@/src/mirror/api/citations";
+import { AUTHORITY_GATE, AUTHORITY_WEIGHT, BM25_CANDIDATES, COURT_EXACT_MAX, searchDecisions } from "@/src/mirror/api/queries";
 import { buildActLookup } from "@/src/mirror/legal/lookup";
 import { provisionsSource } from "@/src/mirror/provisions";
 import type { DecisionRecord } from "@/src/mirror/types";
@@ -93,7 +94,7 @@ beforeAll(async () => {
       sourceId: "1-10-25_1",
       caseNumber: "I. ÚS 10/25",
       caseNumbers: ["I. ÚS 10/25"],
-      decidedOn: "2025-03-01",
+      decidedOn: "2025-07-01",
       text: { body: "Ústavní stížnost se odmítá. Stěžovatel odkazuje na nález sp. zn. IV. ÚS 296/24 o promlčení. Namítá porušení § 2913 odst. 1 písm. b) zákona č. 89/2012 Sb. a čl. 36 odst. 1 Listiny.", source: "us:gettext-hidden" },
     }),
   );
@@ -155,7 +156,7 @@ describe("GET /v1/search", () => {
       ((await (await get(`/v1/search?q=${q}${extra}`)).json()).hits as Array<{ id: string }>).map((h) => h.id).sort();
     expect(await ids("")).toEqual(["1-10-25_1", "4-296-24_1"]);
     expect(await ids("&type=nalez")).toEqual(["4-296-24_1"]);
-    expect(await ids("&to=2025-04-01")).toEqual(["1-10-25_1"]);
+    expect(await ids("&from=2025-06-19")).toEqual(["1-10-25_1"]);
     expect(await ids("&source=ns")).toEqual([]);
     expect(await ids("&source=ns,us")).toEqual(["1-10-25_1", "4-296-24_1"]);
     expect(await ids("&source=ns&source=us")).toEqual(["1-10-25_1", "4-296-24_1"]);
@@ -173,6 +174,10 @@ describe("GET /v1/search", () => {
     expect((await get("/v1/search?q=x&source=ns,eu")).status).toBe(400);
     expect((await get("/v1/search?q=x&from=2025-13-40")).status).toBe(400);
     expect((await get("/v1/search?q=x&limit=500")).status).toBe(400);
+    // A value Postgres cannot take (a NUL byte) is the request's fault: 400, not 500 — a 500 would pause the mirror for every account.
+    const nul = await get("/v1/search?q=x&court=Nejvy%C5%A1%C5%A1%C3%AD%00soud");
+    expect(nul.status).toBe(400);
+    expect(((await nul.json()) as { error: string }).error).toContain("cannot read");
   });
 });
 
@@ -308,6 +313,26 @@ describe("searchDecisions with BM25: court codes", () => {
     expect(first.text).toContain(`LIMIT ${BM25_CANDIDATES}`);
     expect(first.text).not.toContain("OSPV");
     expect(first.params).toContainEqual(["OSPV"]);
+  });
+
+  it("weighs the best-matching candidates by how often the courts cite them, and takes the excerpt from the reasoning", async () => {
+    const { db, calls } = fake([]);
+    await searchDecisions(db, { q: "smluvní pokuta moderace", sources: ["ns" as const, "us" as const], bm25: true });
+    const all = calls[0].text;
+    // Only decisions within a tenth of the best text score are weighed: the much-cited decisions of a
+    // whole field otherwise rise over the ones on the question (set on the production index, 11/2026).
+    expect(all).toContain(`CASE WHEN f.score >= ${AUTHORITY_GATE} * max(f.score) OVER () THEN (1 + ${AUTHORITY_WEIGHT} * ln(1 + `);
+    expect(all).toContain("c.citing_id <> f.decision_id");
+    expect(all).toMatch(/weighed AS \([\s\S]*FROM filtered f[\s\S]*kept AS \(\s*SELECT \* FROM weighed/);
+    // A chunk of the letterhead counts for a fraction when the passage is chosen.
+    expect(all).toContain("x->>'kind' IN ('vyrok', 'oduvodneni')");
+    expect(all).toContain("CASE WHEN c.char_end <= coalesce(body.at, 0) THEN 0.2 ELSE 1 END DESC");
+    // Every word: a nález and a plenary case are lifted. Any word: they are not (one shared common word is no match).
+    expect(all).toContain("d.decision_type = 'nalez' THEN 2");
+    const any = calls.filter((c) => c.text.includes("pdb.score"))[1].text;
+    expect(any).not.toContain("'nalez' THEN 2");
+    expect(any).not.toContain("LIKE 'Pl.%'");
+    expect(any).toContain("d.decision_type = 'stanovisko' THEN 1.5");
   });
 
   it("searches a small court whole when the candidates fall short", async () => {
@@ -449,7 +474,158 @@ describe("structure and the search in výroky", () => {
   });
 });
 
+describe("filters outside the index, paging and listings (GET /v1/search)", () => {
+  const ids = async (query: string): Promise<string[]> => ((await (await get(`/v1/search?${query}`)).json()).hits as Array<{ id: string }>).map((h) => h.id);
+
+  it("without words the filters list the decisions that pass them, newest first, with their count", async () => {
+    const all = await (await get("/v1/search?source=us")).json();
+    expect(all.total).toBeGreaterThanOrEqual(2);
+    expect(all.hits.map((h: { date: string }) => h.date)).toEqual([...all.hits.map((h: { date: string }) => h.date)].sort().reverse());
+    const nalezy = await (await get("/v1/search?source=us&type=nalez")).json();
+    expect(nalezy.channel).toBe("ident");
+    expect(nalezy.total).toBe(nalezy.hits.length);
+    expect(nalezy.hits.every((h: { form: string }) => h.form === "nalez")).toBe(true);
+    const ours = nalezy.hits.find((h: { id: string }) => h.id === "4-296-24_1");
+    // The právní věta is the excerpt where the decision has one.
+    expect(ours.excerpt).toContain("Promlčení");
+    const dated = await (await get("/v1/search?source=us&from=2025-06-18&to=2025-06-18")).json();
+    expect(dated.hits.map((h: { id: string }) => h.id)).toContain("4-296-24_1");
+    expect(dated.hits.every((h: { date: string }) => h.date === "2025-06-18")).toBe(true);
+  });
+
+  it("several forms at once; a form nobody has lists nothing", async () => {
+    expect(await ids("source=us&type=nalez,usneseni&from=2025-01-01&to=2025-12-31")).toEqual(expect.arrayContaining(["4-296-24_1", "1-10-25_1"]));
+    expect((await (await get("/v1/search?source=us&type=stanovisko")).json()).total).toBe(0);
+    expect((await get("/v1/search?source=us&type=nalez,verdikt")).status).toBe(400);
+  });
+
+  it("pages with offset — a listing and a search alike", async () => {
+    const first = await ids("source=us&from=2025-01-01&to=2025-12-31&limit=1");
+    const second = await ids("source=us&from=2025-01-01&to=2025-12-31&limit=1&offset=1");
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(second[0]).not.toBe(first[0]);
+    const words = "q=" + encodeURIComponent("promlčení");
+    const both = await ids(`${words}&source=us`);
+    expect(both.length).toBeGreaterThanOrEqual(2);
+    expect(await ids(`${words}&source=us&limit=1&offset=1`)).toEqual([both[1]]);
+    expect((await get(`/v1/search?${words}&offset=999999`)).status).toBe(400);
+    // A listing (no words) is ordered by date: it pages to its end; a ranked search stops at MAX_OFFSET.
+    expect((await get(`/v1/search?source=us&offset=5000`)).status).toBe(200);
+    expect((await get(`/v1/search?${words}&offset=2001`)).status).toBe(400);
+  });
+
+  it("a cited provision is a filter: alone it lists the decisions citing it, with words it narrows the search", async () => {
+    const cite = "cite=" + encodeURIComponent("§ 2913 odst. 1 zákona č. 89/2012 Sb.");
+    const listed = await (await get(`/v1/search?${cite}`)).json();
+    expect(listed).toMatchObject({ total: 1 });
+    expect(listed.hits[0].id).toBe("1-10-25_1");
+    // The excerpt is the text around the citation, not the opening of the decision.
+    expect(listed.hits[0].excerpt).toContain("§ 2913 odst. 1 písm. b)");
+    expect(await ids("act=89/2012&provision=par:2913")).toEqual(["1-10-25_1"]);
+    expect(await ids("act=89/2012")).toEqual(["1-10-25_1"]);
+    // Both decisions speak of promlčení; only one cites § 2913.
+    expect(await ids(`q=${encodeURIComponent("promlčení")}&${cite}`)).toEqual(["1-10-25_1"]);
+    expect(await ids(`q=${encodeURIComponent("promlčení")}&act=89/2012&provision=par:2914`)).toEqual([]);
+    expect((await get("/v1/search?provision=par:2913")).status).toBe(400);
+    expect((await get("/v1/search?act=nonsense")).status).toBe(400);
+  });
+
+  it("own_case is THAT decision, and combines with words — case= also finds the ones citing it", async () => {
+    const own = "own_case=" + encodeURIComponent("IV. ÚS 296/24");
+    expect(await ids(own)).toEqual(["4-296-24_1"]);
+    expect(await ids(`${own}&q=${encodeURIComponent("promlčení")}`)).toEqual(["4-296-24_1"]);
+    expect(await ids(`${own}&q=${encodeURIComponent("zmeškaný dostavník")}`)).toEqual([]);
+    expect(await ids("own_case=" + encodeURIComponent("ECLI:CZ:US:2025:4.US.296.24.1"))).toEqual(["4-296-24_1"]);
+    // A značka nobody carries matches nothing — never "no filter".
+    expect((await (await get("/v1/search?own_case=" + encodeURIComponent("I. ÚS 9999/99"))).json()).total).toBe(0);
+  });
+
+  it("the registry is the letters of the spisová značka; the web date is a range", async () => {
+    expect(await ids("source=us&registry=" + encodeURIComponent("ÚS"))).toEqual(expect.arrayContaining(["4-296-24_1", "1-10-25_1"]));
+    expect((await (await get("/v1/search?source=us&registry=Cdo")).json()).total).toBe(0);
+    expect((await get("/v1/search?source=us&registry=" + encodeURIComponent("Cdo; DROP"))).status).toBe(400);
+    // Nothing in the fixture carries a publication date.
+    expect((await (await get("/v1/search?source=us&published_from=2020-01-01")).json()).total).toBe(0);
+    expect((await get("/v1/search?source=us&published_from=yesterday")).status).toBe(400);
+  });
+
+  it("a senát and a registry are the parts of the spisová značka, the registry in any case", async () => {
+    const ns = "AB000000000000000000000000000001";
+    expect(await ids("source=ns&senate=33&registry=cdo")).toEqual([ns]);
+    expect(await ids("source=ns&senate=33")).toEqual([ns]);
+    // "3" is not "33", and the senát is not the number of the case.
+    expect((await (await get("/v1/search?source=ns&senate=3")).json()).total).toBe(0);
+    expect((await (await get("/v1/search?source=ns&senate=1&registry=Cdo")).json()).total).toBe(0);
+    expect((await (await get("/v1/search?source=ns&senate=33&registry=Tdo")).json()).total).toBe(0);
+    expect((await get("/v1/search?source=ns&senate=33x")).status).toBe(400);
+    // The Ústavní soud: "I" is not "IV".
+    expect(await ids("source=us&senate=IV&registry=" + encodeURIComponent("ÚS"))).toContain("4-296-24_1");
+    expect(await ids("source=us&senate=I&registry=" + encodeURIComponent("ÚS"))).not.toContain("4-296-24_1");
+    expect(await ids("source=us&senate=I")).toContain("1-10-25_1");
+  });
+
+  it("refuses a call with nothing to search for and nothing to filter by, and unknown values of the new parameters", async () => {
+    expect((await get("/v1/search")).status).toBe(400);
+    expect((await get("/v1/search?limit=5")).status).toBe(400);
+    expect((await get("/v1/search?source=us&match=fuzzy")).status).toBe(400);
+    expect((await get("/v1/search?source=us&newest_by=name")).status).toBe(400);
+    expect((await get("/v1/search?source=us&court_class=okresni")).status).toBe(400);
+  });
+});
+
 describe("GET /v1/decisions/:source/:id/citations", () => {
+  it("the citing passage is cut around the citation, wherever in the chunk it stands", () => {
+    const window = `${"Úvodní část odůvodnění bez citace. ".repeat(40)}Jak dovodil Ústavní soud v nálezu sp. zn. IV. ÚS 296/24, promlčení se posuzuje jinak. ${"Další text. ".repeat(40)}`;
+    const passage = passageAround(window, new Set(["sz:4us296-2024"]));
+    expect(passage).toContain("v nálezu sp. zn. IV. ÚS 296/24, promlčení se posuzuje jinak.");
+    expect(passage.length).toBeLessThanOrEqual(360);
+    // No such citation in the window (an ECLI the chunker read differently): its head, as before.
+    expect(passageAround(window, new Set(["sz:1us1-2001"])).startsWith("Úvodní část odůvodnění")).toBe(true);
+  });
+
+  it("the text before a citation: the proposition it supports, without the citation", () => {
+    const keys = new Set(["sz:23cdo2793-2020"]);
+    const bracket =
+      "Úvodní věta, která se do úryvku nevejde. 14. Za nekalosoutěžní je třeba považovat i jednání, jímž soutěžitel těží z úsilí druhého soutěžitele (srov. rozsudek Nejvyššího soudu ze dne 31. 8. 2020, sp. zn. 23 Cdo 2027/2020, či ze dne 31. 8. 2021, sp. zn. 23 Cdo 2793/2020). Další text.";
+    expect(passageBefore(bracket, keys)).toBe("14. Za nekalosoutěžní je třeba považovat i jednání, jímž soutěžitel těží z úsilí druhého soutěžitele");
+    const lead = "Žalovaná nesprávně právně kvalifikovala povahu uplatněného nároku. Odkázala na rozsudek Nejvyššího soudu ze dne 31. 8. 2021, sp. zn. 23 Cdo 2793/2020, podle něhož…";
+    expect(passageBefore(lead, keys)).toBe("Žalovaná nesprávně právně kvalifikovala povahu uplatněného nároku.");
+    // Nothing before it worth showing, or no such citation.
+    expect(passageBefore("Viz sp. zn. 23 Cdo 2793/2020.", keys)).toBe("");
+    expect(passageBefore(bracket, new Set(["sz:1us1-2001"]))).toBe("");
+  });
+
+  it("a decision older than the cited one does not cite it; a značka shared with another court is named", async () => {
+    const dates = await pg.query<{ source_id: string; decided_on: string | null }>(
+      "SELECT source_id, decided_on::text AS decided_on FROM mirror.decision WHERE source = 'us' AND source_id IN ('1-10-25_1', '4-296-24_1')",
+    );
+    const citedOn = dates.rows.find((r) => r.source_id === "4-296-24_1")!.decided_on;
+    const citingOn = dates.rows.find((r) => r.source_id === "1-10-25_1")!.decided_on;
+    try {
+      // The same značka at a court deciding a year EARLIER: that decision cannot be the one cited.
+      await pg.query("UPDATE mirror.decision SET decided_on = $1::date + 400 WHERE source = 'us' AND source_id = '4-296-24_1'", [citingOn]);
+      const later = await (await get("/v1/decisions/us/4-296-24_1/citations")).json();
+      expect(later.citedBy.total).toBe(0);
+      expect((await (await get(`/v1/by-case?case=${encodeURIComponent("IV. ÚS 296/24")}`)).json()).decisions[0].citedBy).toBe(0);
+      // An unknown date keeps the link.
+      await pg.query("UPDATE mirror.decision SET decided_on = NULL WHERE source = 'us' AND source_id = '4-296-24_1'");
+      expect((await (await get("/v1/decisions/us/4-296-24_1/citations")).json()).citedBy.total).toBe(1);
+    } finally {
+      await pg.query("UPDATE mirror.decision SET decided_on = $1 WHERE source = 'us' AND source_id = '4-296-24_1'", [citedOn]);
+    }
+    expect((await (await get("/v1/decisions/us/4-296-24_1/citations")).json()).sameCaseNumber).toBeUndefined();
+    const other = (await pg.query<{ id: string; source_id: string }>("SELECT id::text, source_id FROM mirror.decision WHERE source <> 'us' ORDER BY id LIMIT 1")).rows[0];
+    await pg.query("INSERT INTO mirror.decision_key (key, decision_id) VALUES ('sz:4us296-2024', $1)", [other.id]);
+    try {
+      const shared = await (await get("/v1/decisions/us/4-296-24_1/citations")).json();
+      expect(shared.sameCaseNumber.total).toBe(1);
+      expect(shared.sameCaseNumber.decisions.map((d: { id: string }) => d.id)).toEqual([other.source_id]);
+    } finally {
+      await pg.query("DELETE FROM mirror.decision_key WHERE key = 'sz:4us296-2024' AND decision_id = $1", [other.id]);
+    }
+  });
+
   it("links the citing decision and the cited one, both ways", async () => {
     const citing = await (await get("/v1/decisions/us/1-10-25_1/citations")).json();
     const cited = citing.cites.find((c: { display: string }) => c.display === "IV. ÚS 296/24");
@@ -464,9 +640,59 @@ describe("GET /v1/decisions/:source/:id/citations", () => {
     expect((await (await get("/v1/decisions/us/4-296-24_1/citations?source=ns")).json()).citedBy.total).toBe(0);
   });
 
+  it("counts the citing decisions by court, orders them on request and shows where each names the decision", async () => {
+    const target = await (await get("/v1/decisions/us/4-296-24_1/citations")).json();
+    expect(target.citedBy).toMatchObject({ total: 1, bySource: { us: 1 }, order: "newest" });
+    expect(typeof target.citedBy.top).toBe("number");
+    // The citing decision's own text, around its first mention of the cited značka.
+    expect(target.citedBy.hits[0].excerpt).toContain("296/24");
+    const byCourts = await (await get("/v1/decisions/us/4-296-24_1/citations?order=courts")).json();
+    expect(byCourts.citedBy).toMatchObject({ total: 1, order: "courts" });
+    expect(byCourts.citedBy.hits.map((h: { id: string }) => h.id)).toEqual(["1-10-25_1"]);
+    // A court filter narrows the counts with the list.
+    expect((await (await get("/v1/decisions/us/4-296-24_1/citations?source=ns")).json()).citedBy.bySource).toEqual({});
+    expect((await get("/v1/decisions/us/4-296-24_1/citations?order=oldest")).status).toBe(400);
+  });
+
+  it("the decision gives its chain of instances (page 1) once it has one", async () => {
+    expect((await (await get("/v1/decisions/us/1-10-25_1")).json()).instances).toBeUndefined();
+    const { rows } = await pg.query<{ id: number; court: string | null; decided_on: string }>(
+      "SELECT id, court, decided_on::text FROM mirror.decision WHERE source = 'us' AND source_id = '4-296-24_1'",
+    );
+    const reviewer = (await pg.query<{ id: number }>("SELECT id FROM mirror.decision WHERE source = 'us' AND source_id = '1-10-25_1'")).rows[0].id;
+    await pg.query(
+      `INSERT INTO mirror.decision_contested (decision_id, ord, keys, reference, court, decided_on, kind, relation, via)
+       VALUES ($1, 1, '{sz:4us296-2024}', 'IV. ÚS 296/24', 'Ústavní soud', $2::date, 'nalez', 'prezkum', 'zahlavi')`,
+      [reviewer, rows[0].decided_on],
+    );
+    try {
+      const down = await (await get("/v1/decisions/us/1-10-25_1")).json();
+      expect(down.instances.contested).toHaveLength(1);
+      expect(down.instances.contested[0]).toMatchObject({ reference: "IV. ÚS 296/24", court: "Ústavní soud", relation: "prezkum" });
+      expect(down.instances.contested[0].decisions.map((d: { id: string }) => d.id)).toEqual(["4-296-24_1"]);
+      const up = await (await get("/v1/decisions/us/4-296-24_1")).json();
+      expect(up.instances.reviewedBy.map((d: { id: string }) => d.id)).toEqual(["1-10-25_1"]);
+      expect((await (await get("/v1/decisions/us/4-296-24_1?page=2")).json()).instances).toBeUndefined();
+    } finally {
+      await pg.query("DELETE FROM mirror.decision_contested WHERE decision_id = $1", [reviewer]);
+    }
+  });
+
+  it("the decision itself says who cites it (page 1), and a hit list its length and citing count", async () => {
+    const cited = await (await get("/v1/decisions/us/4-296-24_1")).json();
+    expect(cited.citedBy).toMatchObject({ total: 1, bySource: { us: 1 } });
+    expect((await (await get("/v1/decisions/us/1-10-25_1")).json()).citedBy).toMatchObject({ total: 0, bySource: {} });
+    const search = await (await get("/v1/search?q=" + encodeURIComponent("spravedlivého procesu promlčení"))).json();
+    expect(search.hits[0]).toMatchObject({ id: "4-296-24_1", citedBy: 1, chars: nalezBody.length });
+    const lanes = await (await get("/v1/search?per_source=2&q=" + encodeURIComponent("spravedlivého procesu promlčení"))).json();
+    expect(lanes.lanes.us.hits[0]).toMatchObject({ id: "4-296-24_1", citedBy: 1, chars: nalezBody.length });
+  });
+
   it("GET /v1/by-case names the decision carrying the značka, not the ones citing it", async () => {
     const own = await (await get(`/v1/by-case?case=${encodeURIComponent("IV. ÚS 296/24")}`)).json();
     expect(own.decisions.map((d: { id: string }) => d.id)).toEqual(["4-296-24_1"]);
+    // Length and citing count come along, as on a search hit: the značka is read next.
+    expect(own.decisions[0]).toMatchObject({ citedBy: 1, chars: nalezBody.length });
     expect((await (await get(`/v1/by-case?case=${encodeURIComponent("IV. ÚS 296/24")}&source=ns`)).json()).decisions).toEqual([]);
     expect((await (await get("/v1/by-case?case=nic")).json()).decisions).toEqual([]);
     expect((await get("/v1/by-case")).status).toBe(400);
@@ -494,6 +720,28 @@ describe("search by cited provision", () => {
     expect((await (await get("/v1/provisions?act=89/2012&provision=par:2914")).json()).total).toBe(0);
     expect((await (await get("/v1/provisions?act=89/2012&provision=par:2913&source=ns,nss")).json()).total).toBe(0);
     expect((await (await get("/v1/provisions?act=89/2012&provision=par:2913&source=nss,us")).json()).total).toBe(1);
+  });
+
+  it("reads an act cited by name — the way the tools send EU law and the treaties", async () => {
+    const byName = await (await get(`/v1/provisions?cite=${encodeURIComponent("čl. 36 odst. 1 Listiny")}&sort=cited`)).json();
+    expect(byName).toMatchObject({ act: "zak:2/1993", provision: "cl:36/o1", total: 1, sortedBy: "cited" });
+    // An EU act nobody in the fixture cites: resolved to its CELEX id, and an empty list rather than an error.
+    const gdpr = await (await get(`/v1/provisions?cite=${encodeURIComponent("čl. 6 odst. 1 písm. f) nařízení (EU) 2016/679")}`)).json();
+    expect(gdpr).toMatchObject({ act: "eu:32016R0679", provision: "cl:6/o1/pf", total: 0 });
+    expect((await (await get(`/v1/provisions?cite=${encodeURIComponent("čl. 267 SFEU")}`)).json()).act).toBe("eu:12016E/TXT");
+    expect((await (await get(`/v1/provisions?cite=${encodeURIComponent("čl. 8 směrnice 2004/48/ES")}`)).json()).act).toBe("eu:32004L0048");
+  });
+
+  it("orders by citations on request and gives each hit its length and citing count", async () => {
+    const newest = await (await get("/v1/provisions?act=89/2012&provision=par:2913")).json();
+    expect(newest.sortedBy).toBe("newest");
+    expect(newest.hits[0]).toMatchObject({ id: "1-10-25_1", citedBy: 0 });
+    expect(newest.hits[0].chars).toBeGreaterThan(0);
+    const cited = await (await get("/v1/provisions?act=89/2012&provision=par:2913&sort=cited")).json();
+    expect(cited).toMatchObject({ total: 1, sortedBy: "cited" });
+    expect(cited.hits[0]).toMatchObject({ id: "1-10-25_1", citedBy: 0 });
+    expect(cited.hits[0].excerpt).toContain("§ 2913 odst. 1 písm. b)");
+    expect((await get("/v1/provisions?act=89/2012&provision=par:2913&sort=oldest")).status).toBe(400);
   });
 
   it("lists what a decision cites, deepest keys with the act's title", async () => {

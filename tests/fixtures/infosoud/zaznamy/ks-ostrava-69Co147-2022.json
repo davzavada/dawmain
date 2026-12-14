@@ -1,0 +1,452 @@
+{
+ "captured": "2026-12-01",
+ "call": {
+  "case_number": "69 Co 147/2022",
+  "court": "KSOSOL",
+  "full": true
+ },
+ "requests": [
+  {
+   "path": "/rizeni/vyhledej",
+   "body": {
+    "cisloSenatu": "69",
+    "druhVeci": "CO",
+    "bcVec": "147",
+    "rocnik": "2022",
+    "druhOrganizace": "KSSEMOS"
+   },
+   "status": 200,
+   "response": {
+    "cislo": 69,
+    "druh": "CO",
+    "rocnik": 2022,
+    "bcVec": 147,
+    "nadrizenaOrganizace": null,
+    "organizace": "Krajský soud Ostrava",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "29.07.2022",
+    "napad": null,
+    "udalosti": [
+     {
+      "udalostId": null,
+      "udalost": "ZAHAJ_RIZ",
+      "poradi": 1,
+      "datum": "2022-04-12",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 69,
+       "druhVeci": "CO",
+       "bcVec": 147,
+       "rocnik": 2022,
+       "organizace": "KSSEMOS"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 3,
+      "datum": "2022-06-23",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 69,
+       "druhVeci": "CO",
+       "bcVec": 147,
+       "rocnik": 2022,
+       "organizace": "KSSEMOS"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VYD_ROZH",
+      "poradi": 5,
+      "datum": "2022-06-30",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 69,
+       "druhVeci": "CO",
+       "bcVec": 147,
+       "rocnik": 2022,
+       "organizace": "KSSEMOS"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ST_VEC_VYR",
+      "poradi": 4,
+      "datum": "2022-06-30",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 69,
+       "druhVeci": "CO",
+       "bcVec": 147,
+       "rocnik": 2022,
+       "organizace": "KSSEMOS"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 6,
+      "datum": "2022-06-30",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 69,
+       "druhVeci": "CO",
+       "bcVec": 147,
+       "rocnik": 2022,
+       "organizace": "KSSEMOS"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ST_VEC_ODS",
+      "poradi": 7,
+      "datum": "2022-07-29",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 69,
+       "druhVeci": "CO",
+       "bcVec": 147,
+       "rocnik": 2022,
+       "organizace": "KSSEMOS"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "DOVOL_RIZ",
+      "poradi": 1,
+      "datum": "2022-11-25",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 0,
+       "druhVeci": "CDO",
+       "bcVec": 3590,
+       "rocnik": 2022,
+       "organizace": "NSJIMBM"
+      },
+      "jednani": []
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:30:21+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "69",
+    "druhVeci": "CO",
+    "bcVec": "147",
+    "rocnik": "2022",
+    "druhOrganizace": "KSSEMOS",
+    "druhUdalosti": "DOVOL_RIZ",
+    "poradiUdalosti": "1"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "DOVOL_RIZ",
+    "datumUdalost": "12.04.2022",
+    "cislo": 69,
+    "druh": "CO",
+    "rocnik": 2022,
+    "bcVec": 147,
+    "nadrizenaOrganizace": null,
+    "organizace": "Krajský soud Ostrava",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "29.07.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "ZPRAVODAJ",
+      "hodnota": "Mgr. Telcová Martina"
+     }
+    ],
+    "navazneVeci": [
+     {
+      "typ": "SPISOVA_ZNACKA_NADRIZENEHO_SOUDU",
+      "cislo": 69,
+      "druh": "CO",
+      "rocnik": 2022,
+      "bcVec": 147,
+      "organizace": "KSSEMOS"
+     }
+    ],
+    "platneK": "2026-12-01T07:30:21+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "69",
+    "druhVeci": "CO",
+    "bcVec": "147",
+    "rocnik": "2022",
+    "druhOrganizace": "KSSEMOS",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "3"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "23.06.2022",
+    "cislo": 69,
+    "druh": "CO",
+    "rocnik": 2022,
+    "bcVec": 147,
+    "nadrizenaOrganizace": null,
+    "organizace": "Krajský soud Ostrava",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "29.07.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_SIN",
+      "hodnota": "215 2. poschodí"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "23.06.2022 09:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "23.06.2022"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "ODROČENO"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:30:21+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "69",
+    "druhVeci": "CO",
+    "bcVec": "147",
+    "rocnik": "2022",
+    "druhOrganizace": "KSSEMOS",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "6"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "30.06.2022",
+    "cislo": 69,
+    "druh": "CO",
+    "rocnik": 2022,
+    "bcVec": 147,
+    "nadrizenaOrganizace": null,
+    "organizace": "Krajský soud Ostrava",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "29.07.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_SIN",
+      "hodnota": "215 2. poschodí"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "30.06.2022 12:50"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "30.06.2022"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "ROZSUDEK"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:30:21+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "69",
+    "druhVeci": "CO",
+    "bcVec": "147",
+    "rocnik": "2022",
+    "druhOrganizace": "KSSEMOS",
+    "druhUdalosti": "ST_VEC_ODS",
+    "poradiUdalosti": "7"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ST_VEC_ODS",
+    "datumUdalost": "29.07.2022",
+    "cislo": 69,
+    "druh": "CO",
+    "rocnik": 2022,
+    "bcVec": 147,
+    "nadrizenaOrganizace": null,
+    "organizace": "Krajský soud Ostrava",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "29.07.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "STAV_VECI",
+      "hodnota": "Odškrtnutá - evidenčně ukončená věc"
+     },
+     {
+      "typ": "ST_VEC_D_D",
+      "hodnota": "29.07.2022"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:30:21+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "69",
+    "druhVeci": "CO",
+    "bcVec": "147",
+    "rocnik": "2022",
+    "druhOrganizace": "KSSEMOS",
+    "druhUdalosti": "ST_VEC_VYR",
+    "poradiUdalosti": "4"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ST_VEC_VYR",
+    "datumUdalost": "30.06.2022",
+    "cislo": 69,
+    "druh": "CO",
+    "rocnik": 2022,
+    "bcVec": 147,
+    "nadrizenaOrganizace": null,
+    "organizace": "Krajský soud Ostrava",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "29.07.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "ST_VEC_ZVR",
+      "hodnota": "Rozhodnutí soudu I. stupně potvrzeno"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:30:21+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "69",
+    "druhVeci": "CO",
+    "bcVec": "147",
+    "rocnik": "2022",
+    "druhOrganizace": "KSSEMOS",
+    "druhUdalosti": "VYD_ROZH",
+    "poradiUdalosti": "5"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VYD_ROZH",
+    "datumUdalost": "30.06.2022",
+    "cislo": 69,
+    "druh": "CO",
+    "rocnik": 2022,
+    "bcVec": 147,
+    "nadrizenaOrganizace": null,
+    "organizace": "Krajský soud Ostrava",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "29.07.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "ROZH_KON",
+      "hodnota": "Ano"
+     },
+     {
+      "typ": "ROZH_VYS",
+      "hodnota": "Rozhodnutí soudu I. stupně potvrzeno"
+     },
+     {
+      "typ": "ROZH_D_VYD",
+      "hodnota": "30.06.2022"
+     },
+     {
+      "typ": "ROZH_DR_RO",
+      "hodnota": "Rozsudek"
+     },
+     {
+      "typ": "ROZH_D_VYP",
+      "hodnota": "29.07.2022"
+     },
+     {
+      "typ": "ROZH_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:30:21+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "69",
+    "druhVeci": "CO",
+    "bcVec": "147",
+    "rocnik": "2022",
+    "druhOrganizace": "KSSEMOS",
+    "druhUdalosti": "ZAHAJ_RIZ",
+    "poradiUdalosti": "1"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ZAHAJ_RIZ",
+    "datumUdalost": "12.04.2022",
+    "cislo": 69,
+    "druh": "CO",
+    "rocnik": 2022,
+    "bcVec": 147,
+    "nadrizenaOrganizace": null,
+    "organizace": "Krajský soud Ostrava",
+    "typOrganizace": "ks",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "29.07.2022",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "PRED_VEC",
+      "hodnota": "103 C 30 / 2018"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T07:30:21+01:00"
+   }
+  }
+ ]
+}

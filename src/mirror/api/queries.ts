@@ -3,7 +3,12 @@ import { bestWindow, findMatches } from "@/src/files/index/highlight";
 import { buildTsQuery } from "@/src/files/text/analyze";
 import { DOC_PAGE_CHARS, charPage } from "@/src/sources/shared/text";
 import type { Queryable } from "../db/client";
+import type { JudgeRole } from "../judges";
+import type { OutcomeCode } from "../outcome";
 import type { Structure } from "../structure";
+import { BooleanSyntaxError, booleanSql, hasOperators, parseBoolean, positiveText } from "./boolean";
+import { citedCount } from "./citations";
+import { basePredicates, hasMeta, metaPredicates, resolveMetaIds, type MetaFilters } from "./filters";
 import { MIRROR_SOURCES, type DecisionType, type MirrorSource } from "../types";
 
 /**
@@ -22,8 +27,14 @@ import { MIRROR_SOURCES, type DecisionType, type MirrorSource } from "../types";
  */
 
 export const MAX_LIMIT = 50;
+/** Deepest a list may be paged: past it a query is to be narrowed, not walked. */
+export const MAX_OFFSET = 2000;
+/** A listing without words (by date, judge, značka …) is ordered by date and id: it may be paged to its end. */
+export const MAX_LIST_OFFSET = 1_000_000;
 export const EXCERPT_CHARS = 400;
 const RANK_WEIGHTS = "{0.05,0.12,0.2,1.0}";
+/** What a match in the letterhead of a decision is worth beside one in its výrok or reasoning, when the excerpt is chosen. */
+const HEADER_CHUNK_WEIGHT = 0.2;
 /** One identifier match counts like a strong lexical match. */
 const IDENT_SCORE = 0.5;
 /** The court-name filter: applied to this many BM25-first decisions. */
@@ -41,10 +52,33 @@ const RERANK_CANDIDATES = 200;
  * NALUS ranking: ÚS parity 4 % → 20 % (top 10), NS unchanged; the NS categories (A–E) made NS worse, so
  * they weigh nothing.
  */
-function prior(d: string): string {
-  return `(CASE WHEN ${d}.decision_type = 'stanovisko' THEN 1.5 ELSE 1 END
-    * CASE WHEN ${d}.source = 'us' AND ${d}.decision_type = 'nalez' THEN 2 ELSE 1 END
-    * CASE WHEN ${d}.source = 'us' AND ${d}.case_number LIKE 'Pl.%' THEN 1.3 ELSE 1 END)`;
+function prior(d: string, all = true): string {
+  // The form of a decision says something only about decisions that are about the question: under
+  // "any word" (no decision holds all the words) the boost lifted plenary nálezy that share one
+  // common word with the query to the top of the ÚS lane (seven of ten hits in a test research, 11/2026).
+  const us = all
+    ? ` * CASE WHEN ${d}.source = 'us' AND ${d}.decision_type = 'nalez' THEN 2 ELSE 1 END
+    * CASE WHEN ${d}.source = 'us' AND ${d}.case_number LIKE 'Pl.%' THEN 1.3 ELSE 1 END`
+    : "";
+  return `(CASE WHEN ${d}.decision_type = 'stanovisko' THEN 1.5 ELSE 1 END${us})`;
+}
+
+/**
+ * How much the courts themselves rely on a decision, as a factor on its text score: 1 for a decision
+ * nobody cites, growing with the logarithm of the mirrored decisions citing it. BM25 alone ranks by the
+ * words: the velký senát judgment on moderace smluvní pokuty (417 citing decisions) was not among 16 hits
+ * while a decision cited 8 times led, R 122/2012 (1 050) came eleventh (five test researches, 11/2026).
+ *
+ * Only decisions whose text score is within a tenth of the best one are weighed (AUTHORITY_GATE). Without
+ * the gate the much-cited decisions of a whole field rose over the ones on the question: for "zneužití
+ * práva na informace" 8 As 22/2010 and 1 As 27/2011 led and 1 As 96/2021 fell from fifth to tenth; with
+ * it 1 As 96/2021 is second, 31 Cdo 2273/2022 and 30 Cdo 2813/2011 first in their queries. Both numbers
+ * were set on the production index over six queries (11/2026) — tests/mirror-api.test.ts pins the SQL.
+ */
+export const AUTHORITY_WEIGHT = 0.35;
+export const AUTHORITY_GATE = 0.9;
+function authority(score: string, id: string): string {
+  return `CASE WHEN ${score} >= ${AUTHORITY_GATE} * max(${score}) OVER () THEN (1 + ${AUTHORITY_WEIGHT} * ln(1 + ${citedCount(id)})) ELSE 1 END`;
 }
 
 /** Mirror NSS holds the regional administrative courts too; caselaw_search's NSS lane does not. */
@@ -75,6 +109,16 @@ export interface SearchInput {
   /** rozhodnuti.justice.cz court codes, any of them (["KSBR", "KSBRJI"]); source justice only. */
   courtCodes?: string[];
   type?: DecisionType;
+  /** Several forms at once (ÚS: nález and stanovisko); with `type`, the union. */
+  types?: DecisionType[];
+  /** The filters the BM25 index does not carry — senate, registry, area, web date, a cited provision, the own značka (./filters.ts). */
+  meta?: MetaFilters;
+  /** How bare words combine: every word (default, "any word" when none has all), any word, or the words as one phrase. */
+  match?: "all" | "any" | "phrase";
+  /** Hits to skip (paging); at most MAX_OFFSET. */
+  offset?: number;
+  /** With sort "newest": by the decision date (default) or by the day the court put it on the web. */
+  newestBy?: "decided" | "published";
   from?: string;
   to?: string;
   /** A case number the decision must carry or cite ("I. ÚS 1169/26"). */
@@ -123,6 +167,34 @@ export interface SearchResult {
   channel: "and" | "or" | "ident" | null;
   terms: string[];
   identKeys: string[];
+  /** How many decisions pass the filters — given where it is counted (a listing without words). */
+  total?: number;
+}
+
+/** The forms asked for: `types`, with the single `type` among them; undefined = any. */
+function formsOf(input: SearchInput): DecisionType[] | undefined {
+  const all = [...(input.types ?? []), ...(input.type ? [input.type] : [])];
+  return all.length ? [...new Set(all)] : undefined;
+}
+
+function pageOf(input: SearchInput, maxOffset = MAX_OFFSET): { limit: number; offset: number } {
+  return {
+    limit: Math.min(Math.max(1, Math.floor(input.limit ?? 20)), MAX_LIMIT),
+    offset: Math.min(Math.max(0, Math.floor(input.offset ?? 0)), maxOffset),
+  };
+}
+
+/** How the meta filters reach one statement: the ids resolved beforehand, or (too many to list) the predicates themselves. */
+interface MetaScope {
+  ids: number[] | null;
+  meta: MetaFilters;
+}
+
+/** Conditions on the decision `d` for a statement that filters its candidates itself. */
+function metaOn(scope: MetaScope | undefined, d: string, params: unknown[]): string[] {
+  if (!scope) return [];
+  if (scope.ids) return [`${d}.id = ANY($${params.push(scope.ids)}::bigint[])`];
+  return metaPredicates(scope.meta, d, params);
 }
 
 interface ChunkRow {
@@ -157,8 +229,26 @@ async function runChannel(
   keys: string[],
   caseKeys: string[],
   within?: number[],
+  scope?: MetaScope,
 ): Promise<ChunkRow[]> {
-  const limit = Math.min(Math.max(1, Math.floor(input.limit ?? 20)), MAX_LIMIT);
+  const { limit, offset } = pageOf(input);
+  const params: unknown[] = [
+    tsquery,
+    keys,
+    input.sources?.length ? input.sources : null,
+    input.court ?? null,
+    formsOf(input) ?? null,
+    input.from ?? null,
+    input.to ?? null,
+    caseKeys,
+    limit + offset,
+    input.categories ?? [],
+    withoutRegional(input),
+    input.sort === "newest",
+    input.courtCodes?.length ? input.courtCodes : null,
+    ...(within ? [within] : []),
+  ];
+  const metaWhere = metaOn(scope, "d", params);
   const { rows } = await db.query<ChunkRow & Record<string, unknown>>(
     `WITH q AS (SELECT CASE WHEN $1::text IS NULL THEN NULL ELSE to_tsquery('simple', $1::text) END AS tsq),
      -- Two channels as UNION ALL, each on its own index: an OR of the two makes the planner read every chunk.
@@ -191,14 +281,14 @@ async function runChannel(
        JOIN mirror.decision d ON d.id = b.decision_id
        WHERE ($3::text[] IS NULL OR d.source = ANY($3))
          AND ($4::text IS NULL OR d.court ILIKE '%' || $4 || '%')
-         AND ($5::text IS NULL OR d.decision_type = $5)
+         AND ($5::text[] IS NULL OR d.decision_type = ANY($5))
          AND ($6::date IS NULL OR d.decided_on >= $6)
          AND ($7::date IS NULL OR d.decided_on <= $7)
          AND (cardinality($8::text[]) = 0 OR EXISTS (
                SELECT 1 FROM mirror.decision_chunk c2 WHERE c2.decision_id = d.id AND c2.ident_keys && $8::text[]))
          AND (cardinality($10::text[]) = 0 OR d.category = ANY($10::text[]))
          AND (NOT $11::boolean OR ${topCourtsOnly("d")})
-         AND ($13::text[] IS NULL OR ${courtCodeIn("d", "$13")})
+         AND ($13::text[] IS NULL OR ${courtCodeIn("d", "$13")})${metaWhere.map((w) => `\n         AND ${w}`).join("")}
        ORDER BY CASE WHEN $12::boolean THEN d.decided_on END DESC NULLS LAST, score DESC, d.decided_on DESC NULLS LAST
        LIMIT $9
      )
@@ -209,23 +299,9 @@ async function runChannel(
             substr(t.body, r.char_start + 1, r.char_end - r.char_start) AS chunk
      FROM top r
      JOIN mirror.decision_text t ON t.decision_id = r.id
-     ORDER BY CASE WHEN $12::boolean THEN r.decided_on END DESC NULLS LAST, r.score DESC, r.decided_on DESC NULLS LAST`,
-    [
-      tsquery,
-      keys,
-      input.sources?.length ? input.sources : null,
-      input.court ?? null,
-      input.type ?? null,
-      input.from ?? null,
-      input.to ?? null,
-      caseKeys,
-      limit,
-      input.categories ?? [],
-      withoutRegional(input),
-      input.sort === "newest",
-      input.courtCodes?.length ? input.courtCodes : null,
-      ...(within ? [within] : []),
-    ],
+     ORDER BY CASE WHEN $12::boolean THEN r.decided_on END DESC NULLS LAST, r.score DESC, r.decided_on DESC NULLS LAST
+     OFFSET ${offset}`,
+    params,
   );
   return rows;
 }
@@ -265,11 +341,17 @@ function toHit(row: ChunkRow, terms: string[], identKeys: string[]): MirrorHit {
  * seconds on common phrases. Czech stems, diacritics folded. The excerpt is the decision's best chunk
  * for the same words (ts_rank_cd), looked up for the hits kept only. `all`: every word (&&&), else any (|||).
  */
-function bm25Where(input: SearchInput, all: boolean, params: unknown[]): string {
+function bm25Where(input: SearchInput, all: boolean, params: unknown[], match?: (params: unknown[]) => string, ids?: number[] | null): string {
   // Filters spelled out only when given: the index takes them in, an "$n IS NULL OR …" it would not.
-  const where = [`t.body ${all ? "&&&" : "|||"} $1::text`];
+  // `match`: the body predicate of a query with operators (./boolean.ts) in place of "every / any word";
+  // $1 stays in the statement, as a parameter nothing refers to has no type.
+  const where = [match ? `$1::text IS NOT NULL AND ${match(params)}` : `t.body ${all ? "&&&" : "|||"} $1::text`];
   if (input.sources?.length) where.push(`t.source = ANY($${params.push(input.sources)}::text[])`);
-  if (input.type) where.push(`t.decision_type = $${params.push(input.type)}`);
+  const forms = formsOf(input);
+  if (forms?.length === 1) where.push(`t.decision_type = $${params.push(forms[0])}`);
+  else if (forms) where.push(`t.decision_type = ANY($${params.push(forms)}::text[])`);
+  // The decisions a selective meta filter passes, as a term set on the key field (./filters.ts).
+  if (ids) where.push(`t.decision_id = ANY($${params.push(ids)}::bigint[])`);
   if (input.from) where.push(`t.decided_on >= $${params.push(input.from)}::date`);
   if (input.to) where.push(`t.decided_on <= $${params.push(input.to)}::date`);
   if (input.categories?.length) where.push(`t.category = ANY($${params.push(input.categories)}::text[])`);
@@ -290,18 +372,29 @@ async function bm25Candidates(db: Queryable, input: SearchInput, text: string, l
   return [];
 }
 
-async function runBm25(db: Queryable, input: SearchInput, text: string, all: boolean, tsquery: string | null): Promise<ChunkRow[]> {
-  const limit = Math.min(Math.max(1, Math.floor(input.limit ?? 20)), MAX_LIMIT);
-  const params: unknown[] = [text, tsquery, limit];
-  const where = bm25Where(input, all, params);
+async function runBm25(
+  db: Queryable,
+  input: SearchInput,
+  text: string,
+  all: boolean,
+  tsquery: string | null,
+  match?: (params: unknown[]) => string,
+  scope?: MetaScope,
+): Promise<ChunkRow[]> {
+  const { limit, offset } = pageOf(input);
+  // $3 = how many of the best are kept: the page asked for and everything before it.
+  const params: unknown[] = [text, tsquery, limit + offset];
+  const where = bm25Where(input, all, params, match, scope?.ids);
   const newest = input.sort === "newest";
   // The court is not in the index: the BM25-first candidates, then the court, then the prior, then the limit.
   const courts = [
     input.court ? `d.court ILIKE '%' || $${params.push(input.court)} || '%'` : "",
     input.courtCodes?.length ? courtCodeIn("d", `$${params.push(input.courtCodes)}`) : "",
     withoutRegional(input) ? topCourtsOnly("d") : "",
+    // A meta filter too broad to list by id: checked on the BM25 candidates, like the court's name.
+    ...(scope && !scope.ids ? metaPredicates(scope.meta, "d", params) : []),
   ].filter(Boolean);
-  const pool = newest ? "$3" : String(RERANK_CANDIDATES);
+  const pool = newest ? "$3" : String(Math.max(RERANK_CANDIDATES, limit + offset));
   const { rows } = await db.query<ChunkRow & Record<string, unknown>>(
     `WITH top AS (
        SELECT t.decision_id, pdb.score(t.decision_id) AS score
@@ -311,19 +404,32 @@ async function runBm25(db: Queryable, input: SearchInput, text: string, all: boo
        LIMIT ${courts.length ? BM25_CANDIDATES : pool}
      ),
      filtered AS (
-       SELECT top.decision_id, top.score * ${prior("d")} AS score, d.decided_on
+       SELECT top.decision_id, top.score * ${prior("d", all)} AS score, d.decided_on
        FROM top JOIN mirror.decision d ON d.id = top.decision_id
        ${courts.length ? `WHERE ${courts.join(" AND ")}` : ""}
        ORDER BY ${newest ? "d.decided_on DESC NULLS LAST" : "top.score DESC"} LIMIT ${pool}
      ),
+     -- The citing count is looked up for the candidates kept so far only (at most the pool).
+     weighed AS (
+       SELECT f.decision_id, f.score * ${authority("f.score", "f.decision_id")} AS score, f.decided_on FROM filtered f
+     ),
      kept AS (
-       SELECT * FROM filtered ORDER BY ${newest ? "decided_on DESC NULLS LAST, score DESC" : "score DESC"} LIMIT $3
+       SELECT * FROM weighed ORDER BY ${newest ? "decided_on DESC NULLS LAST, score DESC" : "score DESC"} LIMIT $3
      ),
      best AS (
+       -- The passage shown: the best-matching chunk — one from the letterhead (the bench, the parties and
+       -- their addresses, before the reasoning starts) counts for a fraction, so "výše" is not found in
+       -- "Vyšehradská 16" while the reasoning speaks of the amount.
        SELECT DISTINCT ON (c.decision_id) c.decision_id, c.char_start, c.char_end
        FROM kept top JOIN mirror.decision_chunk c ON c.decision_id = top.decision_id
+       LEFT JOIN LATERAL (
+         SELECT min((x->>'start')::int) AS at FROM mirror.decision_structure st, jsonb_array_elements(st.sections) x
+         WHERE st.decision_id = top.decision_id AND x->>'kind' IN ('vyrok', 'oduvodneni')
+       ) body ON true
        ORDER BY c.decision_id,
-                coalesce(ts_rank_cd('${RANK_WEIGHTS}'::float4[], c.tsv, to_tsquery('simple', $2::text)), 0) DESC, c.char_start
+                coalesce(ts_rank_cd('${RANK_WEIGHTS}'::float4[], c.tsv, to_tsquery('simple', $2::text)), 0)
+                  * CASE WHEN c.char_end <= coalesce(body.at, 0) THEN ${HEADER_CHUNK_WEIGHT} ELSE 1 END DESC,
+                c.char_start
      )
      SELECT d.source, d.source_id, d.case_number, d.court, d.decision_type, d.category, d.decided_on::text, d.published_on::text, d.ecli, d.url,
             top.score::float8 AS score, coalesce(b.char_start, 0) AS char_start,
@@ -333,7 +439,8 @@ async function runBm25(db: Queryable, input: SearchInput, text: string, all: boo
      JOIN mirror.decision d ON d.id = top.decision_id
      JOIN mirror.decision_text t ON t.decision_id = top.decision_id
      LEFT JOIN best b ON b.decision_id = top.decision_id
-     ORDER BY ${newest ? "d.decided_on DESC NULLS LAST, top.score DESC" : "top.score DESC, d.decided_on DESC NULLS LAST"}`,
+     ORDER BY ${newest ? "d.decided_on DESC NULLS LAST, top.score DESC" : "top.score DESC, d.decided_on DESC NULLS LAST"}
+     OFFSET ${offset}`,
     params,
   );
   return rows;
@@ -365,7 +472,7 @@ async function runVerdict(db: Queryable, input: SearchInput, text: string, all: 
       "$1::text IS NOT NULL",
       like,
       input.sources?.length ? `v.source = ANY($${params.push(input.sources)}::text[])` : "",
-      input.type ? `v.decision_type = $${params.push(input.type)}` : "",
+      formsOf(input) ? `v.decision_type = ANY($${params.push(formsOf(input))}::text[])` : "",
       input.from ? `v.decided_on >= $${params.push(input.from)}::date` : "",
       input.to ? `v.decided_on <= $${params.push(input.to)}::date` : "",
       input.categories?.length ? `v.category = ANY($${params.push(input.categories)}::text[])` : "",
@@ -401,19 +508,112 @@ async function courtDecisionIds(db: Queryable, input: SearchInput, limit: number
     `SELECT d.id::text AS id FROM mirror.decision d
      WHERE ${courtCodeIn("d", "$1")}
        AND ($2::date IS NULL OR d.decided_on >= $2) AND ($3::date IS NULL OR d.decided_on <= $3)
-       AND ($4::text IS NULL OR d.decision_type = $4)
+       AND ($4::text[] IS NULL OR d.decision_type = ANY($4))
      LIMIT $5`,
-    [input.courtCodes, input.from ?? null, input.to ?? null, input.type ?? null, limit],
+    [input.courtCodes, input.from ?? null, input.to ?? null, formsOf(input) ?? null, limit],
   );
   return rows.map((r) => Number(r.id));
 }
 
 export class UnsupportedSearch extends Error {}
 
+/**
+ * A query with search operators (AND / OR / NOT, NEAR, `prefix*`, brackets — ./boolean.ts): one BM25
+ * query over the whole decisions, the filters and the importance prior as for plain words. No "any
+ * word" fallback: the reader spelled the logic out, and an empty answer is the answer. The excerpt and
+ * its marks come from what the query asks to find, not from what it excludes.
+ */
+/** Characters of text a listed decision is shown with. */
+const LIST_CHUNK_CHARS = 1600;
+/** How far before a cited provision its excerpt starts. */
+const LIST_BEFORE_CHARS = 150;
+
+/**
+ * A search without words: the decisions passing the filters, newest first (by
+ * the decision date, or by the day they were put on the web), with their
+ * count. What the courts' forms answer to "everything of the rozšířený senát
+ * since 2024", "what the NS published this week", "decisions applying § 82
+ * s. ř. s." — a filter-only call used to go to the live court. The excerpt
+ * is the text around the cited provision when one is asked for, else the
+ * právní věta, else the výrok (the opening of a text is its letterhead), else
+ * the opening of the text.
+ */
+async function listDecisions(db: Queryable, input: SearchInput): Promise<SearchResult> {
+  const { limit, offset } = pageOf(input, MAX_LIST_OFFSET);
+  const meta = input.meta ?? {};
+  const params: unknown[] = [];
+  const where = [
+    ...basePredicates({ sources: input.sources, types: formsOf(input), from: input.from, to: input.to, categories: input.categories }, "d", params),
+    ...metaPredicates(meta, "d", params),
+    input.court ? `d.court ILIKE '%' || $${params.push(input.court)} || '%'` : "",
+    input.courtCodes?.length ? courtCodeIn("d", `$${params.push(input.courtCodes)}`) : "",
+    withoutRegional(input) && !meta.courtClass ? topCourtsOnly("d") : "",
+  ].filter(Boolean);
+  const filter = where.length ? where.join(" AND ") : "true";
+  const order = input.newestBy === "published" ? "d.published_on DESC NULLS LAST, d.id DESC" : "d.decided_on DESC NULLS LAST, d.id DESC";
+  const { rows: count } = await db.query<{ n: string }>(`SELECT count(*) AS n FROM mirror.decision d WHERE ${filter}`, params);
+  const provision = meta.act
+    ? `(SELECT min(p.first_at) FROM mirror.decision_provision p WHERE p.decision_id = d.id AND p.act_id = $${params.push(meta.act)}::text${
+        meta.provision ? ` AND p.provision = $${params.push(meta.provision)}::text` : ""
+      })`
+    : "NULL::int";
+  const { rows } = await db.query<ChunkRow & Record<string, unknown>>(
+    `WITH page AS (
+       SELECT d.id, ${provision} AS at FROM mirror.decision d WHERE ${filter} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}
+     )
+     SELECT d.source, d.source_id, d.case_number, d.court, d.decision_type, d.category, d.decided_on::text, d.published_on::text, d.ecli, d.url,
+            0::float8 AS score, greatest(0, coalesce(page.at, 0) - ${LIST_BEFORE_CHARS}) AS char_start,
+            (SELECT array_agg(x.char_start ORDER BY x.ord) FROM mirror.decision_dissent x WHERE x.decision_id = d.id) AS dissent_starts,
+            CASE WHEN page.at IS NULL AND coalesce(d.legal_sentence, '') <> '' THEN d.legal_sentence
+                 WHEN page.at IS NULL AND coalesce(v.body, '') <> '' THEN v.body
+                 ELSE coalesce(substr(t.body, greatest(1, coalesce(page.at, 0) + 1 - ${LIST_BEFORE_CHARS}), ${LIST_CHUNK_CHARS}), '') END AS chunk
+     FROM page JOIN mirror.decision d ON d.id = page.id LEFT JOIN mirror.decision_text t ON t.decision_id = d.id
+     LEFT JOIN mirror.decision_verdict v ON v.decision_id = d.id
+     ORDER BY ${order}`,
+    params,
+  );
+  return { hits: rows.map((r) => toHit(r, [], [])), channel: "ident", terms: [], identKeys: [], total: Number(count[0]?.n ?? 0) };
+}
+
+/** The meta filters of a search with words, resolved once: ids when selective, the predicates otherwise; undefined without any. */
+async function scopeOf(db: Queryable, input: SearchInput): Promise<MetaScope | undefined> {
+  const meta = input.meta;
+  if (!meta || !hasMeta(meta)) return undefined;
+  const ids = await resolveMetaIds(db, meta, { sources: input.sources, types: formsOf(input), from: input.from, to: input.to, categories: input.categories });
+  return { ids, meta };
+}
+
+async function searchBoolean(db: Queryable, input: SearchInput, query: string): Promise<SearchResult> {
+  if (input.in === "vyrok") throw new UnsupportedSearch("search operators are not read in výroky (in=vyrok) — plain words only");
+  if (input.caseNumber) throw new UnsupportedSearch("search operators and the case filter do not combine");
+  if (!input.bm25) throw new UnsupportedSearch("search operators need the BM25 index, which this mirror does not have");
+  let tree;
+  try {
+    tree = parseBoolean(query);
+    // Built once here, so a query that cannot be put to the index is refused before any statement runs.
+    booleanSql(tree, "t.body", []);
+  } catch (error) {
+    if (error instanceof BooleanSyntaxError) throw new UnsupportedSearch(`the query could not be read: ${error.message}`);
+    throw error;
+  }
+  const found = positiveText(tree);
+  const ts = buildTsQuery(found, { loneStopwords: true });
+  const scope = await scopeOf(db, input);
+  if (scope?.ids?.length === 0) return { hits: [], channel: "and", terms: ts.terms, identKeys: [] };
+  const rows = await runBm25(db, input, found, true, ts.or ?? ts.and, (params) => booleanSql(tree, "t.body", params), scope);
+  return { hits: rows.map((r) => toHit(r, ts.terms, [])), channel: "and", terms: ts.terms, identKeys: [] };
+}
+
 export async function searchDecisions(db: Queryable, input: SearchInput): Promise<SearchResult> {
+  const query = input.q?.trim() ?? "";
+  // Nothing to search for and nothing to cite: the filters alone list the decisions that pass them.
+  if (!query && !input.caseNumber) return listDecisions(db, input);
+  if (query && hasOperators(query)) return searchBoolean(db, input, query);
   const p = plan(input);
   const keys = [...new Set([...p.keys, ...p.caseKeys])];
   if (!p.tsAnd && keys.length === 0) return { hits: [], channel: null, terms: [], identKeys: [] };
+  const scope = await scopeOf(db, input);
+  if (scope?.ids?.length === 0) return { hits: [], channel: "and", terms: p.terms, identKeys: keys };
   if (input.in === "vyrok") {
     if (keys.length) throw new UnsupportedSearch("in=vyrok takes words only, not a sp. zn., § or ECLI");
     const words = input.q ? input.q.trim() : "";
@@ -428,21 +628,23 @@ export async function searchDecisions(db: Queryable, input: SearchInput): Promis
   // BM25 for words alone (the court-name filter on its first candidates); identifiers (sp. zn., §, the case filter) keep the chunk channels.
   const words = input.q ? stripIdentifiers(input.q).trim() : "";
   if (input.bm25 && p.tsAnd && words && keys.length === 0) {
-    let rows = await runBm25(db, input, words, true, p.tsAnd);
+    // match "phrase": the words side by side in this order; "any": any of them, said as asked for (not as a fallback).
+    const phrase = input.match === "phrase" ? (params: unknown[]) => `t.body ### $${params.push(words.replace(/["„“”‟«»]/g, " ").trim())}::text` : undefined;
+    let rows = input.match === "any" ? [] : await runBm25(db, input, words, true, p.tsAnd, phrase, scope);
     let channel: SearchResult["channel"] = "and";
-    if (rows.length === 0) {
-      channel = "or";
-      rows = await runBm25(db, input, words, false, p.tsOr ?? p.tsAnd);
+    if (rows.length === 0 && !phrase) {
+      channel = input.match === "any" ? "and" : "or";
+      rows = await runBm25(db, input, words, false, p.tsOr ?? p.tsAnd, undefined, scope);
     }
     // The court code is checked on BM25's first candidates only: a small court under a common phrase
     // gets fewer hits than it has. Such a court is searched whole instead, chunk by chunk.
     const limit = Math.min(Math.max(1, Math.floor(input.limit ?? 20)), MAX_LIMIT);
     if (input.courtCodes?.length && rows.length < limit) {
       const own = await courtDecisionIds(db, input, COURT_EXACT_MAX + 1);
-      if (own.length > 0 && own.length <= COURT_EXACT_MAX) {
-        let exact = await runChannel(db, input, p.tsAnd, [], [], own);
+      if (own.length > 0 && own.length <= COURT_EXACT_MAX && !phrase && input.match !== "any") {
+        let exact = await runChannel(db, input, p.tsAnd, [], [], own, scope);
         const exactChannel: SearchResult["channel"] = exact.length || !p.tsOr ? "and" : "or";
-        if (exact.length === 0 && p.tsOr) exact = await runChannel(db, input, p.tsOr, [], [], own);
+        if (exact.length === 0 && p.tsOr) exact = await runChannel(db, input, p.tsOr, [], [], own, scope);
         if (exact.length > rows.length || (exactChannel === "and" && channel === "or" && exact.length > 0)) {
           rows = exact;
           channel = exactChannel;
@@ -456,10 +658,10 @@ export async function searchDecisions(db: Queryable, input: SearchInput): Promis
   // The case filter alone is not a search query; with nothing else, it lists that case's decisions.
   const rankKeys = p.tsAnd || p.keys.length ? p.keys : p.caseKeys;
   let channel: SearchResult["channel"] = p.tsAnd ? "and" : "ident";
-  let rows = await runChannel(db, input, p.tsAnd, rankKeys, p.caseKeys, within);
+  let rows = await runChannel(db, input, p.tsAnd, rankKeys, p.caseKeys, within, scope);
   if (rows.length === 0 && p.tsOr) {
     channel = "or";
-    rows = await runChannel(db, input, p.tsOr, rankKeys, p.caseKeys, within);
+    rows = await runChannel(db, input, p.tsOr, rankKeys, p.caseKeys, within, scope);
   }
   return { hits: rows.map((r) => toHit(r, p.terms, keys)), channel, terms: p.terms, identKeys: keys };
 }
@@ -493,9 +695,21 @@ export interface DecisionView {
   /** Sections, numbered paragraphs and headings as offsets into the text (src/mirror/structure.ts); null before it is derived. */
   structure: Structure | null;
   images: DecisionImageInfo[];
+  /** Who decided it (src/mirror/judges.ts), the presiding judge first; empty before it is derived or when the text names no one. */
+  judges: DecisionJudge[];
+  /** How it came out (src/mirror/outcome.ts); null before it is derived or when neither the court nor the výrok says. */
+  outcome: { codes: OutcomeCode[]; label: string | null } | null;
   firstSeenAt: string;
   lastChangedAt: string;
   goneAt: string | null;
+}
+
+export interface DecisionJudge {
+  /** "Jan Novák"; with resolved false the záhlaví's declined form as written ("Jana Nováka"). */
+  name: string;
+  role: JudgeRole;
+  rapporteur: boolean;
+  resolved: boolean;
 }
 
 export interface FullDecision extends DecisionView {
@@ -518,7 +732,12 @@ export async function getDecision(db: Queryable, source: MirrorSource, id: strin
                                                         'height', i.height, 'bytes', length(b.bytes)) ORDER BY i.ord)
                       FROM mirror.decision_image i JOIN mirror.image_blob b ON b.sha256 = i.sha256 WHERE i.decision_id = d.id), '[]'::json) AS images,
             (SELECT json_build_object('sections', s.sections, 'paragraphs', s.paragraphs, 'headings', s.headings)
-             FROM mirror.decision_structure s WHERE s.decision_id = d.id) AS structure
+             FROM mirror.decision_structure s WHERE s.decision_id = d.id) AS structure,
+            coalesce((SELECT json_agg(json_build_object('name', j.name, 'role', j.role, 'rapporteur', j.rapporteur,
+                                                        'resolved', j.resolved) ORDER BY j.ord)
+                      FROM mirror.decision_judge j WHERE j.decision_id = d.id), '[]'::json) AS judges,
+            (SELECT json_build_object('codes', o.codes, 'label', o.label)
+             FROM mirror.decision_outcome o WHERE o.decision_id = d.id AND cardinality(o.codes) > 0) AS outcome
      FROM mirror.decision d LEFT JOIN mirror.decision_text t ON t.decision_id = d.id
      WHERE d.source = $1 AND d.source_id = $2`,
     [source, id],
@@ -542,6 +761,8 @@ export async function getDecision(db: Queryable, source: MirrorSource, id: strin
     textSource: (r.text_source as string | null) ?? null,
     dissents: (typeof r.dissents === "string" ? JSON.parse(r.dissents) : r.dissents) as DecisionView["dissents"],
     images: (typeof r.images === "string" ? JSON.parse(r.images) : r.images) as DecisionImageInfo[],
+    judges: (typeof r.judges === "string" ? JSON.parse(r.judges) : r.judges) as DecisionJudge[],
+    outcome: r.outcome === null || r.outcome === undefined ? null : ((typeof r.outcome === "string" ? JSON.parse(r.outcome) : r.outcome) as DecisionView["outcome"]),
     structure: r.structure === null || r.structure === undefined ? null : ((typeof r.structure === "string" ? JSON.parse(r.structure) : r.structure) as Structure),
     firstSeenAt: iso(r.first_seen_at)!,
     lastChangedAt: iso(r.last_changed_at)!,

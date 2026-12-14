@@ -5,7 +5,7 @@ import { readCursor, writeCursor, type RunCounts } from "../db/store";
 import { SourceStopped, keepRaw, pacedFetch } from "../http";
 import { NSS_PARSER_VERSION, mapNss } from "../map/nss";
 import type { DecisionRecord, RawDocument } from "../types";
-import { fetchAndStore, spread, type CrawlContext } from "./workers";
+import { fetchAndStore, reportGap, spread, type CrawlContext } from "./workers";
 
 /**
  * NSS backfill (v1-plan, zdroj 3). The ids are sparse (~22 % of 1–790,000
@@ -116,7 +116,7 @@ export async function discoverNss(ctx: CrawlContext, from: string, to: string, b
   const unique = [...new Map(found.hits.map((h) => [h.id, h])).values()];
   if (unique.length === found.total) return unique;
   if (days < 1) {
-    ctx.log(`nss: ${from}: ${unique.length} řádků z ${found.total} (nejde dál dělit)`);
+    reportGap(ctx, "nss", from, `${unique.length} řádků z ${found.total} (nejde dál dělit)`);
     return unique;
   }
   ctx.log(`nss: ${from}..${to}: ${unique.length} řádků z ${found.total}, dělím interval`);

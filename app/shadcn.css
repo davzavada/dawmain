@@ -1,0 +1,401 @@
+/* The site's stylesheet, for pages built from shadcn/ui components:
+   Tailwind, a theme in the site's own colours (zinc by day, the logo's night sky for the primary, its sun for the
+   focus ring) and the home page's sunrise — the sun and the two bands of
+   light. The app's pages bring ./app.css. */
+
+@import "tailwindcss";
+@import "tw-animate-css";
+/* The app's pages (Vlastní soubory, …): their own classes, in this theme. */
+@import "./app.css";
+
+/* Dark follows the system. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  --radius: 0.625rem;
+  --header-height: 3.5rem;
+
+  --background: #ffffff;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --popover: #ffffff;
+  --popover-foreground: #09090b;
+  /* The top of the logo's sky, and the cream of its letter. */
+  --primary: #17163a;
+  --primary-foreground: #fff8ee;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #6b6b74;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --destructive: #dc2626;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --ring: #f59e42;
+
+  /* The sun and the light under it. */
+  --sun-top: #ffd75e;
+  --sun-bottom: #ff8f3c;
+  --sun-glow: rgb(255 162 63 / 0.35);
+  --sun-ink: #4a2205;
+  --dawn: #fdf6ee;
+  --dusk: #f8eddf;
+  /* The header: the page's colour, or the band's while it sits over one. */
+  --chrome: var(--background);
+  --chrome-border: var(--border);
+
+  /* The sidebar is see-through on wide screens (the bands run under it), so
+     its hover and its lines are tints, not colours. */
+  --sidebar: var(--background);
+  --sidebar-foreground: #3f3f46;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: rgb(24 24 27 / 0.06);
+  --sidebar-accent-foreground: #09090b;
+  --sidebar-border: rgb(24 24 27 / 0.1);
+  --sidebar-ring: var(--ring);
+}
+
+/* Inside the bands the neutrals take the band's warmth: every component
+   reads these variables, so cards, tabs, inputs and lines follow. */
+.band-dawn {
+  --background: var(--dawn);
+  --card: #fffdf9;
+  --popover: #fffdf9;
+  --border: #ecdfcf;
+  --input: #e3d3bd;
+  --muted: #f4e9db;
+  --secondary: #f4e9db;
+  --accent: #f4e9db;
+}
+.band-dusk {
+  --background: var(--dusk);
+  --card: #fffaf3;
+  --popover: #fffaf3;
+  --border: #e4d3be;
+  --input: #d9c6ab;
+  --muted: #eedfca;
+  --secondary: #eedfca;
+  --accent: #eedfca;
+}
+:root[data-band="dawn"] {
+  --chrome: var(--dawn);
+  --chrome-border: #ecdfcf;
+}
+:root[data-band="dusk"] {
+  --chrome: var(--dusk);
+  --chrome-border: #e4d3be;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #09090b;
+    --foreground: #fafafa;
+    --card: #111113;
+    --card-foreground: #fafafa;
+    --popover: #131316;
+    --popover-foreground: #fafafa;
+    --primary: #fff8ee;
+    --primary-foreground: #17163a;
+    --secondary: #232327;
+    --secondary-foreground: #fafafa;
+    --muted: #1c1c20;
+    --muted-foreground: #a1a1aa;
+    --accent: #232327;
+    --accent-foreground: #fafafa;
+    --destructive: #f87171;
+    --border: #27272a;
+    --input: #303036;
+    --ring: #ff8f3c;
+    --sun-glow: rgb(255 143 60 / 0.3);
+    --dawn: #15111a;
+    --dusk: #1c1622;
+    --sidebar-foreground: #d4d4d8;
+    --sidebar-accent: rgb(250 250 250 / 0.08);
+    --sidebar-accent-foreground: #fafafa;
+    --sidebar-border: rgb(250 250 250 / 0.1);
+  }
+  .band-dawn {
+    --card: #1e1824;
+    --popover: #1e1824;
+    --border: #2c2433;
+    --input: #382e41;
+    --muted: #241d2a;
+    --secondary: #2c2433;
+    --accent: #2c2433;
+  }
+  .band-dusk {
+    --card: #261f2e;
+    --popover: #261f2e;
+    --border: #362c3f;
+    --input: #43374e;
+    --muted: #2d2535;
+    --secondary: #362c3f;
+    --accent: #362c3f;
+  }
+  :root[data-band="dawn"] {
+    --chrome-border: #2c2433;
+  }
+  :root[data-band="dusk"] {
+    --chrome-border: #362c3f;
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sun-top: var(--sun-top);
+  --color-sun-bottom: var(--sun-bottom);
+  --color-sun-ink: var(--sun-ink);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: calc(var(--header-height) + 1.5rem);
+    scrollbar-gutter: stable;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  /* Past the end of the home page (iOS overscroll) the canvas shows the last band's colour. */
+  html:has(.band-dusk) {
+    background: var(--dusk);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   The frame */
+
+/* Wide screens: the sidebar has no ground of its own — the page, and on the
+   home page the bands of light, show through it. The sheet it becomes on
+   narrow screens keeps its background. */
+@media (min-width: 768px) {
+  [data-slot="sidebar-container"] {
+    border-color: var(--sidebar-border);
+  }
+  [data-slot="sidebar-container"] > [data-slot="sidebar-inner"] {
+    background: transparent;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   The home page's sunrise */
+
+.home {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  /* Its own stacking context: the sun (z-index -1) paints over the page's background, behind the content. */
+  isolation: isolate;
+}
+/* The top part: at least the first screen, so the dawn band always starts
+   past the bottom edge on first load and only the sun peeks up there. */
+.home-top {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - var(--header-height));
+}
+/* The rest: at least a screen too, so "Jak se připojit" scrolls up to the header. */
+.home-tail {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - var(--header-height));
+}
+
+/* A band: one flat colour with hard edges, from the left edge of the window
+   (under the sidebar) to the right one. */
+.band-dawn,
+.band-dusk {
+  position: relative;
+  background: var(--background);
+}
+.band-dawn::before,
+.band-dusk::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: 100vw;
+  background: inherit;
+  pointer-events: none;
+}
+
+/* The sun: a strip as tall as half the disc, right above the horizon (the
+   dawn band's top edge), the disc's centre on its bottom edge. The spare
+   height of the first screen goes above it, so on first load it stands at
+   the bottom of the window. */
+.sun {
+  --sun: clamp(180px, 24vh, 340px);
+  position: relative;
+  z-index: -1;
+  flex: none;
+  height: calc(var(--sun) / 2);
+  margin-top: auto;
+  /* Cut only below the horizon: the glow spreads freely above the strip. */
+  clip-path: inset(-100vh -100vw 0 -100vw);
+  pointer-events: none;
+}
+.sun-disc,
+.sun-glow {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  border-radius: 50%;
+  translate: -50% -50%;
+}
+.sun-disc {
+  width: var(--sun);
+  height: var(--sun);
+  background: linear-gradient(to bottom, var(--sun-top), var(--sun-bottom));
+}
+.sun-glow {
+  width: calc(var(--sun) * 3.6);
+  height: calc(var(--sun) * 1.3);
+  background: radial-gradient(closest-side, var(--sun-glow), transparent);
+}
+/* The light breathes, slowly — and stands still for anyone who prefers reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .sun-glow {
+    animation: sun-breathe 9s ease-in-out infinite;
+  }
+}
+@keyframes sun-breathe {
+  0%,
+  100% {
+    opacity: 0.8;
+    scale: 1;
+  }
+  50% {
+    opacity: 1;
+    scale: 1.07;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Long texts (the legal pages): what the Markdown renderer emits. */
+
+.prose-site {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  color: color-mix(in oklab, var(--foreground) 78%, transparent);
+}
+.prose-site section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.prose-site h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--foreground);
+  scroll-margin-top: calc(var(--header-height) + 1.5rem);
+}
+.prose-site strong {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.prose-site a {
+  color: var(--foreground);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--sun-bottom);
+  text-underline-offset: 4px;
+}
+.prose-site ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+.prose-site ul li::marker {
+  color: var(--sun-bottom);
+}
+.prose-site table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.prose-site .md-table {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.prose-site th,
+.prose-site td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+.prose-site th {
+  font-weight: 500;
+  color: var(--foreground);
+  background: var(--muted);
+}
+.prose-site tr:last-child td {
+  border-bottom: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   The sign-in hint (app/_zdroje/hint.ts): before Clerk loads, the
+   inline script in <head> marks <html data-hint="in"> for a visitor who was
+   signed in last time. What is drawn for both cases shows only for its own. */
+
+:root:not([data-hint="in"]) .hint-in {
+  display: none !important;
+}
+:root[data-hint="in"] .hint-out {
+  display: none !important;
+}
+/* The avatar as the hint knows it: the initials, or the picture where there was one. */
+.hint-avatar::before {
+  content: var(--hint-initials, "");
+}
+:root[data-hint-image] .hint-avatar {
+  background-image: var(--hint-image);
+}
+:root[data-hint-image] .hint-avatar::before {
+  content: "";
+}

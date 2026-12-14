@@ -8,7 +8,7 @@ import { TextEditor } from "./editor";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Texty · Správa · Dawmain", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Texty – Správa – Dawmain", robots: { index: false, follow: false } };
 
 /**
  * The text editor of the admin area: the wording of the home page's intro,

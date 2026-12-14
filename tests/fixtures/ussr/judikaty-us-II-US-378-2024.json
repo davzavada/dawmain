@@ -1,0 +1,114 @@
+{
+ "captured": "2026-12-01",
+ "requests": [
+  {
+   "url": "https://api-gateway.slov-lex.sk/internal/sudne-rozhodnutia/judikaty/filter?page=1&size=20&sortBy=datumRozhodnutia&sortDirection=DESC",
+   "body": {
+    "spisovaZnacka": "II. ÚS 378/2024",
+    "sud": "USSR"
+   },
+   "status": 200,
+   "response": {
+    "totalElements": 0,
+    "number": 1,
+    "size": 20,
+    "judikatList": []
+   }
+  },
+  {
+   "url": "https://www.ustavnysud.sk/o/v1/dms/search",
+   "body": {
+    "docType": "USSR_DECISION_MK",
+    "start": 0,
+    "pageSize": 20,
+    "searchFilter": {
+     "filterNameValue": [
+      {
+       "type": "STRING",
+       "fieldName": "mkRSAPNumberOfFileNorm",
+       "fieldValue": "II. ÚS 378/2024"
+      }
+     ]
+    },
+    "facetFilter": {
+     "facetFilterNameValue": []
+    },
+    "facets": [],
+    "fieldsToReturn": [
+     "id",
+     "mkDocumentType",
+     "mkRSAPNumberOfFile",
+     "mkECLI",
+     "mkDateOfDecision",
+     "mkDateOfLegalForce",
+     "mkFormOfDecision",
+     "mkTypeOfProceeding",
+     "mkResultOfNegotiation",
+     "mkJudgeReporter"
+    ],
+    "clustering": false
+   },
+   "status": 200,
+   "response": {
+    "documents": [
+     {
+      "docType": null,
+      "content": null,
+      "title": "Rozhodnutie - Uznesenie o prerušení konania",
+      "index": 0,
+      "documentId": "2183204c-c57a-4601-bc61-b9a9ed5c54f9",
+      "mkDocumentType": "Rozhodnutie - Uznesenie o prerušení konania",
+      "mkDateOfDecision": "07/01/2026 00:00:00",
+      "mkRSAPNumberOfFile": "II. ÚS 378/2024",
+      "mkTypeOfDecision": null,
+      "mkYearOfLawReports": null,
+      "contentType": null,
+      "mkDecisionInTermsOf": null,
+      "mkLawReportsNumber": null,
+      "mkParentIdDecision": null,
+      "extension": null,
+      "size": null,
+      "mkVolumeOfLawReports": null,
+      "mkAffectedLegalRegulation": null,
+      "mkClauseTitle": null,
+      "mkClauseText": null,
+      "mkTimePeriodZNaU": null,
+      "mkWebTitle": null,
+      "mkECLI": "ECLI:SK:USSR:2026:2.US.378.2024.1",
+      "mkDateOfLegalForce": "08/11/2026 11:35:01",
+      "mkPublicationDate": null,
+      "mkTypeOfProposer": null,
+      "mkTypeOfProceeding": "konanie o sťažnostiach fyzických osôb alebo právnických osôb",
+      "mkFormOfDecision": "Uznesenie",
+      "mkTypeOfNegotiation": null,
+      "mkResultOfNegotiation": [
+       "prerušuje",
+       "predkladá Súdnemu dvoru EÚ"
+      ],
+      "mkCause": null,
+      "mkWordRegister": null,
+      "mkMaterialRegister": null,
+      "mkComplainedLegalRegulation": null,
+      "mkJudgeReporter": "Peter Straka",
+      "mkDifferentView": null,
+      "mkUnderage": null,
+      "mkRVPNumberOfFile": null,
+      "mkFileReference": null,
+      "mkReferences": null,
+      "mkIncludeToZnaU": null,
+      "mkClarificationOfLegalRegulation": null,
+      "mkEntryDate": null,
+      "mkFormOfEntry": null,
+      "mkTypeOfEntry": null,
+      "mkDecisionInTermsOfForSort": ""
+     }
+    ],
+    "facetCount": {},
+    "clusterToDocs": {},
+    "clusterCount": {},
+    "numFound": 1,
+    "excludedStopWordsSk": []
+   }
+  }
+ ]
+}

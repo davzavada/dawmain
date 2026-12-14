@@ -5,6 +5,7 @@ import { canaries } from "@/src/mcp/tools/probe";
 import { DATABASE_GROUPS, DATABASES } from "@/src/mcp/databases";
 import { buildInstructions } from "@/src/mcp/server";
 import { SLOVLEX_LP, SLOVLEX_SUDY, SLOVLEX_ZBIERKA } from "@/src/sources/slovlex-base";
+import { USSR } from "@/src/sources/ussr";
 
 /**
  * The Slovak sources (slov-lex.sk) wired into the server: the eight sk_*
@@ -44,6 +45,9 @@ describe("Slovensko (slov-lex.sk) integration", () => {
       "slovlex-lp": SLOVLEX_LP,
       "slovlex-sudy": SLOVLEX_SUDY,
     });
+    // The Ústavný súd SR has no row of its own: its canary stands behind „Súdne rozhodnutia SR“.
+    expect(rows.find((db) => db.canaryId === "slovlex-sudy")?.alsoCanaryIds).toEqual(["ussr"]);
+    expect(canaries().find((c) => c.id === "ussr")?.source).toBe(USSR);
     const all = canaries();
     for (const db of rows) {
       const canary = all.find((c) => c.id === db.canaryId);

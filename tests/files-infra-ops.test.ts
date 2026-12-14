@@ -152,8 +152,8 @@ describe("migration 0003_ops", () => {
   it("applies again without error (idempotent)", async () => {
     const sql = readFileSync(path.join(__dirname, "..", "src", "files", "db", "migrations", "0003_ops.sql"), "utf8");
     await t.db.exec(sql);
-    // 0009 redefines files_forget_purged_audit: put the later definition back, as the runner never re-applies 0003.
-    await t.db.exec(readFileSync(path.join(__dirname, "..", "src", "files", "db", "migrations", "0009_purge_leaves_nothing.sql"), "utf8"));
+    // 0010 redefines files_forget_purged_audit: put the later definition back, as the runner never re-applies 0003.
+    await t.db.exec(readFileSync(path.join(__dirname, "..", "src", "files", "db", "migrations", "0010_purge_leaves_nothing.sql"), "utf8"));
     const cols = await t.owner.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'usage_daily' AND column_name = 'reindexes'");
     expect(cols.rows).toHaveLength(1);
   });
@@ -418,7 +418,7 @@ describe("retention (/soukromi)", () => {
     );
     await t.owner.query("INSERT INTO db_activity (minute) VALUES (date_trunc('minute', now() - interval '70 days')), (date_trunc('minute', now()))");
     // Final review: the day before yesterday's read counter goes too (3 UTC days kept were more than "2 dny").
-    expect(await t.runner([], (db) => pruneUsage(db))).toEqual({ usage: 3, activity: 1 });
+    expect(await t.runner([], (db) => pruneUsage(db))).toEqual({ usage: 3, activity: 1, calls: 0 });
     const left = await t.owner.query<{ scope: string; reads: number }>("SELECT scope, reads FROM usage_daily ORDER BY day, scope");
     expect(left.rows.map((r) => `${r.scope}:${r.reads}`)).toEqual([
       "global:0",

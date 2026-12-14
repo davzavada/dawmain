@@ -1,5 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { timeout } from "hono/timeout";
 import type { Queryable } from "../db/client";
 import { mirrorStatus } from "../status";
 import { MIRROR_SOURCES, type DecisionType, type MirrorSource } from "../types";
@@ -13,9 +15,15 @@ import {
   UnsupportedSearch,
   type SearchInput,
   MAX_LIMIT,
+  MAX_LIST_OFFSET,
+  MAX_OFFSET,
 } from "./queries";
+import { REGISTRY_RE, SENATE_RE, hasMeta, type CourtClass, type JudgeRoleFilter, type MetaFilters } from "./filters";
+import { judgeQuery } from "../judges";
+import { OUTCOME_CODES, type OutcomeCode } from "../outcome";
 import { renderDecisionHtml } from "./render";
-import { CITED_BY_MAX_LIMIT, decisionsByCaseNumber, linksOfDecision } from "./citations";
+import { CITED_BY_MAX_LIMIT, citedBySummary, decisionsByCaseNumber, factsOfDecisions, linksOfDecision, type DecisionFacts } from "./citations";
+import { instancesOf } from "./instances";
 import { originalOf } from "./original";
 import {
   ACT_GROUPS,
@@ -40,6 +48,10 @@ import {
  *
  *   GET /v1/by-case?case=&source=   the decisions carrying that sp. zn. / ECLI as their own
  *   GET /v1/search?q=&source=&court=&type=&category=&from=&to=&case=&limit=   (category: NS A–E, "A,B"; source: "ns,nss")
+ *       &offset=  &match=all|any|phrase  &newest_by=decided|published  &type=nalez,stanovisko
+ *       filters outside the index (./filters.ts): &court_class= &registry= &senate= &area= &published_from= &published_to=
+ *       &own_case=  &collection=1 (ÚS: in a Sbírka)  &act=&provision= | &cite=
+ *       — without q or case, the filters list the decisions (with `total`)
  *                  &sort=relevance|newest &regional=1 (NSS with the regional courts) &per_source=N (one lane per court)
  *                  &in=vyrok (the words in výroky only)
  *                  &court_code=KSBR,KSBRJI (rozhodnuti.justice.cz court codes, any of them; with source=justice only)
@@ -47,7 +59,7 @@ import {
  *   GET /v1/decisions/:source/:id/images/:ord
  *   GET /v1/decisions/:source/:id/provisions        the § / články it cites
  *   GET /v1/decisions/:source/:id/citations[?limit=&offset=&source=]   the decisions it cites, and those citing it
- *   GET /v1/provisions?cite= | act=&provision= [&source=&category=&from=&to=&limit=&offset=]
+ *   GET /v1/provisions?cite= | act=&provision= [&source=&category=&from=&to=&sort=newest|cited&limit=&offset=]
  *                                                   decisions citing a provision
  *   GET /v1/acts?q=&group=cz|eu|intl&limit=          the act registry, for a picker
  *   GET /v1/status                                  cached: answers with the last count (asOf), recounts after 5 min
@@ -136,8 +148,32 @@ const STATUS_TTL_MS = 5 * 60_000;
 const CITATIONS_TTL_MS = 24 * 3_600_000;
 const SLOW_TIMEOUT_MS = 5 * 60_000;
 /** The search alone gets 12 s (Glass waits 15) and 64 MB to sort in: without BM25 (index missing) it ranks chunks. */
-const SEARCH_TIMEOUT_MS = 12_000;
+export const SEARCH_TIMEOUT_MS = 12_000;
 const SEARCH_WORK_MEM = "64MB";
+
+/** A search (and a provision search) answers within 14 s, every read within 8 s, or 504. */
+export const SEARCH_DEADLINE_MS = 14_000;
+export const READ_DEADLINE_MS = 8_000;
+/** pg-pool's error when no connection came free within connectionTimeoutMillis. */
+const POOL_WAIT = "timeout exceeded when trying to connect";
+/** No connection handed out or taken back for this long while requests wait for one: Postgres may be stuck. */
+export const STUCK_MS = 15_000;
+
+/**
+ * Whether the error says Postgres cannot be reached or takes no connections:
+ * a socket error, class 08 (connection exception), 57P01–57P03 (shut down,
+ * starting up), 53300 (too many connections), or the connection dropped or
+ * never opened.
+ */
+export function databaseUnavailable(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === "string") {
+    if (["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "EPIPE"].includes(code)) return true;
+    if (/^08[0-9A-Z]{3}$/.test(code) || ["57P01", "57P02", "57P03", "53300"].includes(code)) return true;
+  }
+  const message = error instanceof Error ? error.message : "";
+  return message.startsWith("Connection terminated");
+}
 
 /** Run `fn` on one pooled connection with its own statement timeout (and work_mem); anything but pg's Pool runs it as is. */
 async function slow<T>(
@@ -147,10 +183,15 @@ async function slow<T>(
   workMem?: string,
 ): Promise<T> {
   const pool = db as Queryable & {
-    connect?: () => Promise<Queryable & { release(): void }>;
+    connect?: () => Promise<Queryable & { release(): void; on?(event: "error", listener: () => void): unknown; off?(event: "error", listener: () => void): unknown }>;
   };
   if (typeof pool.connect !== "function") return fn(db);
   const client = await pool.connect();
+  // The pool listens for errors only on idle connections: a connection Postgres drops while it is
+  // checked out would otherwise end the worker. The query fails on its own, and the pool drops the
+  // broken connection when it comes back.
+  const quiet = () => undefined;
+  client.on?.("error", quiet);
   try {
     await client.query(`SET statement_timeout = ${timeoutMs}`);
     if (workMem) await client.query(`SET work_mem = '${workMem}'`);
@@ -158,6 +199,7 @@ async function slow<T>(
   } finally {
     await client.query("RESET statement_timeout").catch(() => undefined);
     if (workMem) await client.query("RESET work_mem").catch(() => undefined);
+    client.off?.("error", quiet);
     client.release();
   }
 }
@@ -191,6 +233,8 @@ function stale<T>(load: () => Promise<T>, ttl: number, name: string) {
 export function createMirrorApi(options: {
   db: Queryable;
   token: string;
+  /** Whether Postgres answers outside the pool (db/client.ts databaseAnswers); without it a full pool is always 504. */
+  databaseAnswers?: () => Promise<boolean>;
 }): Hono {
   if (options.token.length < 32)
     throw new Error("MIRROR_API_TOKEN must be at least 32 characters");
@@ -206,12 +250,53 @@ export function createMirrorApi(options: {
     await next();
   });
 
-  app.onError((error, c) => {
+  // Every route answers before its caller gives up (src/sources/mirror.ts: searches 16 s, reads 10 s;
+  // Glass 15 s): a request the caller times out pauses the mirror for every account, a 504 is about
+  // this one query. The search's statements may take 12 s, a read's 5 s, a wait for a connection 3 s.
+  const late = () => new HTTPException(504, { message: "query timed out" });
+  // A wait for a connection is a busy moment while the pool still hands connections out or takes them back.
+  // When it has done neither for STUCK_MS and a fresh connection outside it gets no answer either, Postgres
+  // stopped answering: 503, which pauses the mirror. The fresh connection is asked at most every 5 s.
+  let lastMove = Date.now();
+  const moved = () => {
+    lastMove = Date.now();
+  };
+  const pool = db as { on?: (event: string, listener: () => void) => unknown };
+  pool.on?.("acquire", moved);
+  pool.on?.("release", moved);
+  let probe: { at: number; answers: Promise<boolean> } | null = null;
+  const stuck = async (): Promise<boolean> => {
+    if (!options.databaseAnswers || Date.now() - lastMove <= STUCK_MS) return false;
+    if (!probe || Date.now() - probe.at > 5_000) probe = { at: Date.now(), answers: options.databaseAnswers().catch(() => false) };
+    return !(await probe.answers);
+  };
+  app.use("/v1/search", timeout(SEARCH_DEADLINE_MS, late));
+  app.use("/v1/provisions", timeout(SEARCH_DEADLINE_MS, late));
+  app.use("/v1/decisions/*", timeout(READ_DEADLINE_MS, late));
+  app.use("/v1/by-case", timeout(READ_DEADLINE_MS, late));
+
+  app.onError(async (error, c) => {
     if (error instanceof BadRequest || error instanceof UnsupportedSearch)
       return c.json({ error: error.message }, 400);
-    // 57014: statement_timeout (5 s, the search 12 s) — the query, not the server, failed.
-    if ((error as { code?: string }).code === "57014")
+    if (error instanceof HTTPException && error.status === 504)
+      return c.json({ error: error.message }, 504);
+    // 57014: statement_timeout (5 s, the search 12 s) — the query, not the server, failed;
+    // so did a wait for one of the reader pool's busy connections (db/client.ts).
+    if (error instanceof Error && error.message === POOL_WAIT && (await stuck())) {
+      console.error("mirror-api: database unavailable: the pool has not moved for 15 s and a fresh connection gets no answer");
+      return c.json({ error: "database unavailable" }, 503);
+    }
+    if ((error as { code?: string }).code === "57014" || (error instanceof Error && error.message === POOL_WAIT))
       return c.json({ error: "query timed out" }, 504);
+    // Postgres down or refusing connections: the mirror cannot answer anything, and 503 says so
+    // (its caller pauses the mirror), where a 500 would be taken for a fault of this one query.
+    if (databaseUnavailable(error)) {
+      console.error(`mirror-api: database unavailable: ${error instanceof Error ? error.message : String(error)}`);
+      return c.json({ error: "database unavailable" }, 503);
+    }
+    // Class 22, data exception: a value Postgres cannot take (a NUL byte, a malformed number) — the request's fault.
+    if (/^22[0-9A-Z]{3}$/.test((error as { code?: string }).code ?? ""))
+      return c.json({ error: "a parameter holds a value the database cannot read" }, 400);
     console.error(
       `mirror-api: ${error instanceof Error ? error.stack : String(error)}`,
     );
@@ -223,13 +308,86 @@ export function createMirrorApi(options: {
   bm25.peek();
   const verdictBm25 = stale(() => bm25Ready(db, "decision_verdict_bm25"), 3_600_000, "verdict bm25 index");
   verdictBm25.peek();
+  // The registry's names for `cite` on a search, loaded on the first one that needs them.
+  let searchLookup: Promise<ActLookup> | null = null;
   app.get("/v1/search", async (c) => {
     const q = c.req.query();
     const courts = sources(c.req.queries("source"));
-    if (q.type && !TYPES.has(q.type as DecisionType))
+    // One form or several ("nalez,stanovisko").
+    const types = (q.type ?? "")
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean) as DecisionType[];
+    if (!types.every((t) => TYPES.has(t)))
       throw new BadRequest(
-        "type must be rozsudek, usneseni, nalez, stanovisko or jine",
+        "type must be rozsudek, usneseni, nalez, stanovisko or jine (several: nalez,stanovisko)",
       );
+    const offset = q.offset ? Number(q.offset) : undefined;
+    // A listing (no words) pages to its end; a ranked search is narrowed instead.
+    const maxOffset = q.q?.trim() || q.case?.trim() ? MAX_OFFSET : MAX_LIST_OFFSET;
+    if (offset !== undefined && !(Number.isInteger(offset) && offset >= 0 && offset <= maxOffset))
+      throw new BadRequest(`offset must be 0–${maxOffset} — narrow the search rather than page deeper`);
+    if (q.match && q.match !== "all" && q.match !== "any" && q.match !== "phrase")
+      throw new BadRequest("match must be all, any or phrase");
+    if (q.newest_by && q.newest_by !== "decided" && q.newest_by !== "published")
+      throw new BadRequest("newest_by must be decided or published");
+    // The filters outside the BM25 index (./filters.ts).
+    const meta: MetaFilters = {};
+    if (q.court_class) {
+      if (!["nss", "rozsireny", "krajske", "karne"].includes(q.court_class))
+        throw new BadRequest("court_class must be nss, rozsireny, krajske or karne");
+      meta.courtClass = q.court_class as CourtClass;
+    }
+    if (q.registry) {
+      if (!REGISTRY_RE.test(q.registry.trim())) throw new BadRequest("registry must be a docket registry such as Afs, Azs, Cdo");
+      meta.registry = q.registry.trim();
+    }
+    if (q.senate) {
+      if (!SENATE_RE.test(q.senate.trim())) throw new BadRequest("senate must be a senát such as 23, or Pl, I–IV of the Ústavní soud");
+      meta.senate = q.senate.trim();
+    }
+    if (q.area?.trim()) meta.area = q.area.trim().slice(0, 100);
+    meta.publishedFrom = date(q.published_from, "published_from");
+    meta.publishedTo = date(q.published_to, "published_to");
+    if (q.own_case?.trim()) meta.ownCase = q.own_case.trim().slice(0, 120);
+    if (q.collection === "1" || q.collection === "true") meta.inCollection = true;
+    if (q.judge?.trim()) {
+      if (!judgeQuery(q.judge)) throw new BadRequest("judge must be a name: Šimáčková, or Kateřina Šimáčková");
+      meta.judge = q.judge.trim().slice(0, 100);
+    }
+    if (q.outcome?.trim()) {
+      const asked = q.outcome.split(",").map((v) => v.trim()).filter(Boolean);
+      if (!asked.length || !asked.every((v) => (OUTCOME_CODES as readonly string[]).includes(v)))
+        throw new BadRequest(`outcome must be any of ${OUTCOME_CODES.join(", ")} (several: zruseno,zmeneno)`);
+      meta.outcomes = asked as OutcomeCode[];
+    }
+    if (q.judge_role) {
+      if (!["predseda", "zpravodaj", "samosoudce"].includes(q.judge_role)) throw new BadRequest("judge_role must be predseda, zpravodaj or samosoudce");
+      if (!meta.judge) throw new BadRequest("judge_role needs judge");
+      meta.judgeRole = q.judge_role as JudgeRoleFilter;
+    }
+    if (q.cite?.trim()) {
+      searchLookup ??= loadActLookup(db).catch((error) => {
+        searchLookup = null;
+        throw error;
+      });
+      const parsed = parseCitation(q.cite.slice(0, 300), await searchLookup);
+      if (!parsed) throw new BadRequest("cite: no § or článek found");
+      if (!parsed.act) throw new BadRequest("cite: the act was not recognised — give its number (zákona č. 89/2012 Sb.) or use act=");
+      meta.act = parsed.act;
+      meta.provision = parsed.provision;
+    }
+    if (q.act) {
+      const act = normalizeAct(q.act);
+      if (!act) throw new BadRequest("act must be like 89/2012, zak:89/2012 or 32016R0679");
+      meta.act = act;
+    }
+    if (q.provision) {
+      const provision = normalizeProvision(q.provision);
+      if (!provision) throw new BadRequest("provision must be like par:2913/o1 or § 2913 odst. 1");
+      if (!meta.act) throw new BadRequest("provision needs act (or use cite)");
+      meta.provision = provision;
+    }
     const limit = q.limit ? Number(q.limit) : undefined;
     if (
       limit !== undefined &&
@@ -237,8 +395,11 @@ export function createMirrorApi(options: {
     ) {
       throw new BadRequest(`limit must be 1–${MAX_LIMIT}`);
     }
-    if (!q.q?.trim() && !q.case?.trim())
-      throw new BadRequest("q or case is required");
+    // Words, a značka, or at least one filter: a call with none of them would list the whole mirror.
+    const filtered =
+      Boolean(courts?.length || types.length || q.from || q.to || q.category || q.court || c.req.queries("court_code")?.length) || hasMeta(meta);
+    if (!q.q?.trim() && !q.case?.trim() && !filtered)
+      throw new BadRequest("q, case or a filter (source, dates, type, court, registry, area, act …) is required");
     if (q.sort && q.sort !== "relevance" && q.sort !== "newest")
       throw new BadRequest("sort must be relevance or newest");
     if (q.in && q.in !== "vyrok") throw new BadRequest("in must be vyrok");
@@ -254,7 +415,11 @@ export function createMirrorApi(options: {
       sources: courts,
       court: q.court || undefined,
       courtCodes: courtCodes(c.req.queries("court_code"), courts),
-      type: (q.type || undefined) as DecisionType | undefined,
+      types: types.length ? types : undefined,
+      meta: hasMeta(meta) ? meta : undefined,
+      match: (q.match || undefined) as SearchInput["match"],
+      offset,
+      newestBy: (q.newest_by || undefined) as SearchInput["newestBy"],
       from: date(q.from, "from"),
       to: date(q.to, "to"),
       caseNumber: q.case || undefined,
@@ -268,11 +433,26 @@ export function createMirrorApi(options: {
     };
     const run = (one: SearchInput) =>
       slow(db, (conn) => searchDecisions(conn, one), SEARCH_TIMEOUT_MS, SEARCH_WORK_MEM);
+    // Length, citing count and outcome of the hits shown — one more query, and a failure leaves the hits as they are.
+    const withFacts = async <T extends { source: MirrorSource; id: string }>(hits: T[]): Promise<T[]> => {
+      try {
+        const facts = await factsOfDecisions(db, hits);
+        return hits.map((hit) => ({ ...hit, ...(facts.get(`${hit.source}:${hit.id}`) ?? {}) }));
+      } catch (error) {
+        console.error(`mirror-api: hit facts: ${error}`);
+        return hits;
+      }
+    };
     const started = performance.now();
     if (perSource !== undefined) {
       // One lane per court, as caselaw_search: a court with many matches does not push the others out.
       const lanes = courts ?? MIRROR_SOURCES;
-      const results = await Promise.all(lanes.map((s) => run({ ...input, sources: [s], limit: perSource })));
+      const results = await Promise.all(
+        lanes.map(async (s) => {
+          const one = await run({ ...input, sources: [s], limit: perSource });
+          return { ...one, hits: await withFacts(one.hits) };
+        }),
+      );
       return c.json({
         lanes: Object.fromEntries(lanes.map((s, i) => [s, { hits: results[i].hits, channel: results[i].channel }])),
         terms: results[0]?.terms ?? [],
@@ -283,6 +463,7 @@ export function createMirrorApi(options: {
     const result = await run(input);
     return c.json({
       ...result,
+      hits: await withFacts(result.hits),
       tookMs: Math.round(performance.now() - started),
     });
   });
@@ -303,7 +484,12 @@ export function createMirrorApi(options: {
     const page = Number(c.req.query("page") ?? "1");
     if (!(Number.isInteger(page) && page >= 1))
       throw new BadRequest("page must be a positive integer");
-    return c.json(decisionPage(decision, page));
+    // Page 1 says who cites the decision (a line of the reader's header); a failure costs the line, not the text.
+    const citedBy = page === 1 ? await citedBySummary(db, source, id).catch(() => null) : null;
+    // And the chain of instances: what it reviews and who reviewed it (given only when there is something to say).
+    const chain = page === 1 ? await instancesOf(db, source, id).catch(() => null) : null;
+    const instances = chain && (chain.contested.length || chain.reviewedBy.length) ? chain : null;
+    return c.json({ ...decisionPage(decision, page), ...(citedBy ? { citedBy } : {}), ...(instances ? { instances } : {}) });
   });
 
   app.get("/v1/decisions/:source/:id/images/:ord", async (c) => {
@@ -323,7 +509,10 @@ export function createMirrorApi(options: {
   app.get("/v1/by-case", async (c) => {
     const value = c.req.query("case")?.trim();
     if (!value || value.length > 120) throw new BadRequest("case is required (a spisová značka or ECLI, at most 120 characters)");
-    return c.json({ decisions: await decisionsByCaseNumber(db, value, sources(c.req.queries("source"))) });
+    const decisions = await decisionsByCaseNumber(db, value, sources(c.req.queries("source")));
+    // Length, citing count and outcome, as on a search hit: a značka looked up is read next, and its pages are asked for at once.
+    const facts = await factsOfDecisions(db, decisions).catch(() => new Map<string, DecisionFacts>());
+    return c.json({ decisions: decisions.map((d) => ({ ...d, ...(facts.get(`${d.source}:${d.id}`) ?? {}) })) });
   });
 
   app.get("/v1/decisions/:source/:id/citations", async (c) => {
@@ -337,7 +526,13 @@ export function createMirrorApi(options: {
     const offset = q.offset ? Number(q.offset) : undefined;
     if (offset !== undefined && !(Number.isInteger(offset) && offset >= 0))
       throw new BadRequest("offset must be 0 or more");
-    const links = await linksOfDecision(db, source, id, { limit, offset, citedBySource: sources(c.req.queries("source")) });
+    if (q.order && q.order !== "newest" && q.order !== "courts") throw new BadRequest("order must be newest or courts");
+    const links = await linksOfDecision(db, source, id, {
+      limit,
+      offset,
+      citedBySource: sources(c.req.queries("source")),
+      order: (q.order || undefined) as "newest" | "courts" | undefined,
+    });
     if (!links) return c.json({ error: "not found" }, 404);
     return c.json(links);
   });
@@ -393,10 +588,12 @@ export function createMirrorApi(options: {
     const offset = q.offset ? Number(q.offset) : 0;
     if (!(Number.isInteger(offset) && offset >= 0 && offset <= 10_000))
       throw new BadRequest("offset must be 0–10000");
+    if (q.sort && q.sort !== "newest" && q.sort !== "cited") throw new BadRequest("sort must be newest or cited");
     const started = performance.now();
     const result = await decisionsByProvision(db, {
       act,
       provision,
+      sort: (q.sort || undefined) as "newest" | "cited" | undefined,
       sources: courts,
       categories: categories(q.category),
       from: date(q.from, "from"),

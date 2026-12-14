@@ -434,7 +434,9 @@ function numbersBetween(a: number, b: number, cap = 30): string[] {
  */
 function parseSubLevels(t: string, pos: number): { paths: string[][]; end: number } {
   // Groups in a row, each from its odstavec: "odst. 1 písm. e), odst. 2".
-  const NEXT_GROUP = /\s*(?:in\s+fine\s*)?,?\s*(?:a|i|až|nebo|či|resp\.|respektive)?\s*(?=odst\.\s*(?:\d|[lI](?![\p{L}\p{N}])))/uy;
+  // Each part takes the whitespace after it, so no two \s* meet: over a long run of spaces the
+  // pattern backtracks once per space, not once per split of the run.
+  const NEXT_GROUP = /\s*(?:in\s+fine\s*)?(?:,\s*)?(?:(?:a|i|až|nebo|či|resp\.|respektive)\s*)?(?=odst\.\s*(?:\d|[lI](?![\p{L}\p{N}])))/uy;
   let { paths, end } = parseGroup(t, pos);
   for (;;) {
     NEXT_GROUP.lastIndex = end;

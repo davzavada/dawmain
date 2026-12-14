@@ -2,8 +2,8 @@ import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 import type { CheerioAPI } from "cheerio";
 import { loadHtml } from "./shared/html";
-import { SEARCH_OPERATORS, czechToIso, parseCaseNumber } from "./shared/text";
-import { DOCUMENT_TTL_MS, SEARCH_TTL_MS, TtlCache, memoKey } from "./shared/cache";
+import { SEARCH_OPERATORS, czechToIso, parseCaseNumber, parseCaseNumberPrefix, stripEdges } from "./shared/text";
+import { DECISION_TTL_MS, SEARCH_TTL_MS, TtlCache, memoKey } from "./shared/cache";
 
 /**
  * Nejvyšší soud — rozhodnuti.nsoud.cz (IBM Domino classic web).
@@ -146,7 +146,7 @@ export function nsFullText(raw: string): string {
     return " ";
   });
   for (const token of rest.split(/\s+/)) {
-    const word = token.replace(/^[^\p{L}\p{N}*?]+|[^\p{L}\p{N}*?]+$/gu, "");
+    const word = stripEdges(token, /[\p{L}\p{N}*?]/u);
     if ([...word.replace(/[*?]/g, "")].length < 2) continue;
     const stem = word.replace(/\?+$/u, "");
     // A wildcard inside a quoted token is meaningless — the "?" just goes.
@@ -214,9 +214,14 @@ export function buildNsQuery(input: NsSearchInput): string {
     // separates "this decision" from "every decision that CITES it" — the
     // phrase form used to return both.
     const sz = parseSpisovaZnacka(input.caseNumber);
+    const prefix = sz ? null : parseCaseNumberPrefix(input.caseNumber);
     if (sz) {
       if (sz.senate) clauses.push(`[spzn1]=${sz.senate}`);
       clauses.push(`[spzn2]=${sz.mark}`, `[spzn3]=${sz.number}`, `[spzn4]=${sz.year}`);
+    } else if (prefix) {
+      // "23 Cdo": the senát's own decisions by the same fields — as a phrase it found every decision citing one.
+      if (prefix.senate) clauses.push(`[spzn1]=${prefix.senate}`);
+      if (prefix.registry) clauses.push(`[spzn2]=${prefix.registry.toLowerCase()}`);
     } else {
       // Not a značka we can split — fall back to a phrase, with quotes and
       // grouping stripped so the caller cannot close it and inject selectors.
@@ -807,7 +812,7 @@ async function runNsSearch(
     ranked = [...top.hits, ...deep.hits.filter((hit) => !shown.has(hit.unid))];
   }
   // Under relevance the banner counts at most SearchMax matches. Hit URLs
-  // stay plain: the highlighted link comes from ns_get_decision with `find`,
+  // stay plain: the highlighted link comes from caselaw_get_decision (source: ns) with `find`,
   // opening at the very passage a memo quotes — search-term highlights on
   // every hit cost ~80 characters apiece and were rarely the cited link.
   const matchedIsMinimum = top.matched !== null && top.matched >= NS_SEARCH_MAX;
@@ -815,7 +820,7 @@ async function runNsSearch(
 }
 
 const searchCache = new TtlCache<NsSearchPage>(SEARCH_TTL_MS);
-const decisionCache = new TtlCache<NsDecision>(DOCUMENT_TTL_MS, 24);
+const decisionCache = new TtlCache<NsDecision>(DECISION_TTL_MS, 24);
 
 /**
  * Every search runs exactly as the caller wrote it, across the whole

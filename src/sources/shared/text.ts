@@ -18,14 +18,40 @@ export interface CharPage {
   has_more: boolean;
 }
 
-/** Slice a long text into fixed character pages (1-based `page`). */
+/** How far back from the page limit a break may be moved to land between paragraphs or words. */
+const PAGE_BREAK_REACH = 0.2;
+
+/**
+ * Where the pages of `text` start. A page holds at most `pageChars`; its end
+ * is moved back to the last line break in its final fifth, else to the last
+ * space there, so a page never ends inside a word (measured: Pl. ÚS 24/10
+ * ended page 1 on "svobodné vo" and opened page 2 with "lby chování") and
+ * rarely inside a paragraph — a quotation then does not straddle two
+ * answers. Text with neither (one unbroken run) is cut at the limit. The
+ * pages joined give the text back, character for character. Pure.
+ */
+export function pageStarts(text: string, pageChars = DOC_PAGE_CHARS): number[] {
+  const starts = [0];
+  let at = 0;
+  while (text.length - at > pageChars) {
+    const limit = at + pageChars;
+    const floor = limit - Math.floor(pageChars * PAGE_BREAK_REACH);
+    const line = text.lastIndexOf("\n", limit - 1);
+    const space = line >= floor ? line : text.lastIndexOf(" ", limit - 1);
+    at = space >= floor ? space + 1 : limit;
+    starts.push(at);
+  }
+  return starts;
+}
+
+/** Slice a long text into character pages (1-based `page`), broken between paragraphs or words (pageStarts). */
 export function charPage(text: string, page: number, pageChars = DOC_PAGE_CHARS): CharPage {
   const total_chars = text.length;
-  const total_pages = Math.max(1, Math.ceil(total_chars / pageChars));
+  const starts = pageStarts(text, pageChars);
+  const total_pages = starts.length;
   const clamped = Math.min(Math.max(1, page), total_pages);
-  const start = (clamped - 1) * pageChars;
   return {
-    text: text.slice(start, start + pageChars),
+    text: text.slice(starts[clamped - 1], starts[clamped] ?? total_chars),
     page: clamped,
     total_pages,
     total_chars,
@@ -79,6 +105,8 @@ const EXCERPT_CONTEXT_CHARS = 500;
 /** How far back a window may grow to reach the start of its paragraph. */
 const PARAGRAPH_REACH_CHARS = 1_200;
 export const MAX_EXCERPT_WINDOWS = 8;
+/** A matched line shorter than this is taken for a heading, and its excerpt runs on into the text below it. */
+const HEADING_LINE_CHARS = 100;
 
 function foldChar(char: string): string {
   // Astral characters (surrogate pairs) occupy TWO UTF-16 units — emit them
@@ -166,10 +194,19 @@ function findExcerptsFolded(
     const paragraphStart = text.lastIndexOf("\n", index - 1) + 1;
     const start = index - paragraphStart <= paragraphReach ? paragraphStart : Math.max(0, index - contextChars);
     const paragraphEnd = text.indexOf("\n", matchEnd);
-    const end = Math.min(
+    let end = Math.min(
       text.length,
       paragraphEnd === -1 ? matchEnd + contextChars : Math.min(paragraphEnd, matchEnd + contextChars),
     );
+    // A match in a heading ("K § 2291:", "Článek 17") is a line of its own: the excerpt was the bare
+    // heading and none of what it heads. A short line that does not end like a sentence takes the text
+    // after it, up to the context length, ended at a line break or a word.
+    if (end - start < HEADING_LINE_CHARS && end < text.length && !/[.;,!?…]\s*$/.test(text.slice(start, end))) {
+      const limit = Math.min(text.length, matchEnd + contextChars);
+      const line = text.lastIndexOf("\n", limit - 1);
+      const space = text.lastIndexOf(" ", limit - 1);
+      end = limit === text.length ? limit : line > end ? line : space > end ? space : limit;
+    }
     const last = windows[windows.length - 1];
     if (last && start <= last[1]) last[1] = Math.max(last[1], end);
     else windows.push([start, end]);
@@ -283,6 +320,31 @@ export function parseCaseNumber(raw: string): CaseNumberParts | null {
   return { senate: m[1] ?? null, registry: m[2], number: m[3], year: m[4] };
 }
 
+/** The senát and/or the rejstřík of a spisová značka without its number and year. */
+export interface CaseNumberPrefix {
+  senate: string | null;
+  registry: string | null;
+}
+
+/**
+ * A spisová značka given only in part: "23 Cdo" (that senát's decisions in
+ * that rejstřík), "23" (every decision of the senát), "Cdo" (the rejstřík),
+ * as asked for "the latest decisions of 23 Cdo". Matched as a whole značka it
+ * found nothing in the mirror, and the NS box read it as the phrase "23 Cdo",
+ * listing every decision that CITES a 23 Cdo case (12/2026: 13 331 in no
+ * order, against the senát's own 6 394). Null for a full značka or anything
+ * else. Pure — unit-tested.
+ */
+export function parseCaseNumberPrefix(raw: string): CaseNumberPrefix | null {
+  const bare = raw.replace(/^\s*(?:sp\.\s*zn\.|č\.\s*j\.)\s*/iu, "").trim();
+  // The Ústavní soud: "Pl. ÚS", "IV. ÚS" — the plénum or a senát in Roman numerals.
+  const us = /^(pl|iv|i{1,3})\.?\s*ús$/iu.exec(bare);
+  if (us) return { senate: us[1].toLowerCase() === "pl" ? "Pl" : us[1].toUpperCase(), registry: "ÚS" };
+  const m = /^(?:(\d{1,3})(?:\s*(\p{L}{1,10}))?|(\p{L}{1,10}))$/u.exec(bare);
+  if (!m) return null;
+  return { senate: m[1] ?? null, registry: m[2] ?? m[3] ?? null };
+}
+
 /** First occurrence wins; order preserved. */
 export function dedupeBy<T>(items: T[], key: (item: T) => string): T[] {
   const seen = new Set<string>();
@@ -380,6 +442,11 @@ export interface DocumentView extends CharPage {
   matches?: number;
 }
 
+/** `find` on a one-page text answers with the whole text once the excerpts would be this share of it. */
+const WHOLE_INSTEAD_SHARE = 0.5;
+/** Below this a text is a few paragraphs either way. */
+const WHOLE_INSTEAD_MIN_CHARS = 3_000;
+
 /** One entry point for *_get_* tools: full-text page, or `find` excerpts. */
 export function pageOrExcerpt(text: string, page: number, find?: string): DocumentView {
   if (find?.trim()) {
@@ -387,7 +454,26 @@ export function pageOrExcerpt(text: string, page: number, find?: string): Docume
     // Every excerpt answer says what it is and where the whole text is:
     // `find` locates passages, it does not stand in for reading a decision
     // an argument rests on.
-    const pages = Math.max(1, Math.ceil(text.length / DOC_PAGE_CHARS));
+    const pages = pageStarts(text).length;
+    // A short text most of which the excerpts would repeat: the whole text
+    // costs barely more, and the reader does not load it a second time to
+    // read it in full (measured: 9.2k of excerpts from a 15.5k decision).
+    if (
+      result.matches &&
+      pages === 1 &&
+      text.length >= WHOLE_INSTEAD_MIN_CHARS &&
+      result.text.length >= text.length * WHOLE_INSTEAD_SHARE
+    ) {
+      return {
+        mode: "page",
+        matches: result.matches,
+        text: `${text}\n\n(The whole text, not excerpts: "${find.trim()}" occurs ${result.matches}× and its passages make up most of this short document.)`,
+        page: 1,
+        total_pages: 1,
+        total_chars: text.length,
+        has_more: false,
+      };
+    }
     const whole = `the whole text: page 1${pages > 1 ? ` of ${pages}` : ""}`;
     const rest = result.truncated
       ? `\n\n(${result.shown} of ${result.windows} passages shown${result.cut ? ", cut short" : ""}, ${result.matches} matches in all — narrow the term, or read ${whole}.)`
@@ -407,4 +493,35 @@ export function pageOrExcerpt(text: string, page: number, find?: string): Docume
     };
   }
   return { mode: "page", ...charPage(text, page) };
+}
+
+/** Longest input an anchored parser reads (a citation, a provision, a spisová značka, a page range). */
+export const PARSE_INPUT_CHARS = 200;
+
+/**
+ * Input for an anchored parser: whitespace runs as one space, trimmed, at
+ * most `max` characters. The parsers' patterns put optional parts between
+ * `\s*`s; over a long run of whitespace they try every split of it and take
+ * cubic time (the 12/2026 security review: "1" and 8 000 spaces held the
+ * server's one thread for minutes). With no two spaces in a row and a
+ * bounded length they cannot. Linear. Pure.
+ */
+export function parseInput(value: string, max = PARSE_INPUT_CHARS): string {
+  return value.replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/**
+ * `token` without what comes before its first and after its last character
+ * matching `keep` (a test of one character, without the g flag). The regex
+ * form /^[^…]+|[^…]+$/g is quadratic on a long run of other characters
+ * inside the token ("x", 10 000 dashes, "x"): it tries every start in the run
+ * and reads to its end. Linear. Pure.
+ */
+export function stripEdges(token: string, keep: RegExp): string {
+  const chars = Array.from(token);
+  let start = 0;
+  let end = chars.length;
+  while (start < end && !keep.test(chars[start])) start += 1;
+  while (end > start && !keep.test(chars[end - 1])) end -= 1;
+  return start === 0 && end === chars.length ? token : chars.slice(start, end).join("");
 }

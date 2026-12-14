@@ -1,0 +1,1739 @@
+{
+ "captured": "2026-12-01",
+ "call": {
+  "case_number": "4 C 372/2021",
+  "court": "Obvodní soud pro Prahu 5",
+  "full": true
+ },
+ "requests": [
+  {
+   "path": "/rizeni/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05"
+   },
+   "status": 200,
+   "response": {
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "udalosti": [
+     {
+      "udalostId": null,
+      "udalost": "ZAHAJ_RIZ",
+      "poradi": 1,
+      "datum": "2021-10-28",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 10,
+      "datum": "2022-06-08",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 11,
+      "datum": "2022-11-09",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ZRUS_JED",
+      "poradi": 26,
+      "datum": "2023-01-18",
+      "zruseno": true,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 22,
+      "datum": "2023-01-18",
+      "zruseno": true,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ZRUS_JED",
+      "poradi": 31,
+      "datum": "2023-02-22",
+      "zruseno": true,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 28,
+      "datum": "2023-03-01",
+      "zruseno": true,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 32,
+      "datum": "2023-03-22",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VYD_ROZH",
+      "poradi": 45,
+      "datum": "2023-05-31",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ST_VEC_VYR",
+      "poradi": 67,
+      "datum": "2023-05-31",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "NAR_JED",
+      "poradi": 37,
+      "datum": "2023-05-31",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "POD_OP_PR",
+      "poradi": 50,
+      "datum": "2023-08-10",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ODES_SPIS",
+      "poradi": 59,
+      "datum": "2023-09-19",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ODVOLANI",
+      "poradi": 1,
+      "datum": "2023-09-21",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 70,
+       "druhVeci": "CO",
+       "bcVec": 286,
+       "rocnik": 2023,
+       "organizace": "MSPHAAB"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VYR_OP_PR",
+      "poradi": 61,
+      "datum": "2023-11-02",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VRAC_SPIS",
+      "poradi": 60,
+      "datum": "2023-11-14",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ST_VEC_PUK",
+      "poradi": 73,
+      "datum": "2023-11-16",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ST_VEC_ODS",
+      "poradi": 72,
+      "datum": "2023-12-21",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "POD_OP_PR",
+      "poradi": 74,
+      "datum": "2024-02-07",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ODES_SPIS",
+      "poradi": 79,
+      "datum": "2024-03-08",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VRAC_SPIS",
+      "poradi": 80,
+      "datum": "2024-04-10",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "POD_OP_PR",
+      "poradi": 86,
+      "datum": "2024-06-17",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ODES_SPIS",
+      "poradi": 88,
+      "datum": "2024-07-04",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "ODVOLANI",
+      "poradi": 1,
+      "datum": "2024-07-09",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 70,
+       "druhVeci": "CO",
+       "bcVec": 252,
+       "rocnik": 2024,
+       "organizace": "MSPHAAB"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VYR_OP_PR",
+      "poradi": 90,
+      "datum": "2024-07-15",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     },
+     {
+      "udalostId": null,
+      "udalost": "VRAC_SPIS",
+      "poradi": 89,
+      "datum": "2024-07-23",
+      "zruseno": false,
+      "znackaId": {
+       "cisloSenatu": 4,
+       "druhVeci": "C",
+       "bcVec": 372,
+       "rocnik": 2021,
+       "organizace": "OSPHA05"
+      },
+      "jednani": []
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "10"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "08.06.2022",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Jednání"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "č. dveří 117, jednací síň č. 6, 1. patro"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "08.06.2022 10:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "09.06.2022"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Jednání bylo odročeno na jiný den/na neurčito"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "11"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "09.11.2022",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Jednání"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "č. dveří 418, jednací síň č. 15,  4. patro"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "09.11.2022 13:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "10.11.2022"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Jednání bylo odročeno na jiný den/na neurčito"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "22"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "18.01.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Jednání"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "č. dveří 418, jednací síň č. 15,  4. patro"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "18.01.2023 15:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "18.01.2023"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ano"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "28"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "01.03.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Jednání"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "č. dveří 418, jednací síň č. 15,  4. patro"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "01.03.2023 15:30"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "22.02.2023"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ano"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "32"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "22.03.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Jednání"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "č. dveří 418, jednací síň č. 15,  4. patro"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "22.03.2023 16:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "23.03.2023"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Jednání bylo odročeno na jiný den/na neurčito"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "NAR_JED",
+    "poradiUdalosti": "37"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "NAR_JED",
+    "datumUdalost": "31.05.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_DRUH",
+      "hodnota": "Jednání"
+     },
+     {
+      "typ": "JED_SIN",
+      "hodnota": "č. dveří 418, jednací síň č. 15,  4. patro"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "31.05.2023 13:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "31.05.2023"
+     },
+     {
+      "typ": "JED_VYSLED",
+      "hodnota": "Vyhlášen rozsudek"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ne"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "ODES_SPIS",
+    "poradiUdalosti": "59"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ODES_SPIS",
+    "datumUdalost": "19.09.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "19.09.2023"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "ČR-Městský soud v Praze"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "Odvolání"
+     },
+     {
+      "typ": "VR_SP_D_VR",
+      "hodnota": "14.11.2023"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "ODES_SPIS",
+    "poradiUdalosti": "79"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ODES_SPIS",
+    "datumUdalost": "08.03.2024",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "08.03.2024"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "Nejvyšší soud České republiky"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "Dovolání"
+     },
+     {
+      "typ": "VR_SP_D_VR",
+      "hodnota": "10.04.2024"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "ODES_SPIS",
+    "poradiUdalosti": "88"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ODES_SPIS",
+    "datumUdalost": "04.07.2024",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "04.07.2024"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "ČR-Městský soud v Praze"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "Odvolání"
+     },
+     {
+      "typ": "VR_SP_D_VR",
+      "hodnota": "23.07.2024"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "ODVOLANI",
+    "poradiUdalosti": "1"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ODVOLANI",
+    "datumUdalost": "28.10.2021",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "NADRIZENY_SOUD",
+      "hodnota": "Obvodní soud Praha 5"
+     }
+    ],
+    "navazneVeci": [
+     {
+      "typ": "SPISOVA_ZNACKA_NADRIZENEHO_SOUDU",
+      "cislo": 4,
+      "druh": "C",
+      "rocnik": 2021,
+      "bcVec": 372,
+      "organizace": "OSPHA05"
+     }
+    ],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "ODVOLANI",
+    "poradiUdalosti": "1"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ODVOLANI",
+    "datumUdalost": "28.10.2021",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "NADRIZENY_SOUD",
+      "hodnota": "Obvodní soud Praha 5"
+     }
+    ],
+    "navazneVeci": [
+     {
+      "typ": "SPISOVA_ZNACKA_NADRIZENEHO_SOUDU",
+      "cislo": 4,
+      "druh": "C",
+      "rocnik": 2021,
+      "bcVec": 372,
+      "organizace": "OSPHA05"
+     }
+    ],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "POD_OP_PR",
+    "poradiUdalosti": "50"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "POD_OP_PR",
+    "datumUdalost": "10.08.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Odvolání proti rozhodnutí"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "10.08.2023"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "19.09.2023"
+     },
+     {
+      "typ": "OP_VYSL",
+      "hodnota": "Rozhodnutí soudu I. stupně (státního zástupce, soudního komisaře, soudního exekutora, VSÚ) bylo potvrzeno"
+     },
+     {
+      "typ": "OP_V_2ST",
+      "hodnota": "02.11.2023"
+     },
+     {
+      "typ": "OP_ROZ_PR",
+      "hodnota": "rozsudek"
+     },
+     {
+      "typ": "OP_D_VYD",
+      "hodnota": "31.05.2023"
+     },
+     {
+      "typ": "OP_D_ROZH",
+      "hodnota": "Rozsudek"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "POD_OP_PR",
+    "poradiUdalosti": "74"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "POD_OP_PR",
+    "datumUdalost": "07.02.2024",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Dovolání"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "07.02.2024"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "08.03.2024"
+     },
+     {
+      "typ": "OP_ROZ_PR",
+      "hodnota": "potvrzeno - MS Praha"
+     },
+     {
+      "typ": "OP_D_VYD",
+      "hodnota": "02.11.2023"
+     },
+     {
+      "typ": "OP_D_ROZH",
+      "hodnota": "Rozsudek"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "POD_OP_PR",
+    "poradiUdalosti": "86"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "POD_OP_PR",
+    "datumUdalost": "17.06.2024",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Odvolání proti rozhodnutí"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "17.06.2024"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "04.07.2024"
+     },
+     {
+      "typ": "OP_VYSL",
+      "hodnota": "Rozhodnutí soudu I. stupně (státního zástupce, soudního komisaře, soudního exekutora, VSÚ) bylo potvrzeno"
+     },
+     {
+      "typ": "OP_V_2ST",
+      "hodnota": "15.07.2024"
+     },
+     {
+      "typ": "OP_ROZ_PR",
+      "hodnota": "Dovol. žalob. se odmítá"
+     },
+     {
+      "typ": "OP_D_VYD",
+      "hodnota": "29.05.2024"
+     },
+     {
+      "typ": "OP_D_ROZH",
+      "hodnota": "Usnesení"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "ST_VEC_ODS",
+    "poradiUdalosti": "72"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ST_VEC_ODS",
+    "datumUdalost": "21.12.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "STAV_VECI",
+      "hodnota": "Odškrtnutá - evidenčně ukončená věc"
+     },
+     {
+      "typ": "ST_VEC_D_D",
+      "hodnota": "21.12.2023"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "ST_VEC_PUK",
+    "poradiUdalosti": "73"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ST_VEC_PUK",
+    "datumUdalost": "16.11.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "STAV_VECI",
+      "hodnota": "Pravomocná věc - stav věci se změnil na pravomocnou po nabytí právní moci všech výroků či vůči všem osobám, o nichž bylo meritorně rozhodováno"
+     },
+     {
+      "typ": "ST_VEC_D_D",
+      "hodnota": "16.11.2023"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "ST_VEC_VYR",
+    "poradiUdalosti": "67"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ST_VEC_VYR",
+    "datumUdalost": "31.05.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "STAV_VECI",
+      "hodnota": "Vyřízená věc - po vyhlášení konečného rozhodnutí"
+     },
+     {
+      "typ": "ST_VEC_D_D",
+      "hodnota": "31.05.2023"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "VRAC_SPIS",
+    "poradiUdalosti": "60"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VRAC_SPIS",
+    "datumUdalost": "14.11.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "VR_SP_D_VR",
+      "hodnota": "14.11.2023"
+     },
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "19.09.2023"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "ČR-Městský soud v Praze"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "Odvolání"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "VRAC_SPIS",
+    "poradiUdalosti": "80"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VRAC_SPIS",
+    "datumUdalost": "10.04.2024",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "VR_SP_D_VR",
+      "hodnota": "10.04.2024"
+     },
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "08.03.2024"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "Nejvyšší soud České republiky"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "Dovolání"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "VRAC_SPIS",
+    "poradiUdalosti": "89"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VRAC_SPIS",
+    "datumUdalost": "23.07.2024",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "VR_SP_D_VR",
+      "hodnota": "23.07.2024"
+     },
+     {
+      "typ": "OD_SP_D_OD",
+      "hodnota": "04.07.2024"
+     },
+     {
+      "typ": "OD_SP_KOMU",
+      "hodnota": "ČR-Městský soud v Praze"
+     },
+     {
+      "typ": "OD_SP_UCEL",
+      "hodnota": "Odvolání"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "VYD_ROZH",
+    "poradiUdalosti": "45"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VYD_ROZH",
+    "datumUdalost": "31.05.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "ROZH_KON",
+      "hodnota": "Ano"
+     },
+     {
+      "typ": "ROZH_D_VYD",
+      "hodnota": "31.05.2023"
+     },
+     {
+      "typ": "ROZH_D_DIK",
+      "hodnota": "26.07.2023"
+     },
+     {
+      "typ": "ROZH_DR_RO",
+      "hodnota": "Rozsudek"
+     },
+     {
+      "typ": "ROZH_D_VYP",
+      "hodnota": "26.07.2023"
+     },
+     {
+      "typ": "ROZH_D_PM",
+      "hodnota": "16.11.2023"
+     },
+     {
+      "typ": "ROZH_ZRUS",
+      "hodnota": "Ne"
+     },
+     {
+      "typ": "ROZH_DR_S",
+      "hodnota": "Obvodní soud pro Prahu 5"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "VYR_OP_PR",
+    "poradiUdalosti": "61"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VYR_OP_PR",
+    "datumUdalost": "02.11.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Odvolání proti rozhodnutí"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "10.08.2023"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "19.09.2023"
+     },
+     {
+      "typ": "OP_VYSL",
+      "hodnota": "Rozhodnutí soudu I. stupně (státního zástupce, soudního komisaře, soudního exekutora, VSÚ) bylo potvrzeno"
+     },
+     {
+      "typ": "OP_V_2ST",
+      "hodnota": "02.11.2023"
+     },
+     {
+      "typ": "OP_ROZ_PR",
+      "hodnota": "rozsudek"
+     },
+     {
+      "typ": "OP_D_VYD",
+      "hodnota": "31.05.2023"
+     },
+     {
+      "typ": "OP_D_ROZH",
+      "hodnota": "Rozsudek"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "VYR_OP_PR",
+    "poradiUdalosti": "90"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "VYR_OP_PR",
+    "datumUdalost": "15.07.2024",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "OP_DRUH",
+      "hodnota": "Odvolání proti rozhodnutí"
+     },
+     {
+      "typ": "OP_D_PODA",
+      "hodnota": "17.06.2024"
+     },
+     {
+      "typ": "OP_D_P2",
+      "hodnota": "04.07.2024"
+     },
+     {
+      "typ": "OP_VYSL",
+      "hodnota": "Rozhodnutí soudu I. stupně (státního zástupce, soudního komisaře, soudního exekutora, VSÚ) bylo potvrzeno"
+     },
+     {
+      "typ": "OP_V_2ST",
+      "hodnota": "15.07.2024"
+     },
+     {
+      "typ": "OP_ROZ_PR",
+      "hodnota": "Dovol. žalob. se odmítá"
+     },
+     {
+      "typ": "OP_D_VYD",
+      "hodnota": "29.05.2024"
+     },
+     {
+      "typ": "OP_D_ROZH",
+      "hodnota": "Usnesení"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "ZAHAJ_RIZ",
+    "poradiUdalosti": "1"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ZAHAJ_RIZ",
+    "datumUdalost": "28.10.2021",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "PREDM_RIZ",
+      "hodnota": "o určení vlastnického práva"
+     },
+     {
+      "typ": "PRED_VEC",
+      "hodnota": "-"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "ZRUS_JED",
+    "poradiUdalosti": "26"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ZRUS_JED",
+    "datumUdalost": "18.01.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_SIN",
+      "hodnota": "č. dveří 418, jednací síň č. 15,  4. patro"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "18.01.2023 15:00"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "18.01.2023"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ano"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  },
+  {
+   "path": "/udalost/vyhledej",
+   "body": {
+    "cisloSenatu": "4",
+    "druhVeci": "C",
+    "bcVec": "372",
+    "rocnik": "2021",
+    "okresniSoud": "OSPHA05",
+    "druhUdalosti": "ZRUS_JED",
+    "poradiUdalosti": "31"
+   },
+   "status": 200,
+   "response": {
+    "typUdalosti": "ZRUS_JED",
+    "datumUdalost": "22.02.2023",
+    "cislo": 4,
+    "druh": "C",
+    "rocnik": 2021,
+    "bcVec": 372,
+    "nadrizenaOrganizace": "Městský soud Praha",
+    "organizace": "Obvodní soud Praha 5",
+    "typOrganizace": "os",
+    "stav": "Odškrtnutá - evidenčně ukončená věc",
+    "stavDatum": "21.12.2023",
+    "napad": null,
+    "atributy": [
+     {
+      "typ": "JED_SIN",
+      "hodnota": "č. dveří 418, jednací síň č. 15,  4. patro"
+     },
+     {
+      "typ": "JED_D_ZAC",
+      "hodnota": "01.03.2023 15:30"
+     },
+     {
+      "typ": "JED_D_Z_V",
+      "hodnota": "22.02.2023"
+     },
+     {
+      "typ": "JED_ZRUS",
+      "hodnota": "Ano"
+     }
+    ],
+    "navazneVeci": [],
+    "platneK": "2026-12-01T06:09:35+01:00"
+   }
+  }
+ ]
+}

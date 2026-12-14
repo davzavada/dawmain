@@ -57,6 +57,8 @@ const nextConfig: NextConfig = {
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   // The MCP route is pure server code — nothing to prerender.
   poweredByHeader: false,
+  // No page uses next/image: the optimizer (/_next/image, sharp) would only be code an attacker can reach.
+  images: { unoptimized: true },
   // dawmain_guide reads the research manual from the repository tree at
   // call time (src/mcp/tools/guide.ts); the file is not imported anywhere,
   // so the function bundle would not carry it without this.

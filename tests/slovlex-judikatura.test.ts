@@ -246,7 +246,7 @@ describe("decision ids and details", () => {
       "ECLI: ECLI:SK:OSBB:2026:6126457003.1",
       "Odkazované predpisy: 233/1995 Z. z.; § 53 ods. 3 písm. b) 233/1995 Z. z.",
       "Dokument: Uznesenie_30Ek-2848-2026.pdf — https://obcan.justice.sk/content/public/item/14d33479-2681-4bdb-a0c8-650b57975714",
-      `https://www.slov-lex.sk/sudne-rozhodnutia/vseobecne-sudy-sr/${GUID}`,
+      `Odkaz: https://www.slov-lex.sk/sudne-rozhodnutia/vseobecne-sudy-sr/${GUID}`,
     ]);
   });
 

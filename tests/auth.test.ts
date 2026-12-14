@@ -1,21 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clerkConfigured, tokenMatches } from "@/src/mcp/config";
 import { authMode, resetVerifiedTokens, verifyRequestAuth } from "@/src/mcp/auth";
+import { ADDRESS_BURST, ClerkBusy } from "@/src/mcp/clerk-budget";
 
 /** Clerk's backend, scripted: which tokens it accepts, and how often it was asked. */
-const clerk = vi.hoisted(() => ({ accepted: new Set<string>(), asked: [] as string[], down: false }));
+const clerk = vi.hoisted(() => ({
+  accepted: new Set<string>(),
+  asked: [] as string[],
+  down: false,
+  cookies: [] as string[],
+  toAuthUser: (_token: string): string => "user_1",
+}));
 vi.mock("@clerk/nextjs/server", () => ({
   clerkClient: async () => ({
     authenticateRequest: async (request: Request) => {
       const token = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "");
       clerk.asked.push(token);
-      if (clerk.down) throw new Error("Clerk unreachable");
+      clerk.cookies.push(request.headers.get("cookie") ?? "");
+      // Clerk turns its own outage (a 5xx, 429, network error) into a signed-out state; it throws only on a
+      // token it cannot parse.
+      if (token.startsWith("unparsable")) throw new TypeError("Cannot read properties of null (reading 'sub')");
+      if (clerk.down) return { isAuthenticated: false, reason: "unexpected-error", message: "Clerk unreachable", toAuth: () => null };
       const ok = clerk.accepted.has(token);
       return {
         isAuthenticated: ok,
         reason: "token-invalid",
         message: "",
-        toAuth: () => ({ isAuthenticated: ok, tokenType: "oauth_token", clientId: "client_1", scopes: ["profile"], userId: "user_1" }),
+        toAuth: () => ({ isAuthenticated: ok, tokenType: "oauth_token", clientId: "client_1", scopes: ["profile"], userId: clerk.toAuthUser(token) }),
       };
     },
   }),
@@ -113,7 +124,9 @@ describe("verified OAuth tokens are remembered for a minute", () => {
     process.env.CLERK_SECRET_KEY = "sk_test_x";
     clerk.accepted = new Set(["oat_good"]);
     clerk.asked = [];
+    clerk.cookies = [];
     clerk.down = false;
+    clerk.toAuthUser = () => "user_1";
     resetVerifiedTokens();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -150,10 +163,66 @@ describe("verified OAuth tokens are remembered for a minute", () => {
     clerk.accepted.add("oat_bad");
     expect(await verifyRequestAuth(oauth("oat_bad"), "oat_bad")).toBeDefined();
 
+    // Clerk down: the token could not be checked, so ClerkBusy (503); the next request asks again.
     clerk.down = true;
-    expect(await verifyRequestAuth(oauth("oat_other"), "oat_other")).toBeUndefined();
+    await expect(verifyRequestAuth(oauth("oat_other"), "oat_other")).rejects.toBeInstanceOf(ClerkBusy);
     clerk.down = false;
     expect(await verifyRequestAuth(oauth("oat_other"), "oat_other")).toBeUndefined();
     expect(clerk.asked).toEqual(["oat_bad", "oat_bad", "oat_other", "oat_other"]);
+  });
+
+  it("sends Clerk the token alone, and answers a token Clerk cannot parse with 401, not a pause for everyone", async () => {
+    const withCookie = new Request("http://localhost/api/mcp", { headers: { authorization: "Bearer unparsable", cookie: "__session=e30.bnVsbA.AA" } });
+    expect(await verifyRequestAuth(withCookie, "unparsable")).toBeUndefined();
+    expect(clerk.cookies).toEqual([""]);
+    expect(await verifyRequestAuth(oauth("oat_good"), "oat_good")).toBeDefined();
+  });
+
+  it("stops asking Clerk for an address whose tokens it rejected too often; valid tokens never count", async () => {
+    const from = (token: string, ip: string) =>
+      new Request("http://localhost/api/mcp", { headers: { authorization: `Bearer ${token}`, "cf-connecting-ip": ip } });
+    clerk.accepted = new Set(Array.from({ length: ADDRESS_BURST + 5 }, (_, i) => `oat_user${i}`));
+    // Many users behind one address (claude.ai), each with a valid token: all get in.
+    for (let i = 0; i < ADDRESS_BURST + 5; i++) expect(await verifyRequestAuth(from(`oat_user${i}`, "160.79.104.10"), `oat_user${i}`)).toBeDefined();
+    // Random tokens from another address: asked until its burst is spent, then not.
+    for (let i = 0; i < ADDRESS_BURST; i++) await verifyRequestAuth(from(`oat_random${i}`, "203.0.113.1"), `oat_random${i}`);
+    const asked = clerk.asked.length;
+    // Refused with ClerkBusy (the route answers 503 and the client keeps its token), not as an invalid token.
+    await expect(verifyRequestAuth(from("oat_random_more", "203.0.113.1"), "oat_random_more")).rejects.toBeInstanceOf(ClerkBusy);
+    expect(clerk.asked).toHaveLength(asked);
+    // The shared address keeps its budget.
+    expect(await verifyRequestAuth(from("oat_x", "160.79.104.10"), "oat_x")).toBeUndefined();
+    expect(clerk.asked).toHaveLength(asked + 1);
+  });
+
+  it("asks Clerk again about a known token once it is past the minute, and forgets it when Clerk rejects it", async () => {
+    vi.useFakeTimers();
+    const from = (token: string) => new Request("http://localhost/api/mcp", { headers: { authorization: `Bearer ${token}`, "cf-connecting-ip": "203.0.113.30" } });
+    clerk.accepted.add("oat_revoked");
+    expect(await verifyRequestAuth(from("oat_revoked"), "oat_revoked")).toBeDefined();
+    clerk.accepted.delete("oat_revoked");
+    vi.advanceTimersByTime(61_000);
+    expect(await verifyRequestAuth(from("oat_revoked"), "oat_revoked")).toBeUndefined();
+    // Now unknown: spending the address's burst on it ends in ClerkBusy like any random token.
+    for (let i = 0; i < ADDRESS_BURST; i++) await verifyRequestAuth(from("oat_revoked"), "oat_revoked");
+    await expect(verifyRequestAuth(from("oat_revoked"), "oat_revoked")).rejects.toBeInstanceOf(ClerkBusy);
+  });
+
+  it("asks Clerk once for the same token checked by several requests at the same time", async () => {
+    clerk.accepted.add("oat_parallel");
+    const results = await Promise.all(Array.from({ length: 5 }, () => verifyRequestAuth(oauth("oat_parallel"), "oat_parallel")));
+    expect(results.every(Boolean)).toBe(true);
+    expect(clerk.asked.filter((t) => t === "oat_parallel")).toHaveLength(1);
+  });
+
+  it("does not hold Clerk's own failures against an address it trusts", async () => {
+    const from = (token: string) => new Request("http://localhost/api/mcp", { headers: { authorization: `Bearer ${token}`, "cf-connecting-ip": "160.79.104.11" } });
+    clerk.toAuthUser = (token: string) => `user_${token}`;
+    clerk.accepted = new Set(["oat_a", "oat_b", "oat_c", "oat_good"]);
+    for (const token of ["oat_a", "oat_b", "oat_c"]) await verifyRequestAuth(from(token), token);
+    clerk.down = true;
+    for (let i = 0; i < ADDRESS_BURST + 5; i++) await verifyRequestAuth(from(`oat_during_outage${i}`), `oat_during_outage${i}`).catch(() => undefined);
+    clerk.down = false;
+    expect(await verifyRequestAuth(from("oat_good"), "oat_good")).toBeDefined();
   });
 });

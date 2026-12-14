@@ -5,13 +5,13 @@ import { requireAdmin } from "@/src/admin/server";
 import { UPSTREAM_DAYS, systemSnapshot, type SystemSnapshot, type UpstreamRow } from "@/src/admin/system";
 import { loadDailyLimit, type LoadedDailyLimit } from "@/src/admin/daily-limit";
 import { DEFAULT_DAILY_CALL_LIMIT } from "@/src/mcp/daily-limit";
-import { formatCount, plural } from "../../_zdroje/format";
+import { formatCount, plural } from "@/app/_zdroje/format";
 import { AdminTabs } from "../_tabs";
 import { DailyLimitField } from "./limit-field";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Systém · Správa · Dawmain", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Systém – Správa – Dawmain", robots: { index: false, follow: false } };
 
 /**
  * The Systém tab of the admin area: how long this web process has been up,
@@ -124,7 +124,7 @@ function System({ data }: { data: SystemSnapshot }) {
             <dt>Prostředí</dt>
             <dd>
               {server.environment}
-              {server.region ? ` · ${server.region}` : ""}
+              {server.region ? `, ${server.region}` : ""}
             </dd>
             <dt>Hostitel</dt>
             <dd>{server.hostname}</dd>
@@ -152,7 +152,7 @@ function System({ data }: { data: SystemSnapshot }) {
               name="Zrcadlo judikatury"
               size={mirrorBytes}
               share={(mirrorBytes ?? 0) / biggest}
-              note={mirror.problem ?? `NS, NSS, ÚS a obecné soudy · ${formatCount(decisions)} rozhodnutí`}
+              note={mirror.problem ?? `NS, NSS, ÚS a obecné soudy, ${formatCount(decisions)} rozhodnutí`}
             />
             <DbRow
               name="Vlastní soubory"
@@ -160,7 +160,7 @@ function System({ data }: { data: SystemSnapshot }) {
               share={(files?.dbBytes ?? 0) / biggest}
               note={
                 files
-                  ? `${formatCount(files.libraries)} ${plural(files.libraries, "knihovna", "knihovny", "knihoven")} · ${formatCount(files.documents)} dokumentů · ${formatCount(files.pages)} stran · i texty webu`
+                  ? `${formatCount(files.libraries)} ${plural(files.libraries, "knihovna", "knihovny", "knihoven")}, ${formatCount(files.documents)} dokumentů, ${formatCount(files.pages)} stran, i texty webu`
                   : "Databáze není dostupná (nebo není nastavená)."
               }
             />
@@ -196,7 +196,7 @@ function System({ data }: { data: SystemSnapshot }) {
                       <td className="adm-dim">{day(s?.newestDecidedOn)}</td>
                       <td className="adm-dim">
                         {when(s?.lastRun?.finishedAt)}
-                        {s?.lastRun?.error ? <span className="zd-error"> · {s.lastRun.error}</span> : null}
+                        {s?.lastRun?.error ? <span className="zd-error">, {s.lastRun.error}</span> : null}
                       </td>
                     </tr>
                   );
@@ -281,11 +281,11 @@ function Upstream({ rows }: { rows: UpstreamRow[] | null }) {
             <thead>
               <tr>
                 <th>Zdroj</th>
-                <th className="r" title="Kolik dotazů na zdroj smí být otevřených najednou">Limit</th>
+                <th className="r" title="Kolik dotazů na zdroj smí být otevřených najednou; za tečkou nejmenší rozestup mezi začátky dvou dotazů">Limit</th>
                 <th className="r" title="Nejvíc dotazů otevřených najednou">Max. souběžně</th>
                 <th className="r">Dotazů</th>
                 <th className="r" title="Zdroj nás odmítl: HTTP 429 (příliš mnoho dotazů) a 403 (zakázáno)">429 / 403</th>
-                <th className="r" title="HTTP 5xx, vypršený čas, chyba spojení">5xx · čas · síť</th>
+                <th className="r" title="HTTP 5xx, vypršený čas, chyba spojení">5xx / čas / síť</th>
                 <th className="r" title="Průměrná odezva; 95 % dotazů doběhlo pod hranici">Průměr / p95</th>
                 <th className="r" title="Dotazy, které čekaly na volný slot, a průměrné čekání">Ve frontě</th>
                 <th className="r" title="Fronta se nepohnula 20 s, dotaz jsme vůbec neposlali">Odmítnuto námi</th>
@@ -298,23 +298,26 @@ function Upstream({ rows }: { rows: UpstreamRow[] | null }) {
                   <tr key={r.source}>
                     <td>
                       {r.source}
-                      {r.lastRefusalDay ? <span className="zd-error"> · naposledy odmítl {day(r.lastRefusalDay)}</span> : null}
+                      {r.lastRefusalDay ? <span className="zd-error">, naposledy odmítl {day(r.lastRefusalDay)}</span> : null}
                     </td>
-                    <td className="r adm-mono">{r.limit ?? "—"}</td>
+                    <td className="r adm-mono">
+                      {r.limit ?? "—"}
+                      {r.minIntervalMs ? <span className="adm-dim"> / {r.minIntervalMs} ms</span> : null}
+                    </td>
                     <td className="r adm-mono">{formatCount(r.maxInflight)}</td>
                     <td className="r adm-mono">{formatCount(r.requests)}</td>
                     <td className={`r adm-mono${refused ? " zd-error" : ""}`}>
                       {formatCount(r.http429)} / {formatCount(r.http403)}
                     </td>
                     <td className="r adm-mono">
-                      {formatCount(r.http5xx)} · {formatCount(r.timeouts)} · {formatCount(r.network)}
+                      {formatCount(r.http5xx)} / {formatCount(r.timeouts)} / {formatCount(r.network)}
                     </td>
                     <td className="r adm-mono">
                       {ms(r.avgMs)} / {r.p95UnderMs === null ? (r.requests ? "> 10 s" : "—") : `< ${ms(r.p95UnderMs)}`}
                     </td>
                     <td className="r adm-mono">
                       {formatCount(r.queued)}
-                      {r.queued ? <span className="adm-dim"> · {ms(r.avgQueueMs)}</span> : null}
+                      {r.queued ? <span className="adm-dim"> / {ms(r.avgQueueMs)}</span> : null}
                     </td>
                     <td className={`r adm-mono${r.busy ? " zd-error" : ""}`}>{formatCount(r.busy)}</td>
                   </tr>
@@ -324,9 +327,10 @@ function Upstream({ rows }: { rows: UpstreamRow[] | null }) {
           </table>
         </div>
       )}
-      <p className="muted" style={{ margin: "12px 0 0", fontSize: 13 }}>
-        Jen počty ze skutečného provozu, žádné dotazy navíc. Limity zatím nejsou nastavené, jen se měří: „Max. souběžně“ ukazuje, kolik dotazů
-        zdroj dostal najednou, a 429 / 403, jestli se někdy bránil. Limit by se nastavil v kódu (<code>src/sources/shared/limits.ts</code>).
+      <p className="adm-note">
+        Jen počty ze skutečného provozu, žádné dotazy navíc. „Max. souběžně“ ukazuje, kolik dotazů zdroj dostal najednou, a 429 / 403, jestli
+        se někdy bránil. Limit má zatím jen e-Sbírka (počet otevřených dotazů a rozestup mezi nimi); nastavuje se v kódu (
+        <code>src/sources/shared/limits.ts</code>).
       </p>
     </section>
   );
@@ -339,7 +343,7 @@ function Limits({ limit }: { limit: LoadedDailyLimit }) {
         <h2>Omezení</h2>
       </div>
       <DailyLimitField own={limit.own} defaultLimit={DEFAULT_DAILY_CALL_LIMIT} available={limit.available} />
-      <p className="muted" style={{ margin: "12px 0 0", fontSize: 13 }}>
+      <p className="adm-note">
         Nejvyšší počet volání nástrojů, který jeden účet za den provede (den se počítá v UTC, všechny nástroje dohromady kromě dawmain_ping a
         dawmain_guide). Sdíleného přístupového kódu se limit netýká. Uživatelům se číslo nikde neukazuje; po vyčerpání dostanou jen odmítnutí do
         dalšího dne.

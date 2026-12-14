@@ -42,7 +42,6 @@ vi.mock("@clerk/nextjs", () => ({
 
 const store = await import("@/app/_zdroje/store");
 const { ZdrojeModals } = await import("@/app/_zdroje/modals");
-const { AccountControl } = await import("@/app/_zdroje/account");
 const { ZoteroPanel, STAV_BANNER, PRIPOJENO_READ, bannerText } = await import("@/app/zotero/zotero-page");
 
 /** URLs the router saw (Next's applyUrlFromHistoryPushReplace), with the call that carried them. */
@@ -250,34 +249,6 @@ describe("?zotero=1 leads to the /zotero page", () => {
     store.dropZoteroStav();
     expect(routed).toHaveLength(1);
   });
-
-  it("the account menu leads to Vlastní soubory and Zotero, before Spravovat účet, as links", async () => {
-    store.setAuth("signed_in");
-    await act(async () => root.render(createElement(AccountControl, { zotero: true })));
-    await act(async () => host.querySelector<HTMLButtonElement>(".zd-avatar-button")!.click());
-    const items = [...host.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim());
-    expect(items.slice(0, 3)).toEqual(["Vlastní soubory", "Zotero", "Spravovat účet"]);
-    const files = [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent?.trim() === "Vlastní soubory")!;
-    expect(files.getAttribute("href")).toBe("/soubory");
-    const zotero = [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent?.trim() === "Zotero")!;
-    expect(zotero.getAttribute("href")).toBe("/zotero");
-    await act(async () => zotero.click());
-    // The menu closed behind it.
-    expect(host.querySelector('[role="menu"]')).toBeNull();
-    store.setAuth("loading");
-  });
-});
-
-describe("account menu without Zotero configured", () => {
-  it("offers no Zotero item (the deployment cannot connect one)", async () => {
-    store.setAuth("signed_in");
-    await act(async () => root.render(createElement(AccountControl)));
-    await act(async () => host.querySelector<HTMLButtonElement>(".zd-avatar-button")!.click());
-    const items = [...host.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim());
-    expect(items).toContain("Spravovat účet");
-    expect(items).not.toContain("Zotero");
-    store.setAuth("loading");
-  });
 });
 
 describe("page states (GET /api/zotero/status)", () => {
@@ -372,10 +343,10 @@ describe("page states (GET /api/zotero/status)", () => {
     await renderModal();
     const t = text();
     expect(host.querySelector(".zp-badge")?.textContent).toBe("Připojeno");
-    expect(t).toContain("Účet jnovakova · čtení a ukládání");
+    expect(t).toContain("Účet jnovakova, čtení a ukládání");
     // Beside the heading: who, the mode, since when. Above the list: how many are on and their items.
     expect(t).toContain("připojeno od 12. 9. 2026");
-    expect(norm(host.querySelector(".zp-sum")?.textContent)).toBe("zapnuto 2 z 3 · 1 203 položek");
+    expect(norm(host.querySelector(".zp-sum")?.textContent)).toBe("zapnuto 2 z 3, 1 203 položek");
     for (const gone of ["Odpojení", "Co klíč smí", "zotero.org/settings/keys"]) expect(t, gone).not.toContain(gone);
     expect(t).toContain("Asistent může i rovnou do Zotera ukládat nalezené dokumenty. Změnit to jde opětovným připojením.");
     expect(t).toContain("Dawmain zapomene klíč ke knihovně. Ve vašem Zoteru se nic nesmaže.");
@@ -402,7 +373,7 @@ describe("page states (GET /api/zotero/status)", () => {
   it("connected read-only: „jen čtení“", async () => {
     status = { code: 200, body: CONNECTED_READ };
     await renderModal();
-    expect(text()).toContain("Účet jnovakova · jen čtení");
+    expect(text()).toContain("Účet jnovakova, jen čtení");
     expect(text()).toContain("Asistent v knihovně hledá a čte. Nic v ní nezapíše, nezmění ani nesmaže. Změnit to jde opětovným připojením.");
   });
 
@@ -482,7 +453,7 @@ describe("page states (GET /api/zotero/status)", () => {
     status = { code: 200, body: { ...NOT_CONNECTED, revoked: { username: "jnovakova", revokedAt: "2026-09-20T08:00:00Z" } } };
     await renderModal();
     expect(host.querySelector("h3")?.textContent).toBe("Klíč přestal platit");
-    expect(text()).toContain("Zotero jnovakova · neplatí od 20. 9. 2026");
+    expect(text()).toContain("Zotero jnovakova, neplatí od 20. 9. 2026");
     expect(text()).toContain("Klíč přestal platit (smazali jste ho v Zoteru?). Připojte Zotero znovu.");
     expect(host.querySelector('.zd-zotero-mark[data-tone="bad"]')).not.toBeNull();
     // Only Připojit znovu: no Připojit Zotero, no old-keys link, no Odpojit.
@@ -626,9 +597,9 @@ describe("Knihovny a skupiny (/api/zotero/libraries)", () => {
     await renderModal();
     expect(text()).toContain("Asistent hledá jen v zapnutých. Vypnutím se v Zoteru nic nesmaže, jen ji Dawmain přestane používat.");
     expect(rows()).toEqual([
-      { name: "Moje knihovna", sub: "osobní knihovna · 1 200 položek · sem asistent ukládá nové položky", on: "true", disabled: false },
-      { name: "Katedra obchodního práva", sub: "skupina · 3 položky · jen čtení", on: "true", disabled: false },
-      { name: "Seminář", sub: "skupina · jen čtení", on: "false", disabled: false },
+      { name: "Moje knihovna", sub: "osobní knihovna, 1 200 položek, sem asistent ukládá nové položky", on: "true", disabled: false },
+      { name: "Katedra obchodního práva", sub: "skupina, 3 položky, jen čtení", on: "true", disabled: false },
+      { name: "Seminář", sub: "skupina, jen čtení", on: "false", disabled: false },
     ]);
     // No select of a save target: zotero_save writes to the personal library only.
     expect(host.querySelector("select")).toBeNull();
@@ -638,7 +609,7 @@ describe("Knihovny a skupiny (/api/zotero/libraries)", () => {
     status = { code: 200, body: CONNECTED_READ };
     libraries = { code: 200, body: { ...LIBRARIES, mode: "read" } };
     await renderModal();
-    expect(rows()[0].sub).toBe("osobní knihovna · 1 200 položek");
+    expect(rows()[0].sub).toBe("osobní knihovna, 1 200 položek");
   });
 
   it("a switch posts { library, on } and shows the answer; the last one on cannot be switched off", async () => {

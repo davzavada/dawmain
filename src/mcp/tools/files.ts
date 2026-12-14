@@ -46,7 +46,7 @@ import { libraryHandle, readScope, safeLibraryName, type Scope } from "@/src/fil
 import { buildTsQuery, MAX_QUERY_CHARS } from "@/src/files/text/analyze";
 import { DOC_TYPES, DOC_TYPE_LABELS, type AnchorLabel, type DocType, type PageLabelSource } from "@/src/files/types";
 import { SourceError, toToolError, type SourceErrorKind } from "@/src/sources/shared/errors";
-import { DOC_PAGE_CHARS, interleave, uniqueQueries } from "@/src/sources/shared/text";
+import { DOC_PAGE_CHARS, interleave, parseInput, uniqueQueries } from "@/src/sources/shared/text";
 import { caseNumberKeys, czechDate, formatCount, hintArg, officialTextLines, toolCall } from "./private-text";
 import { PRIVATE_READ_ONLY, rangeContinuationHint } from "./shared";
 import { failureLines, runVariants } from "./variants";
@@ -1507,12 +1507,13 @@ function resolveSectionArg(r: ReadCtx, input: string, rest: Array<string | null>
 
 /** "14" or "14–16" → from, to labels. Pure. */
 export function parseMnRange(input: string): { from: string; to: string } | null {
-  const m = /^\s*(\d{1,4}[a-z]?)\s*(?:[-–—]\s*(\d{1,4}[a-z]?))?\s*$/i.exec(input);
+  const m = /^\s*(\d{1,4}[a-z]?)\s*(?:[-–—]\s*(\d{1,4}[a-z]?))?\s*$/i.exec(parseInput(input));
   return m ? { from: m[1].toLowerCase(), to: (m[2] ?? m[1]).toLowerCase() } : null;
 }
 
 /** "245", "245#2" (second page labelled 245), "245–250" → page(s). Pure. */
-export function resolvePages(pages: readonly PageLite[], input: string): { from: PageLite; to: PageLite; single: boolean } | null {
+export function resolvePages(pages: readonly PageLite[], raw: string): { from: PageLite; to: PageLite; single: boolean } | null {
+  const input = parseInput(raw);
   const pick = (label: string): PageLite | null => {
     const m = /^(.+?)(?:#(\d{1,2}))?$/.exec(label.trim());
     if (!m) return null;

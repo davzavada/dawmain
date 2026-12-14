@@ -1,0 +1,24 @@
+{
+ "captured": "2026-12-01",
+ "requests": [
+  {
+   "url": "https://www.ustavnysud.sk/o/v1/dms/details",
+   "body": {
+    "docId": "00000000-0000-0000-0000-000000000000",
+    "docType": "USSR_DECISION_MK"
+   },
+   "status": 204,
+   "response": ""
+  },
+  {
+   "url": "https://www.ustavnysud.sk/o/v1/dms/content",
+   "body": {
+    "highlightText": "",
+    "documentId": "00000000-0000-0000-0000-000000000000",
+    "docType": "USSR_DECISION_MK"
+   },
+   "status": 204,
+   "response": ""
+  }
+ ]
+}

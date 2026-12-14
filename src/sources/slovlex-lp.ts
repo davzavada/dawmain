@@ -2,6 +2,7 @@ import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 import { DOCUMENT_TTL_MS, SEARCH_TTL_MS, TtlCache, memoKey } from "./shared/cache";
 import { callDeadline } from "./shared/clock";
+import { parseInput } from "./shared/text";
 import { PDF_PAGES_PER_CALL, extractDocument, type DocumentConverters, type ExtractedDocument } from "./shared/documents";
 import { SLOVLEX_GATEWAY, SLOVLEX_LP, SLOVLEX_WEB, actIri, parseActCitation, slovlexJson } from "./slovlex-base";
 
@@ -89,7 +90,7 @@ export function lpDownloadUrl(documentId: string): string {
 
 /** "LP/2025/300", "LPEU/2026/583", "2025/300", "lp 2025/300" → parts; anything else → null. Pure. */
 export function parseLpNumber(input: string): { prefix: string | null; year: number; number: number } | null {
-  const m = /^\s*(?:(LPEU|LP)\s*[/ ]\s*)?(\d{4})\s*\/\s*(\d+)\s*$/i.exec(input);
+  const m = /^\s*(?:(LPEU|LP)\s*[/ ]\s*)?(\d{4})\s*\/\s*(\d+)\s*$/i.exec(parseInput(input));
   if (!m) return null;
   return { prefix: m[1] ? m[1].toUpperCase() : null, year: Number(m[2]), number: Number(m[3]) };
 }

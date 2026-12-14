@@ -3,11 +3,12 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/src/mirror/db/client";
 import { gunzipSync } from "node:zlib";
-import { dequeue, enqueue, finishRun, idsWithText, saveDecision, startRun, writeRaw } from "@/src/mirror/db/store";
-import { mirrorStatus } from "@/src/mirror/status";
+import { dequeue, enqueue, finishRun, idsWithText, saveDecision, startRun, updateRun, writeRaw } from "@/src/mirror/db/store";
+import { formatStatus, mirrorStatus } from "@/src/mirror/status";
 import { reindexSource } from "@/src/mirror/reindex";
 import { backfillCitations } from "@/src/mirror/citations";
 import type { DecisionRecord } from "@/src/mirror/types";
+import { DATE_FROM_TEXT_FLAG, datesFromText, signatureDate } from "@/src/mirror/signed-date";
 
 /** The crawler's writes against the real schema (PGlite). */
 
@@ -283,6 +284,18 @@ describe("fetch_queue and runs", () => {
     expect((await pg.query("SELECT 1 FROM mirror.fetch_queue")).rows).toHaveLength(0);
   });
 
+  it("a decision that has failed dozens of times still gets its next try — a week on, never 'interval out of range'", async () => {
+    await enqueue(db, "us", "9-9-26_1", "decision", "carries no case number nor ECLI");
+    // The state two NSS rows had reached on production: 2^32 hours overflowed the interval before least() applied.
+    await pg.query("UPDATE mirror.fetch_queue SET attempts = 32 WHERE source_id = '9-9-26_1'");
+    await enqueue(db, "us", "9-9-26_1", "decision", "carries no case number nor ECLI");
+    const { rows } = await pg.query<{ attempts: number; days: number }>(
+      "SELECT attempts, round(extract(epoch FROM next_try_at - now()) / 86400)::int AS days FROM mirror.fetch_queue WHERE source_id = '9-9-26_1'",
+    );
+    expect(rows[0]).toEqual({ attempts: 33, days: 7 });
+    await dequeue(db, "us", "9-9-26_1");
+  });
+
   it("reports per-source status with the last run", async () => {
     await enqueue(db, "us", "3-9-26_1", "text", "empty body");
     const id = await startRun(db, "us", "backfill");
@@ -292,6 +305,73 @@ describe("fetch_queue and runs", () => {
     expect(us).toMatchObject({ decisions: 4, withText: 3, withoutText: 1, shortText: 1, withLegalSentence: 1, withDissent: 2, dissents: 3, images: 2, queued: 1 });
     expect(us.types).toEqual({ usneseni: 2, nalez: 2 });
     expect(us.lastRun).toMatchObject({ mode: "backfill", fetched: 3, changed: 2, failed: 1, error: null });
-    expect(status.sources.find((s) => s.source === "ns")).toMatchObject({ decisions: 0, lastRun: null });
+    expect(us.lastRun?.gaps).toEqual([]);
+    expect(status.sources.find((s) => s.source === "ns")).toMatchObject({ decisions: 0, lastRun: null, lastGapRun: null });
+  });
+
+  it("keeps the listing gaps of a run and shows them in the status", async () => {
+    const gaps = [{ unit: "2024-03-12", reason: "38 řádků z 40 (nejde dál dělit)" }];
+    const withGaps = await startRun(db, "nss", "backfill");
+    await updateRun(db, withGaps, { fetched: 1, changed: 1, failed: 0, gaps });
+    let nss = (await mirrorStatus(db)).sources.find((s) => s.source === "nss")!;
+    expect(nss.lastRun?.gaps).toEqual(gaps);
+    expect(nss.lastGapRun).toBeNull(); // the run with gaps is the last one: said once
+    await finishRun(db, withGaps, { fetched: 2, changed: 2, failed: 0, gaps }, null);
+
+    // A later clean run does not hide them.
+    await pg.query("UPDATE mirror.sync_run SET started_at = now() - interval '1 hour' WHERE id = $1", [withGaps]);
+    await finishRun(db, await startRun(db, "nss", "sync"), { fetched: 5, changed: 0, failed: 0 }, null);
+    const status = await mirrorStatus(db);
+    nss = status.sources.find((s) => s.source === "nss")!;
+    expect(nss.lastRun).toMatchObject({ mode: "sync", gaps: [] });
+    expect(nss.lastGapRun).toMatchObject({ mode: "backfill", gaps });
+    expect(formatStatus(status)).toContain("nss: MEZERY VE VÝČTU běhu backfill");
+    expect(formatStatus(status)).toContain("2024-03-12 — 38 řádků z 40");
+  });
+});
+
+describe("a decision the source gave no date", () => {
+  const signed = "Dovolání se odmítá. Poučení: Proti tomuto rozhodnutí není opravný prostředek přípustný.\nV Brně dne 27. listopadu 2009\nJUDr. Zdeněk Des, v. r.";
+
+  it("takes the date its text was signed, flagged, and filters by it", async () => {
+    await saveDecision(db, record({ source: "ns", sourceId: "SIGNED1", decidedOn: null, caseNumber: "23 Cdo 3884/2007", text: { body: signed, source: "ns:websearch" } }));
+    const { rows } = await pg.query<{ decided_on: string; source_flags: string[]; text_date: string }>(
+      `SELECT d.decided_on::text, d.source_flags, t.decided_on::text AS text_date FROM mirror.decision d JOIN mirror.decision_text t ON t.decision_id = d.id WHERE d.source_id = 'SIGNED1'`,
+    );
+    expect(rows[0]).toEqual({ decided_on: "2009-11-27", source_flags: [DATE_FROM_TEXT_FLAG], text_date: "2009-11-27" });
+  });
+
+  it("`mirror dates` fills the decisions stored before, and counts without writing on a dry run", async () => {
+    await saveDecision(db, record({ source: "ns", sourceId: "SIGNED2", decidedOn: null, text: { body: "Text.", source: "ns:websearch" } }));
+    await pg.query(`UPDATE mirror.decision_text t SET body = $1 FROM mirror.decision d WHERE d.id = t.decision_id AND d.source_id = 'SIGNED2'`, [
+      "Usnesení. V Brně dne 30. 5. 2022 Mgr. Jiří Němec předseda senátu",
+    ]);
+    const dry = { fetched: 0, changed: 0, failed: 0 };
+    await datesFromText({ db, log: () => undefined }, "ns", dry, { dryRun: true });
+    expect(dry).toMatchObject({ fetched: 1, changed: 0 });
+    const counts = { fetched: 0, changed: 0, failed: 0 };
+    await datesFromText({ db, log: () => undefined }, "ns", counts);
+    expect(counts).toMatchObject({ fetched: 1, changed: 1 });
+    const { rows } = await pg.query<{ decided_on: string; text_date: string }>(
+      `SELECT d.decided_on::text, t.decided_on::text AS text_date FROM mirror.decision d JOIN mirror.decision_text t ON t.decision_id = d.id WHERE d.source_id = 'SIGNED2'`,
+    );
+    expect(rows[0]).toEqual({ decided_on: "2022-05-30", text_date: "2022-05-30" });
+  });
+});
+
+describe("signatureDate", () => {
+  it("reads the place-and-date line that ends a decision", () => {
+    expect(signatureDate("… V Brně dne 25. září 2007 Předseda senátu: JUDr. J. P.")).toBe("2007-09-25");
+    expect(signatureDate("… přípustný. V Brně dne 30. 5. 2022 Mgr. Jiří Němec")).toBe("2022-05-30");
+    expect(signatureDate("… V Brně 31. května 2022 JUDr. Karel Šimka předseda senátu")).toBe("2022-05-31");
+    expect(signatureDate("… V Ústí nad Labem dne 6. prosince 2005")).toBe("2005-12-06");
+  });
+  it("takes the last one: a date the text quotes stands before the signature", () => {
+    expect(signatureDate("Rozsudek (V Praze dne 15. února 2007) se zrušuje. Poučení … V Brně dne 27. listopadu 2009")).toBe("2009-11-27");
+  });
+  it("no signature, an impossible or future date: no date", () => {
+    expect(signatureDate("jméno FO datum tituly před jménem jméno FO v. r. samosoudkyně")).toBeNull();
+    expect(signatureDate("V Brně dne 30. února 2009")).toBeNull();
+    expect(signatureDate("V Brně dne 1. 1. 2999", "2026-12-13")).toBeNull();
   });
 });
