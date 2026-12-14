@@ -997,6 +997,16 @@ that number small; they do not replace the reading.
 user's own documents are read in parts: `files_get_document` with the outline first,
 then the `section`, `mn` or `footnote` you cite — never cover to cover.
 
+**A provision is not the whole rule.** Who and what it applies to is often said
+elsewhere in the same act: the common provisions that close its část, hlava or díl
+(„platí ustanovení této hlavy o znalci též pro znaleckou kancelář“), the definitions
+at the act's head, exceptions, transitional provisions. `esbirka_get_text` puts a
+SHORT act whole under the section you asked for — read it before you conclude. For a
+longer act it says where the section sits (the unit, its first and last §): when the
+question is the provision's scope, read where that unit opens and closes and the
+act's general and common provisions. Never argue by analogy or a contrario for what
+the act says outright.
+
 **Before the memo: a reading check.** Go through what you will cite. Every decision
 read page 1 to M in this conversation; every provision read with `esbirka_get_text`
 (`section`, and `date` for past facts); every důvodová zpráva or EU text you quote read

@@ -545,6 +545,121 @@ export async function getActText(staleUrl: string, page: number): Promise<ActTex
   throw new SourceError(SOURCE, "PARSE_DRIFT", `e-Sbírka returned no text pages for ${staleUrl}.`, "Run dawmain_probe_sources.");
 }
 
+// ---------- the act around one section ----------
+
+/**
+ * How much act there is around a section. A section read alone hides the
+ * provisions that govern it from elsewhere in the same act: asked whether
+ * § 44 of vyhláška 503/2020 binds a znalecká kancelář, a model read §§ 44–46
+ * and argued from the statute, while § 61 — closing the same hlava — says so
+ * in one sentence. So a short act travels whole with its section, and a
+ * longer one says how long it is.
+ */
+export interface ActExtent {
+  /** The whole act, when it fits one text page (DOC_PAGE_CHARS) — else null. */
+  whole: string | null;
+  /** Characters of the whole act; null when e-Sbírka serves it in several fragment pages (not read just to count). */
+  chars: number | null;
+  /** Text pages of the whole-act read; null with `chars`. */
+  textPages: number | null;
+  /** e-Sbírka's own fragment pages (~1 000 fragments each). */
+  fragmentPages: number;
+}
+
+const extentCache = new TtlCache<ActExtent>(DOCUMENT_TTL_MS, 60);
+
+/** Costs no request after a section scan — fragment page 0 is cached by it. */
+export async function getActExtent(staleUrl: string): Promise<ActExtent> {
+  return extentCache.through(memoKey("esbirka-extent", [staleUrl]), async () => {
+    const first = await getFragmentsPage(staleUrl, 0);
+    const fragmentPages = Math.max(1, first.totalPages);
+    if (fragmentPages > 1) return { whole: null, chars: null, textPages: null, fragmentPages };
+    const chunks = chunkFragments(renderFragments(first.fragments));
+    const chars = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    return { whole: chunks.length === 1 ? chunks[0] : null, chars, textPages: chunks.length, fragmentPages };
+  });
+}
+
+/** Where a § sits in its act, read from the fragments' structural paths (eli). */
+export interface SectionPlace {
+  /** The units the § sits in, outermost first: "část 2, hlava 4". */
+  path: string;
+  /** The innermost unit, alone: "hlava 4". */
+  unit: string;
+  /** That unit's heading ("ZNALECKÝ POSUDEK"), when the pages read hold it. */
+  heading?: string;
+  /** Its first and last §, each only when the pages read show where the unit begins / ends. */
+  first?: string;
+  last?: string;
+}
+
+const UNIT_NAMES: Record<string, string> = { cast: "část", hlava: "hlava", dil: "díl", oddil: "oddíl", pododdil: "pododdíl" };
+
+/**
+ * The place of the § whose first fragment is `fragments[hit]`. `fragments`
+ * are the consecutive fragment pages read around it; `opensAct` / `closesAct`
+ * say whether they reach the act's first / last fragment — a unit touching an
+ * edge that is not the act's own may go on beyond it, so that bound stays
+ * unnamed. Null for a § outside any část/hlava/díl/oddíl. Pure — unit-tested.
+ */
+export function sectionPlace(fragments: EsbirkaFragment[], hit: number, opensAct: boolean, closesAct: boolean): SectionPlace | null {
+  const segments = fragments[hit]?.eli?.split("/");
+  if (!segments) return null;
+  const at = segments.indexOf("dokument");
+  const par = segments.findIndex((segment) => segment.startsWith("par_"));
+  if (at === -1 || par === -1) return null;
+  const units: string[] = [];
+  let depth = par;
+  for (let i = at + 2; i < par; i++) {
+    const match = /^(cast|hlava|dil|oddil|pododdil)_(\w+)$/.exec(segments[i]);
+    if (!match) {
+      // An annex or another container between the units and the §: not a place to name.
+      return null;
+    }
+    units.push(`${UNIT_NAMES[match[1]]} ${match[2]}`);
+    depth = i + 1;
+  }
+  if (!units.length) return null;
+  const prefix = segments.slice(0, depth).join("/");
+  const within = (fragment: EsbirkaFragment) => fragment.eli === prefix || Boolean(fragment.eli?.startsWith(`${prefix}/`));
+  let firstAt = -1;
+  let lastAt = -1;
+  let own = -1;
+  let firstSection: string | undefined;
+  let lastSection: string | undefined;
+  fragments.forEach((fragment, i) => {
+    if (!within(fragment)) return;
+    if (firstAt === -1) firstAt = i;
+    lastAt = i;
+    if (fragment.eli === prefix && own === -1) own = i;
+    if (fragment.kodTypuFragmentu === "Paragraf") {
+      const cited = fragment.zkracenaCitace ? CITED_SECTION_RE.exec(fragment.zkracenaCitace) : null;
+      if (cited) {
+        const label = `§ ${Number(cited[1])}${cited[2].toLowerCase()}`;
+        firstSection ??= label;
+        lastSection = label;
+      }
+    }
+  });
+  const place: SectionPlace = { path: units.join(", "), unit: units[units.length - 1] };
+  if (own !== -1) {
+    const cite = fragments[own].zkracenaCitace;
+    const heading = fragments.find(
+      (fragment, i) =>
+        i > own &&
+        i <= lastAt &&
+        fragment.kodTypuFragmentu === "Nadpis_pod" &&
+        fragment.zkracenaCitace === cite &&
+        fragment.eli?.slice(0, fragment.eli.lastIndexOf("/")) === prefix,
+    );
+    if (heading?.text) place.heading = heading.text;
+  }
+  // The unit's own opening fragment marks its start; otherwise something of another unit must precede it.
+  if (firstSection && (own !== -1 || firstAt > 0 || opensAct)) place.first = firstSection;
+  if (lastSection && (lastAt < fragments.length - 1 || closesAct)) place.last = lastSection;
+  return place;
+}
+
 export interface ActVersion {
   /** Canonical staleUrl of the version, e.g. "/sb/2012/89/2026-01-01". */
   staleUrl: string;
@@ -968,6 +1083,8 @@ interface SectionScan {
   text: string | null;
   /** What was searched — for the NOT_FOUND message. */
   searched: string;
+  /** Where the § sits in the act — absent for a § outside any část/hlava/díl. */
+  place?: SectionPlace | null;
 }
 
 /**
@@ -1085,12 +1202,28 @@ async function getSectionViaScan(staleUrl: string, paragraph: string): Promise<S
     const page = pages.get(u)!;
     for (const i of page.hits) parts.push(page.fragments[i].text);
   }
-  return { text: parts.join("\n") || null, searched: `searched ${coverage()}` };
+  // The place is judged from every consecutive page read around the §, so a
+  // unit that begins on the page before (already read) is seen whole.
+  let lo = from;
+  while (lo > 0 && pages.has(lo - 1)) lo -= 1;
+  let hi = to;
+  while (hi < totalPages - 1 && pages.has(hi + 1)) hi += 1;
+  const around: EsbirkaFragment[] = [];
+  let hit = -1;
+  for (let u = lo; u <= hi; u++) {
+    const page = pages.get(u)!;
+    if (u === from) hit = around.length + page.hits[0];
+    around.push(...page.fragments);
+  }
+  const place = hit === -1 ? null : sectionPlace(around, hit, lo === 0, hi === totalPages - 1);
+  return { text: parts.join("\n") || null, searched: `searched ${coverage()}`, place };
 }
 
 export interface SectionResult {
   text: string;
   via: "sparql" | "scan" | "text";
+  /** Where the § sits in the act — only the scan knows, and only for a § inside a část/hlava/díl. */
+  place?: SectionPlace | null;
   /** The time version quoted — null only when e-Sbírka's detail did not answer. */
   version: ActVersion | null;
 }
@@ -1173,7 +1306,7 @@ export async function getSection(
   } else {
     scanned = await scan;
   }
-  if (scanned.text) return { text: scanned.text, via: "scan", version };
+  if (scanned.text) return { text: scanned.text, via: "scan", version, place: scanned.place };
   throw new SourceError(
     SOURCE,
     "NOT_FOUND",
