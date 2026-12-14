@@ -507,6 +507,7 @@ co čeká. Už aplikovaný soubor se nemění — oprava = nový soubor.
 | `0006_always_enabled.sql` | přepínač zapnuto/vypnuto u dokumentu zmizel z webu i API: zapne zpět všechny dříve vypnuté dokumenty (sloupec `enabled` zůstává) |
 | `0007_drop_ai_usage.sql` | odstraní sloupce `usage_daily.ai_calls` a `ai_microusd`, zbylé po zrušeném AI návrhu metadat |
 | `0008_originals_folders.sql` | původní soubory (`doc_originals` po částech, `documents.original_status`), složky (`folders`, `documents.folder_id`), RLS a granty pro obě nové tabulky, `files_library_bytes()` pro Správu |
+| `0009_usage_calls.sql` | `usage_calls`: počty volání nástrojů po 5 minutách (účet, nástroj), bez RLS jako `usage_daily`, grant pro `dawmain_app`; drží se 35 dní (Správa → Využití) |
 
 **Tahle verze potřebuje `0003` až `0006`** — pusť `--dry-run`, pak
 migraci, a teprve potom nasazuj. `0003`–`0005` přidávají jen sloupce `IF NOT
@@ -684,8 +685,8 @@ strop `FILES_GLOBAL_MAX_PAGES` a denní stropy.
   odložených přeindexování (≤ 30 za běh, jen v režimu „on“ a jen s volnou
   rezervou CPU); úklid textu neúspěšných nahrání po 7 dnech; noční přepočet
   `page_count`/`doc_count`/`pages_reserved` všech knihoven z jejich dokumentů;
-  retence — `usage_daily` 12 měsíců, počítadla čtení dokumentů 2 dny,
-  `db_activity` 62 dní, auditní záznamy vymazaných knihoven kromě
+  retence — `usage_daily` 12 měsíců, `usage_calls` 35 dní, počítadla čtení
+  dokumentů 2 dny, `db_activity` 62 dní, auditní záznamy vymazaných knihoven kromě
   `library.purged`.
 
 ### Kapacita
@@ -1034,6 +1035,20 @@ Co přepínače zapisují (do `publicMetadata`, odkud to čte `src/files/access.
 Využití: počty volání nástrojů podle účtu a dne (`usage_daily`, scope
 `calls:<kdo>:<nástroj>`, `src/mcp/usage.ts`), nikdy obsah volání. Počítá se jen
 tehdy, když jsou Vlastní zdroje zapnuté (zápis jde do jejich databáze).
+
+### Využití (`/sprava/vyuziti`)
+
+Průběh volání v čase: 6 h po 5 min, 24 h po 15 min, 7 dní po hodinách (vše z
+`usage_calls`, pětiminutové koše podle účtu a nástroje, drží se 35 dní) a 30
+dní po dnech UTC (z `usage_daily`). Graf skládá čtyři nejaktivnější účty
+barevně a zbytek jako Ostatní; tečka nad sloupcem značí nárůst (aspoň 3×
+medián aktivních sloupců a aspoň 10 volání). Tabulka ukazuje u každého účtu
+počet volání, nejrušnějších 5 minut, poslední volání a nejčastější nástroje;
+klepnutí zobrazí jen ten účet (`?ucet=`, rozsah v `?rozsah=`). Rozsahy 6 h a
+24 h se obnovují každou minutu, dokud je karta vidět (`usageAction`, ověří
+správce znovu). Zápis: `recordToolCall` přičte jedním příkazem do
+`usage_daily` i `usage_calls`; odmítnutá volání nad denním limitem se
+nepočítají nikde. Model a výpočty jsou v `src/admin/usage-model.ts`.
 
 ### Texty (`/sprava/texty`)
 

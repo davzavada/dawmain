@@ -4,6 +4,7 @@ import { Icon, type IconName } from "@/app/_icons";
 /** The parts of the admin area, as links (each is its own page). */
 const TABS = [
   { id: "users", href: "/sprava", label: "Uživatelé", icon: "users" },
+  { id: "usage", href: "/sprava/vyuziti", label: "Využití", icon: "chart" },
   { id: "teams", href: "/sprava/tymy", label: "Týmy", icon: "team" },
   { id: "texts", href: "/sprava/texty", label: "Texty", icon: "text" },
   { id: "system", href: "/sprava/system", label: "Systém", icon: "server" },

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { dayBefore, formatDay, type AdminFeature, type AdminUser } from "@/src/admin/model";
 import { formatCount, initials } from "@/app/_zdroje/format";
@@ -362,6 +363,11 @@ function Detail({
           Využití <span>{usageAvailable ? `${formatCount(usage?.calls ?? 0)} volání za ${windowDays} dní` : "počítadla nejsou dostupná"}</span>
         </h3>
         {usage ? <Chart data={usage.daily} today={today} /> : <p className="adm-note">{usageAvailable ? "Zatím žádná volání." : "Počítá se jen tehdy, když jsou Vlastní zdroje zapnuté (zápis jde do jejich databáze)."}</p>}
+        {usage ? (
+          <p className="adm-note">
+            <Link href={`/sprava/vyuziti?rozsah=24h&ucet=${encodeURIComponent(user.id)}`}>Průběh za 24 hodin →</Link>
+          </p>
+        ) : null}
       </div>
     </>
   );

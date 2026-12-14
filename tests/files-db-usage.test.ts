@@ -4,8 +4,11 @@ import {
   acceptTerms,
   audit,
   bumpUsage,
+  callTimeline,
   callUsage,
   computeHoursEstimate,
+  dailyTimeline,
+  pruneUsage,
   forgetUserUsage,
   recordToolCall,
   getSystemState,
@@ -178,9 +181,40 @@ describe("tool-call usage", () => {
     ]);
   });
 
+  it("counts the same calls in 5-minute buckets, grouped into a timeline", async () => {
+    const tl = await scoped([], (db) => callTimeline(db, Date.now() - 60 * 60_000, 15));
+    const mine = tl.counts.filter((c) => c.who === "user_calls1");
+    expect(mine.reduce((a, c) => a + c.calls, 0)).toBe(3);
+    for (const c of tl.counts) expect(c.t % (15 * 60_000)).toBe(0);
+    expect(tl.peaks?.find((p) => p.who === "user_calls1")?.calls).toBe(3);
+    expect(tl.tools.filter((k) => k.who === "user_calls1")).toEqual([
+      { who: "user_calls1", tool: "esbirka_search", calls: 2 },
+      { who: "user_calls1", tool: "ns_search", calls: 1 },
+    ]);
+    expect(tl.last.find((l) => l.who === "shared")?.t).toBeGreaterThan(Date.now() - 6 * 60_000);
+  });
+
+  it("finds a spike in an older bucket and leaves out what is before the window", async () => {
+    await t.owner.query(
+      `INSERT INTO usage_calls (bucket, who, tool, calls) VALUES
+         (date_bin('5 minutes', now() - interval '2 hours', timestamptz '2000-01-01 00:00:00+00'), 'user_calls1', 'ns_search', 40),
+         (date_bin('5 minutes', now() - interval '40 days', timestamptz '2000-01-01 00:00:00+00'), 'user_calls1', 'ns_search', 7)`,
+    );
+    const tl = await scoped([], (db) => callTimeline(db, Date.now() - 6 * 60 * 60_000, 5));
+    expect(tl.peaks?.find((p) => p.who === "user_calls1")?.calls).toBe(40);
+    expect(tl.counts.filter((c) => c.who === "user_calls1").reduce((a, c) => a + c.calls, 0)).toBe(43);
+    const daily = await scoped([], (db) => dailyTimeline(db, 30));
+    expect(daily.peaks).toBeNull();
+    expect(daily.counts.filter((c) => c.who === "user_calls1").reduce((a, c) => a + c.calls, 0)).toBe(8);
+    const pruned = await scoped([], (db) => pruneUsage(db));
+    expect(pruned.calls).toBe(1);
+  });
+
   it("goes with the account", async () => {
     await scoped([], (db) => forgetUserUsage(db, "user_calls1"));
     const usage = await scoped([], (db) => callUsage(db, 365));
     expect(usage.map((u) => u.who)).toEqual(["shared"]);
+    const left = await t.owner.query("SELECT DISTINCT who FROM usage_calls");
+    expect(left.rows.map((r) => (r as { who: string }).who)).toEqual(["shared"]);
   });
 });

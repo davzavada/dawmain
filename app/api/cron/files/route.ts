@@ -311,7 +311,7 @@ async function runMaintenance(started: number): Promise<Summary> {
       [],
       async (db) => {
         const pruned = await pruneUsage(db);
-        summary.usagePruned = pruned.usage + pruned.activity + (await pruneUpstream(db));
+        summary.usagePruned = pruned.usage + pruned.activity + pruned.calls + (await pruneUpstream(db));
         summary.auditForgotten += await forgetPurgedAudit(db);
       },
       { statementTimeoutMs: 60_000 },

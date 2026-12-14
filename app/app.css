@@ -2777,3 +2777,127 @@
   overflow-wrap: anywhere;
 }
 
+
+/* Správa → Využití: the timeline of tool calls. Series colours in fixed
+   order, a light and a dark step (validated as a set); Ostatní is neutral. */
+.adm-usage {
+  --u-s1: #257de0;
+  --u-s2: #f47230;
+  --u-s3: #00b894;
+  --u-s4: #f2a600;
+  --u-other: #a3a3a3;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+@media (prefers-color-scheme: dark) {
+  .adm-usage {
+    --u-s1: #338ced;
+    --u-s2: #e76624;
+    --u-s3: #00a888;
+    --u-s4: #d28e05;
+    --u-other: #6e6e6e;
+  }
+}
+.adm-usage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.adm-usage-focus[aria-label] {
+  border-color: transparent;
+  background: var(--z-accent-bg);
+  color: var(--z-accent);
+}
+.adm-usage-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-left: auto;
+  font-size: 13px;
+}
+.adm-usage-status label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--z-muted);
+}
+.adm-usage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--z-text);
+}
+.adm-usage-legend li,
+.adm-usage-tip-row,
+.adm-usage-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.adm-usage-legend i,
+.adm-usage-tip-row i,
+.adm-usage-who i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.adm-usage-who {
+  gap: 10px;
+}
+.adm-usage-chart {
+  position: relative;
+  padding: 12px 16px 8px;
+}
+.adm-usage-chart svg {
+  display: block;
+  touch-action: manipulation;
+}
+.adm-usage-chart .adm-note {
+  margin-top: 6px;
+}
+.adm-usage-tip {
+  position: absolute;
+  top: 8px;
+  z-index: 2;
+  min-width: 160px;
+  max-width: 260px;
+  padding: 8px 10px;
+  border: 1px solid var(--z-line);
+  border-radius: var(--radius);
+  background: var(--z-panel);
+  box-shadow: var(--z-shadow-md, 0 4px 16px rgb(0 0 0 / 0.12));
+  font-size: 12px;
+  pointer-events: none;
+}
+.adm-usage-tip-total {
+  margin: 2px 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.adm-usage-tip-row span:nth-child(2) {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-usage-tools {
+  max-width: 320px;
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .adm-usage .adm-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adm-usage-status {
+    margin-left: 0;
+  }
+}
