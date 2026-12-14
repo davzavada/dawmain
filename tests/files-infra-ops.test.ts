@@ -416,7 +416,7 @@ describe("retention (/soukromi)", () => {
     );
     await t.owner.query("INSERT INTO db_activity (minute) VALUES (date_trunc('minute', now() - interval '70 days')), (date_trunc('minute', now()))");
     // Final review: the day before yesterday's read counter goes too (3 UTC days kept were more than "2 dny").
-    expect(await t.runner([], (db) => pruneUsage(db))).toEqual({ usage: 3, activity: 1 });
+    expect(await t.runner([], (db) => pruneUsage(db))).toEqual({ usage: 3, activity: 1, calls: 0 });
     const left = await t.owner.query<{ scope: string; reads: number }>("SELECT scope, reads FROM usage_daily ORDER BY day, scope");
     expect(left.rows.map((r) => `${r.scope}:${r.reads}`)).toEqual([
       "global:0",

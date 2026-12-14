@@ -89,6 +89,7 @@ const PATHS = {
       <path d="M5 21h14" />
     </>
   ),
+  chart: <path d="M3 3v16a2 2 0 0 0 2 2h16M8 17v-4M13 17V9M18 17V5" />,
   database: (
     <>
       <ellipse cx="12" cy="5" rx="8" ry="3" />
