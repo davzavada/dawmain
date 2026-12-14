@@ -745,6 +745,71 @@ export async function getEurlexDocument(options: {
   );
 }
 
+// ---------- consolidated versions ----------
+
+/** One consolidated version of an act: its CELEX ("02011L0083-20220528") and the day it consolidates to. */
+export interface EuConsolidation {
+  celex: string;
+  date: string;
+}
+
+/**
+ * The CELEX of the act a CELEX belongs to, and whether it names a
+ * consolidated version of it: "32011L0083" → the act itself;
+ * "02011L0083-20220528" → a consolidation of 32011L0083. Null for anything
+ * else (case law, proposals, treaties). Pure.
+ */
+export function consolidationTarget(celex: string): { base: string; consolidatedOn?: string } | null {
+  const act = /^3(\d{4}[A-Z]{1,2}\d{4})$/.exec(celex);
+  if (act) return { base: celex };
+  const consolidated = /^0(\d{4}[A-Z]{1,2}\d{4})-(\d{4})(\d{2})(\d{2})$/.exec(celex);
+  return consolidated ? { base: `3${consolidated[1]}`, consolidatedOn: `${consolidated[2]}-${consolidated[3]}-${consolidated[4]}` } : null;
+}
+
+/** Best effort beside the text: a short try, no retry. */
+const CONSOLIDATIONS_TIMEOUT_MS = 6_000;
+const consolidationCache = new TtlCache<EuConsolidation[]>(SEARCH_TTL_MS);
+
+/**
+ * The consolidated versions of an act, newest first; [] when it has none.
+ * /celex/3… serves the act as first published in the Official Journal: an
+ * article inserted later (čl. 6a of Directive 2011/83, čl. 71a of Brussels I
+ * bis) is not in it, and an amended one reads as it no longer does. Throws
+ * when Cellar does not answer — the caller says the check was not made.
+ */
+export async function getConsolidations(baseCelex: string): Promise<EuConsolidation[]> {
+  if (!/^3\d{4}[A-Z]{1,2}\d{4}$/.test(baseCelex)) return [];
+  return consolidationCache.through(memoKey("eurlex-consolidations", baseCelex), async () => {
+    const sparql = `PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+SELECT DISTINCT ?celex ?date WHERE {
+  ?base cdm:resource_legal_id_celex "${baseCelex}"^^<http://www.w3.org/2001/XMLSchema#string> .
+  ?cons cdm:act_consolidated_consolidates_resource_legal ?base ; cdm:resource_legal_id_celex ?celex .
+  OPTIONAL { ?cons cdm:act_consolidated_date ?date }
+} LIMIT 200`;
+    const json = (await runSparql(sparql, Date.now() + CONSOLIDATIONS_TIMEOUT_MS)) as {
+      results?: { bindings?: Array<{ celex?: { value?: string }; date?: { value?: string } }> };
+    };
+    return parseConsolidations(json, baseCelex);
+  });
+}
+
+/** Only the versions of THIS act (an act also "consolidates" into the acts it amended), newest first. Pure. */
+export function parseConsolidations(
+  json: { results?: { bindings?: Array<{ celex?: { value?: string }; date?: { value?: string } }> } },
+  baseCelex: string,
+): EuConsolidation[] {
+  const prefix = `0${baseCelex.slice(1)}-`;
+  const out = new Map<string, EuConsolidation>();
+  for (const row of json.results?.bindings ?? []) {
+    const celex = row.celex?.value ?? "";
+    if (!celex.startsWith(prefix)) continue;
+    const stamp = /-(\d{4})(\d{2})(\d{2})$/.exec(celex);
+    const date = row.date?.value?.slice(0, 10) ?? (stamp ? `${stamp[1]}-${stamp[2]}-${stamp[3]}` : "");
+    if (date) out.set(celex, { celex, date });
+  }
+  return [...out.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+
 // ---------- one article of an act ----------
 
 /**

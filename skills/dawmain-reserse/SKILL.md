@@ -304,7 +304,7 @@ datum", not "in force on" — for the law as of a date use `esbirka_get_text` wi
 | tisk podle názvu | `psp_search` + `query: "občanský zákoník"` and the `period` the bill was debated in (`year: 2011` picks it; an election year gives both periods); `types: ["bills"]` keeps only návrhy zákonů |
 | tisk podle čísla | `psp_search` + `number: 362`, `period: 6` — the number is the 362 of "362/0" |
 | průběh projednávání a dokumenty | `psp_get_tisk {period: 6, number: 362}` — the stage line (✓ done, ▶ current), the sections with dates (předkladatel, čtení, výbory, vláda, Senát, prezident, Sbírka), the acts amended, and every document with the call that reads it |
-| důvodová zpráva | `psp_get_text {period: 6, number: 362, part: 0}` — reads the part's main file: the návrh zákona followed by its důvodová zpráva (obecná, zvláštní část) in one document; `find: "K § 2201"` jumps to the provision; a PDF comes 60 pages per call (`pdf_pages: "61-120"` for the rest), a DOCX whole |
+| důvodová zpráva | `psp_get_text {period: 6, number: 362, part: 0}` — reads the part's main file: the návrh zákona followed by its důvodová zpráva (obecná, zvláštní část) in one document; `find: "K § 2201"` jumps to the provision — but a bill numbers its §§ as PROPOSED, and the enacted act may differ (in tisk 362 the change of circumstances, § 1764–1766 of the Civil Code, stands under „K § 1753 až 1755“): when the number finds nothing or the passage speaks of something else, search by the provision's own words (`find: "změna okolností"`) and never report that the důvodová zpráva is silent on a number alone; a PDF comes 60 pages per call (`pdf_pages: "61-120"` for the rest), a DOCX whole |
 | rozdílová tabulka, RIA, platné znění s vyznačením změn, celý tisk | the part's other files, listed in that answer: `psp_get_text {document_id: 266806}` |
 | stanovisko vlády, usnesení výborů, pozměňovací návrhy | the tisk's further parts (`part: 1`, …) as `psp_get_tisk` lists them |
 
@@ -423,8 +423,8 @@ for free. The operators are there so you rarely need the fan-out.
 
 `nss_search` exposes the NSS Vyhledávač form's main dimensions (not the split
 docket components — `case_number` covers those). Czech queries; the index carries
-NSS **and krajské správní soudy**, newest first — every hit from a krajský soud names
-it.
+NSS **and krajské správní soudy** — with words by relevance, without words newest
+first, 20 hits a page; every hit from a krajský soud names it.
 
 | Chci | Parametr |
 |---|---|
@@ -532,21 +532,12 @@ overwhelmingly first-instance civil — absence here is not absence of law. And 
 persuasive practice, not binding authority: never let an okresní rozsudek outrank an NS
 decision, and say plainly when the lower courts are all you found.
 
-**Default: the last 5 years.** A call with no date (`date_from`/`date_to`/`published_*`)
-and no `case_number` searches only decisions issued in the last five years, and the
-answer opens with a ⚠ line naming the date it searched from. Whenever that line
-appears, say in the memo that obecné soudy were searched from that date only. For older
-practice pass `date_from: "2020-10-01"` (the whole archive) or an explicit window —
-expect it to be slower.
-
-**Keep the full text short — the index is slow, not down.** One distinctive word with
-a date window of months (`query: "sazebník"`, `date_from: "2025-01-01"`) answers in
-about a second; a multi-word sentence (`"určení sazby odměny sazebník nesouhlasící
-osoba"`), even as `phrase` and even with dates, can run past the time limit, and so can
-sorting a huge result set (a bare `applies_act: "89/2012"` with no section). Search
-with 1–2 key terms, narrow with `date_from`/`date_to`, `court_codes` or
-`applies_section`, and filter the rest by reading. A timeout comes back as a hint to
-narrow — follow it, do not retry the same call.
+**The whole archive, by relevance.** A search covers every decision from 10/2020,
+whatever the dates. With words the hits come by relevance; without words newest first
+by the day of publication (`sort: "decided"` orders by the day of the decision). An act
+or a § belongs in `applies_act` / `applies_section`, not in `query`. Should the answer
+open with a ⚠ line naming a date it searched from (the court's own search stood in for
+the database), say in the memo that obecné soudy were searched from that date only.
 
 **`applies_act` + `applies_section` is the citator these courts otherwise lack.** It
 filters on the provision the decision applied, so it needs no keywords at all:

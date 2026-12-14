@@ -14,6 +14,7 @@ import {
   searchActs,
   type ActVersion,
   type SectionPlace,
+  type SectionResult,
 } from "@/src/sources/esbirka";
 import { DOC_PAGE_CHARS, charPage, snippet } from "@/src/sources/shared/text";
 import { SourceError } from "@/src/sources/shared/errors";
@@ -32,6 +33,9 @@ const actIdentity = {
 };
 
 const fail = toolFailure("e-Sbírka");
+
+/** The `date` that reads the act as announced in the Sbírka, before any amendment. */
+const ANNOUNCED_DATE = "0000-00-00";
 
 /** Sections one esbirka_get_text call reads at most. */
 export const MAX_SECTIONS = 10;
@@ -70,9 +74,30 @@ export function expandSections(section: string): string[] {
   return unique;
 }
 
+/**
+ * The labels to read once the lettered §§ are known: after § N come its
+ * "Na", "Nb" … when § N+1 was asked for too (a range, or a list naming both),
+ * unless the call names them itself. `between` are the ones added. Pure.
+ */
+export function withLetteredBetween(labels: string[], letteredOf: (label: string) => string[]): { ordered: string[]; between: string[] } {
+  const plain = (label: string) => label.replace(/^§\s*/u, "").trim().toLowerCase();
+  const asked = new Set(labels.map(plain));
+  const ordered: string[] = [];
+  const between: string[] = [];
+  for (const label of labels) {
+    ordered.push(label);
+    const value = plain(label);
+    if (!/^[0-9]+$/.test(value) || !asked.has(String(Number(value) + 1))) continue;
+    for (const extra of letteredOf(label)) {
+      if (asked.has(extra.toLowerCase())) continue;
+      ordered.push(`§ ${extra}`);
+      between.push(`§ ${extra}`);
+    }
+  }
+  return { ordered, between };
+}
+
 /** "in force 2026-01-01 – 2026-12-31 (AKTUALNI)" — which wording a quotation is. */
-/** A section this long is not repeated above the whole act it comes with — the act alone carries it. */
-const SECTION_REPEAT_MAX = DOC_PAGE_CHARS / 3;
 /** Up to this many text pages a model is told to read the act whole when the question is its scope. */
 const READ_WHOLE_MAX_PAGES = 2;
 
@@ -100,13 +125,17 @@ export async function withActAround(
   shown: string,
   sectionText: string,
   place?: SectionPlace | null,
+  footnotes?: string[] | null,
 ): Promise<{ body: string; whole: boolean; actChars?: number }> {
+  // The footnotes the provisions refer to stand at the act's end — with the
+  // whole act they are in it already; otherwise they follow the provisions.
+  const quoted = `${sectionText}${footnoteBlock(footnotes)}`;
   let extent: Awaited<ReturnType<typeof getActExtent>>;
   try {
     extent = await getActExtent(staleUrl);
   } catch {
     return {
-      body: `${sectionText}\n\n— Only ${shown} is quoted; the rest of the act could not be read now. Provisions elsewhere in it can govern ${shown} — ${GOVERNED_ELSEWHERE}. —`,
+      body: `${quoted}\n\n— Only ${shown} is quoted; the rest of the act could not be read now. Provisions elsewhere in it can govern ${shown} — ${GOVERNED_ELSEWHERE}. —`,
       whole: false,
     };
   }
@@ -114,8 +143,8 @@ export async function withActAround(
     const chars = extent.whole.length;
     const all = `the whole act follows — it is short (${chars.toLocaleString("en-US")} characters), nothing of this version is left out. Provisions elsewhere in it can govern ${shown}: ${GOVERNED_ELSEWHERE}. Check them before you conclude who or what ${shown} applies to. Do not call again for another provision of this act.`;
     // The section first, for the reader who wanted only it — unless that
-    // would repeat a large part of the act or push the answer past a page.
-    const repeat = sectionText.length <= SECTION_REPEAT_MAX && sectionText.length + chars <= DOC_PAGE_CHARS;
+    // would repeat a third of the act or more, or push the answer past a page.
+    const repeat = sectionText.length * 3 <= chars && sectionText.length + chars <= DOC_PAGE_CHARS;
     return {
       body: repeat ? `${sectionText}\n\n— WHOLE ACT: ${all} —\n\n${extent.whole}` : `— WHOLE ACT, ${shown} within it: ${all} —\n\n${extent.whole}`,
       whole: true,
@@ -134,15 +163,39 @@ export async function withActAround(
         ? `: when the question is who or what ${shown} applies to, read it whole.`
         : `.${ends}`;
     return {
-      body: `${sectionText}\n\n— Only ${shown} is quoted.${where} Provisions elsewhere in the act can govern it — ${GOVERNED_ELSEWHERE}. ${size}${advice} —`,
+      body: `${quoted}\n\n— Only ${shown} is quoted.${where} Provisions elsewhere in the act can govern it — ${GOVERNED_ELSEWHERE}. ${size}${advice} —`,
       whole: false,
       actChars: extent.chars,
     };
   }
   return {
-    body: `${sectionText}\n\n— Only ${shown} is quoted, of a long act (${extent.fragmentPages} e-Sbírka fragment pages).${where} Provisions elsewhere in the act can govern it — ${GOVERNED_ELSEWHERE}.${ends} —`,
+    body: `${quoted}\n\n— Only ${shown} is quoted, of a long act (${extent.fragmentPages} e-Sbírka fragment pages).${where} Provisions elsewhere in the act can govern it — ${GOVERNED_ELSEWHERE}.${ends} —`,
     whole: false,
   };
+}
+
+/** "Poznámky pod čarou:" with the footnotes a provision refers to — or the word that they could not be read. Pure. */
+export function footnoteBlock(footnotes: string[] | null | undefined): string {
+  if (footnotes === null) return "\n\n(The footnotes these provisions refer to could not be read now — they stand at the end of the act.)";
+  if (!footnotes?.length) return "";
+  return `\n\nPoznámky pod čarou:\n${footnotes.join("\n")}`;
+}
+
+/**
+ * A read without a date asks for the law of today. When the act is repealed,
+ * or not in force yet, the version line alone ("MINULE") is easy to read past
+ * — measured on § 409 of the obchodní zákoník. Pure.
+ */
+export function notInForceNote(version: ActVersion | null, date: string | undefined): string | null {
+  if (!version) return null;
+  if (version.repealed) {
+    const by = version.repealedBy ? ` by ${version.repealedBy}` : "";
+    return `⚠ This act is REPEALED — no longer law since ${version.repealed}${by}. The text below is ${date ? `its wording on ${date}` : "its last wording"}; cite it only for facts governed by it.`;
+  }
+  if (date) return null;
+  if (version.type === "MINULE" && version.to) return `⚠ This act is NOT in force today: its last version ended ${version.to}. The text below is that last version.`;
+  if (version.type === "BUDOUCI" || version.type === "VYHLASENE") return `⚠ This act is not in force yet${version.from ? ` (effective ${version.from})` : ""}. The text below is its published wording.`;
+  return null;
 }
 
 /** The structured side of withActAround. */
@@ -394,7 +447,10 @@ export function registerEsbirka(server: McpServer): void {
         "Consolidated text of a Czech act as of a date — one section (§), several ('§ 2288-2291', '2235, 2291'), one article (čl.), or the whole act page by page (~45k-character pages). Pass 'section' ('§ 1721', '1721', '3a') or an article ('čl. 36' — Ústava, Listina and other acts divided into articles, or 'čl. I' of an amending act); omit it to page through the act. A section of a SHORT act (one text page) comes with the whole act under it, so the provisions that govern it from elsewhere in the act — common provisions of its část/hlava, definitions, exceptions — are read with it; for a longer act the answer says where the section sits and how long the act is. Without 'date' you get the version in force TODAY; pass the date of the facts to read the wording that governed them; '0000-00-00' means the as-announced version. Every answer names the version it quotes (in force from–to) and says whether the sections read differ in a future version already published.",
       inputSchema: z.object({
         ...actIdentity,
-        date: isoDate.optional().describe("Time version in force on this date. Omit for the version in force today."),
+        date: z
+          .union([isoDate, z.literal(ANNOUNCED_DATE)])
+          .optional()
+          .describe("Time version in force on this date. Omit for the version in force today; '0000-00-00' = the as-announced version."),
         section: z
           .string()
           .optional()
@@ -431,28 +487,43 @@ export function registerEsbirka(server: McpServer): void {
           // header and one future-version warning for all of them.
           const version = await resolveVersionForRead(collection, year, number, date);
           const futureRun = pendingVersions(version, collection, year, number);
+          const results = new Map<string, SectionResult | null>();
+          const readAll = async (wanted: string[]) => {
+            for (let i = 0; i < wanted.length; i += 3) {
+              const batch = await Promise.all(
+                wanted.slice(i, i + 3).map((label) =>
+                  getSection(collection, year, number, date, label, { version }).then(
+                    (result) => result,
+                    (error: unknown) => {
+                      if (error instanceof SourceError && error.kind === "NOT_FOUND") return null;
+                      throw error;
+                    },
+                  ),
+                ),
+              );
+              batch.forEach((result, k) => results.set(wanted[i + k], result));
+            }
+          };
+          await readAll(labels);
+          // "§ 76-78" names whole numbers, and § 77a and § 77b lie between
+          // them: whoever asks for § 77 and § 78 asks for what stands between.
+          const { ordered, between } = withLetteredBetween(labels, (label) => results.get(label)?.lettered ?? []);
+          await readAll(between);
           const texts: string[] = [];
           const read: Array<{ label: string; text: string }> = [];
           const missing: string[] = [];
-          for (let i = 0; i < labels.length; i += 3) {
-            const batch = await Promise.all(
-              labels.slice(i, i + 3).map((label) =>
-                getSection(collection, year, number, date, label, { version }).then(
-                  (result) => result.text,
-                  (error: unknown) => {
-                    if (error instanceof SourceError && error.kind === "NOT_FOUND") return null;
-                    throw error;
-                  },
-                ),
-              ),
-            );
-            batch.forEach((text, k) => {
-              if (text === null) missing.push(labels[i + k]);
-              else {
-                texts.push(text);
-                read.push({ label: labels[i + k], text });
-              }
-            });
+          const footnotes: string[] = [];
+          let footnotesUnread = false;
+          for (const label of ordered) {
+            const result = results.get(label);
+            if (!result) {
+              missing.push(label);
+              continue;
+            }
+            texts.push(result.text);
+            read.push({ label, text: result.text });
+            if (result.footnotes === null) footnotesUnread = true;
+            for (const note of result.footnotes ?? []) if (!footnotes.includes(note)) footnotes.push(note);
           }
           const future = await futureRun;
           if (!texts.length) {
@@ -460,12 +531,22 @@ export function registerEsbirka(server: McpServer): void {
           }
           const staleUrl = version?.staleUrl ?? buildStaleUrl(collection, year, number, date);
           const paged = charPage(texts.join("\n\n"), page);
-          const header = [`${staleUrl} ${labels.filter((label) => !missing.includes(label)).join(", ")}`, versionLabel(version)].filter(Boolean).join(" — ");
+          const header = [`${staleUrl} ${ordered.filter((label) => !missing.includes(label)).join(", ")}`, versionLabel(version)].filter(Boolean).join(" — ");
           const diff = future.length ? await compareWithFuture(future, collection, year, number, read) : null;
-          const note = [futureDiffNote(future, diff), missing.length ? `Not in this act and time version: ${missing.join(", ")}.` : ""].filter(Boolean).join("\n");
+          const note = [
+            notInForceNote(version, date),
+            futureDiffNote(future, diff),
+            between.length ? `${between.join(", ")} ${between.length > 1 ? "lie" : "lies"} between the sections asked for — included.` : "",
+            missing.length ? `Not in this act and time version: ${missing.join(", ")}.` : "",
+          ]
+            .filter(Boolean)
+            .join("\n");
           const locator = [`section: ${JSON.stringify(section)}`, date ? `date: "${date}"` : ""].filter(Boolean).join(", ");
           // What stands around them — only with the whole of what was asked (a paged read continues first).
-          const around = paged.total_pages === 1 ? await withActAround(staleUrl, "these provisions", paged.text) : null;
+          const around =
+            paged.total_pages === 1
+              ? await withActAround(staleUrl, "these provisions", paged.text, null, footnotesUnread && !footnotes.length ? null : footnotes)
+              : null;
           return {
             content: [
               {
@@ -518,11 +599,11 @@ export function registerEsbirka(server: McpServer): void {
           const shown = label ? (label.kind === "paragraph" ? `§ ${label.value}` : `čl. ${label.value}`) : section;
           const header = [`${staleUrl} ${shown}`, versionLabel(result.version)].filter(Boolean).join(" — ");
           const diff = future.length ? await compareWithFuture(future, collection, year, number, [{ label: shown, text: result.text }]) : null;
-          const note = futureDiffNote(future, diff);
+          const note = [notInForceNote(result.version, date), futureDiffNote(future, diff)].filter(Boolean).join("\n");
           // The next window repeats the section (and the date): "page: 2" alone
           // would read page 2 of the WHOLE act — of today's version, without date.
           const locator = [`section: ${JSON.stringify(section)}`, date ? `date: "${date}"` : ""].filter(Boolean).join(", ");
-          const around = paged.total_pages === 1 ? await withActAround(staleUrl, shown, paged.text, result.place) : null;
+          const around = paged.total_pages === 1 ? await withActAround(staleUrl, shown, paged.text, result.place, result.footnotes) : null;
           return {
             content: [
               {
@@ -556,7 +637,7 @@ export function registerEsbirka(server: McpServer): void {
         };
         const of = `${actPage.totalPagesExact ? "" : "~"}${actPage.totalPages}`;
         const header = [`${staleUrl} — text page ${actPage.page}/${of}`, versionLabel(version)].filter(Boolean).join(" — ");
-        const note = futureNote(future);
+        const note = [notInForceNote(version, date), futureNote(future)].filter(Boolean).join("\n");
         return {
           content: [
             {

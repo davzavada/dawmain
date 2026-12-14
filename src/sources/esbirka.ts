@@ -194,6 +194,9 @@ export interface EsbirkaActDetail {
   datumUcinnostiZneniOd?: string;
   datumUcinnostiZneniDo?: string;
   typZneni?: string;
+  /** The day the act stopped being law, and the act that repealed it ("89/2012 Sb."). */
+  datumZruseni?: string;
+  rusiciDokument?: string;
 }
 
 export function parseActDetail(json: unknown): EsbirkaActDetail {
@@ -218,6 +221,11 @@ export function parseActDetail(json: unknown): EsbirkaActDetail {
     datumUcinnostiZneniOd: str("datumUcinnostiZneniOd"),
     datumUcinnostiZneniDo: str("datumUcinnostiZneniDo"),
     typZneni: str("typZneni"),
+    datumZruseni: str("datumZruseni"),
+    rusiciDokument:
+      data.rusiciDokumentSbirky && typeof (data.rusiciDokumentSbirky as Record<string, unknown>).kodDokumentuSbirky === "string"
+        ? ((data.rusiciDokumentSbirky as Record<string, unknown>).kodDokumentuSbirky as string)
+        : undefined,
   };
 }
 
@@ -254,6 +262,8 @@ export interface EsbirkaFragment {
    * "…/dokument/novela/cl_1/bod_2" (článek I, bod 2 of an amending act).
    */
   eli?: string;
+  /** The footnotes the fragment refers to ("1", "99b") — their text sits at the act's end. */
+  notes?: string[];
 }
 
 export interface EsbirkaFragmentsPage {
@@ -270,13 +280,25 @@ export interface EsbirkaFragmentsPage {
  * tested against htmlToText. Pure.
  */
 export function fragmentText(xhtml: string): string {
-  if (/[<&\r\0]/.test(xhtml)) return htmlToText(xhtml);
+  if (/[<&\r\0]/.test(xhtml)) return htmlToText(xhtml, { cells: " | " });
   return xhtml
     .replace(/\u00a0/g, " ")
     .replace(/[ \t]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/** e-Sbírka's fragment type of a footnote ("poznámka pod čarou"); they close the act. */
+const FOOTNOTE_KIND = "PPC";
+
+/** The footnote numbers a fragment's xhtml refers to: `<sup>1</sup>)` → "1". Pure. */
+export function footnoteRefs(xhtml: string): string[] {
+  const out: string[] = [];
+  for (const match of xhtml.matchAll(/<sup>\s*([0-9]{1,4}[a-z]{0,2})\s*<\/sup>\s*\)/g)) {
+    if (!out.includes(match[1])) out.push(match[1]);
+  }
+  return out;
 }
 
 /**
@@ -292,6 +314,7 @@ export function fragmentText(xhtml: string): string {
 class LazyFragment implements EsbirkaFragment {
   #xhtml: string | undefined;
   #text: string | undefined;
+  readonly notes?: string[];
 
   constructor(
     xhtml: string | undefined,
@@ -301,6 +324,11 @@ class LazyFragment implements EsbirkaFragment {
     readonly eli?: string,
   ) {
     this.#xhtml = xhtml;
+    // A footnote itself (PPC) opens with its own number in <sup> — that is not a reference.
+    if (xhtml && kodTypuFragmentu !== FOOTNOTE_KIND && xhtml.includes("<sup>")) {
+      const notes = footnoteRefs(xhtml);
+      if (notes.length) this.notes = notes;
+    }
   }
 
   get text(): string {
@@ -670,6 +698,9 @@ export interface ActVersion {
   to?: string;
   /** AKTUALNI, MINULE, BUDOUCI, VYHLASENE… */
   type?: string;
+  /** The act was repealed on this day (by `repealedBy`, "89/2012 Sb.") — whatever version is read. */
+  repealed?: string;
+  repealedBy?: string;
 }
 
 /**
@@ -696,6 +727,8 @@ export async function resolveVersion(
     ...(detail.datumUcinnostiZneniOd ? { from: detail.datumUcinnostiZneniOd } : {}),
     ...(detail.datumUcinnostiZneniDo ? { to: detail.datumUcinnostiZneniDo } : {}),
     ...(detail.typZneni ? { type: detail.typZneni } : {}),
+    ...(detail.datumZruseni ? { repealed: detail.datumZruseni } : {}),
+    ...(detail.rusiciDokument ? { repealedBy: detail.rusiciDokument } : {}),
   };
 }
 
@@ -750,7 +783,8 @@ export function parseSectionLabel(section: string): SectionLabel | null {
     const value = /^[ivxlc]+$/i.test(article[1]) ? article[1].toUpperCase() : article[1].toLowerCase();
     return { kind: "article", value };
   }
-  const paragraph = normalizeSectionLabel(trimmed);
+  // "§ 77 odst. 4 písm. a)" reads § 77: the section is the unit served.
+  const paragraph = normalizeSectionLabel(trimmed).replace(/\s+(?:odst|písm|pism|bod|věta|veta)\b.*$/iu, "");
   return /^[0-9]{1,4}[a-z]{0,3}$/i.test(paragraph) ? { kind: "paragraph", value: paragraph } : null;
 }
 
@@ -1085,6 +1119,10 @@ interface SectionScan {
   searched: string;
   /** Where the § sits in the act — absent for a § outside any část/hlava/díl. */
   place?: SectionPlace | null;
+  /** §§ of the same number with a letter that follow it at once: § 77 → ["77a", "77b"]. */
+  lettered?: string[];
+  /** The footnotes the § refers to, as the act prints them ("1) Směrnice …"); null when they could not be read. */
+  footnotes?: string[] | null;
 }
 
 /**
@@ -1210,13 +1248,72 @@ async function getSectionViaScan(staleUrl: string, paragraph: string): Promise<S
   while (hi < totalPages - 1 && pages.has(hi + 1)) hi += 1;
   const around: EsbirkaFragment[] = [];
   let hit = -1;
+  let lastHit = -1;
+  const wanted: string[] = [];
   for (let u = lo; u <= hi; u++) {
     const page = pages.get(u)!;
     if (u === from) hit = around.length + page.hits[0];
+    if (u >= from && u <= to && page.hits.length) {
+      lastHit = around.length + page.hits[page.hits.length - 1];
+      for (const i of page.hits) for (const note of page.fragments[i].notes ?? []) if (!wanted.includes(note)) wanted.push(note);
+    }
     around.push(...page.fragments);
   }
   const place = hit === -1 ? null : sectionPlace(around, hit, lo === 0, hi === totalPages - 1);
-  return { text: parts.join("\n") || null, searched: `searched ${coverage()}`, place };
+  const lettered = target && !target.suffix && lastHit !== -1 ? letteredAfter(around, lastHit, target.num) : [];
+  let footnotes: string[] | null = [];
+  if (wanted.length) {
+    try {
+      footnotes = await getFootnotes(staleUrl, wanted, totalPages);
+    } catch {
+      footnotes = null;
+    }
+  }
+  return { text: parts.join("\n") || null, searched: `searched ${coverage()}`, place, lettered, footnotes };
+}
+
+/**
+ * The §§ "77a", "77b" … that follow § 77 before the next § of another number.
+ * A range "§ 76-78" names whole numbers; without these it would skip what
+ * lies between them. Pure.
+ */
+export function letteredAfter(fragments: EsbirkaFragment[], after: number, num: number): string[] {
+  const out: string[] = [];
+  for (let i = after + 1; i < fragments.length; i++) {
+    const fragment = fragments[i];
+    if (fragment.kodTypuFragmentu !== "Paragraf") continue;
+    const cited = fragment.zkracenaCitace ? CITED_SECTION_RE.exec(fragment.zkracenaCitace) : null;
+    if (!cited || Number(cited[1]) !== num || !cited[2]) break;
+    const label = `${num}${cited[2].toLowerCase()}`;
+    if (!out.includes(label)) out.push(label);
+  }
+  return out;
+}
+
+/** How many fragment pages back from the act's end the footnotes are looked for. */
+const FOOTNOTE_PAGES_MAX = 3;
+
+/**
+ * The text of the footnotes `wanted`, in that order. Footnotes are the act's
+ * last fragments (type PPC, "pozn. 98 zákona č. …"), so the last fragment
+ * pages are read backwards until every wanted one is found or a page holds
+ * none. A footnote is not law, but it names the act a provision refers to
+ * ("podle zvláštního právního předpisu 5)") and the directive it transposes.
+ */
+async function getFootnotes(staleUrl: string, wanted: string[], totalPages: number): Promise<string[]> {
+  const found = new Map<string, string>();
+  for (let u = totalPages - 1, read = 0; u >= 0 && read < FOOTNOTE_PAGES_MAX && found.size < wanted.length; u--, read++) {
+    const page = await getFragmentsPage(staleUrl, u);
+    let any = false;
+    for (const fragment of page.fragments) {
+      if (fragment.kodTypuFragmentu !== FOOTNOTE_KIND) continue;
+      any = true;
+      const label = /^pozn\.\s*([0-9]{1,4}[a-z]{0,2})/iu.exec(fragment.zkracenaCitace ?? "")?.[1]?.toLowerCase();
+      if (label && wanted.includes(label) && !found.has(label)) found.set(label, fragment.text);
+    }
+    if (!any) break;
+  }
+  return wanted.filter((label) => found.has(label)).map((label) => found.get(label)!);
 }
 
 export interface SectionResult {
@@ -1224,6 +1321,10 @@ export interface SectionResult {
   via: "sparql" | "scan" | "text";
   /** Where the § sits in the act — only the scan knows, and only for a § inside a část/hlava/díl. */
   place?: SectionPlace | null;
+  /** §§ of the same number with a letter that follow at once (§ 77 → "77a", "77b"). */
+  lettered?: string[];
+  /** The footnotes the § refers to; null when they could not be read. */
+  footnotes?: string[] | null;
   /** The time version quoted — null only when e-Sbírka's detail did not answer. */
   version: ActVersion | null;
 }
@@ -1306,7 +1407,9 @@ export async function getSection(
   } else {
     scanned = await scan;
   }
-  if (scanned.text) return { text: scanned.text, via: "scan", version, place: scanned.place };
+  if (scanned.text) {
+    return { text: scanned.text, via: "scan", version, place: scanned.place, lettered: scanned.lettered, footnotes: scanned.footnotes };
+  }
   throw new SourceError(
     SOURCE,
     "NOT_FOUND",

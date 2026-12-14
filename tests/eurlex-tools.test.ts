@@ -233,15 +233,20 @@ describe("eurlex_get_document", () => {
 
     // The next page is served from cache — neither language asked again.
     await getDocument({ celex: "39999R0001", language: "cs", page: 1 });
-    expect(calls.map((call) => call.lang)).toEqual(["ces", "eng"]);
+    // (The question whether the act was amended goes to SPARQL, without a language.)
+    expect(calls.filter((call) => !call.url.includes("/sparql")).map((call) => call.lang)).toEqual(["ces", "eng"]);
   });
 
   it("article: just the articles asked for, each to the next heading; a missing one is named", async () => {
     const ACT = `<html><body><p>Whereas Article 6 of the Treaty applies.</p><p>CHAPTER I</p><p>Article 5</p><p>Principles</p><p>1. Personal data shall be processed lawfully.</p><p>Article 6</p><p>Lawfulness of processing</p><p>1. Processing shall be lawful only if one of the following applies.</p><p>CHAPTER II</p><p>Article 7</p><p>Conditions for consent</p><p>1. The controller shall demonstrate consent.</p><p>Článek 83</p><p>Pokuty</p><p>1. Každý dozorový úřad.</p></body></html>`;
-    vi.stubGlobal("fetch", async () => new Response(ACT, { status: 200 }));
+    vi.stubGlobal("fetch", async (url: string) =>
+      String(url).includes("/sparql")
+        ? new Response(JSON.stringify({ results: { bindings: [] } }), { status: 200 })
+        : new Response(ACT, { status: 200 }),
+    );
     const one = await getDocument({ celex: "39999R0010", article: "Article 6" });
     const text = one.content[0].text;
-    expect(text).toMatch(/^https:\/\/eur-lex\.europa\.eu\/legal-content\/EN\/TXT\/\?uri=CELEX:39999R0010 — article 6\n\nArticle 6\n/);
+    expect(text).toMatch(/^https:\/\/eur-lex\.europa\.eu\/legal-content\/EN\/TXT\/\?uri=CELEX:39999R0010 — article 6\n\(The act as published in the Official Journal; Cellar holds no consolidated version of it[^\n]*\)\n\nArticle 6\n/);
     expect(text).toContain("Processing shall be lawful only if one of the following applies.");
     // Not the recital that mentions it, not the next chapter, not the neighbours.
     expect(text).not.toContain("Whereas");
@@ -249,7 +254,7 @@ describe("eurlex_get_document", () => {
     expect(text).not.toContain("Conditions for consent");
     expect(one.structuredContent).toMatchObject({ article: "6", page: 1, total_pages: 1 });
     const several = (await getDocument({ celex: "39999R0010", article: "5-6, 83, 99" })).content[0].text;
-    expect(several).toContain("— article 5, 6, 83\nNo heading found for article 99.");
+    expect(several).toMatch(/— article 5, 6, 83\n\(The act as published[^\n]*\)\nNo heading found for article 99\./);
     expect(several).toContain("Personal data shall be processed lawfully.");
     expect(several).toContain("Každý dozorový úřad.");
     const none = await getDocument({ celex: "39999R0010", article: "150" });

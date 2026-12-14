@@ -172,8 +172,11 @@ export function briefExcerpt(hit: Pick<MirrorHit, "excerpt" | "highlights">, max
  * forty characters a hit), a rozšířený senát, a krajský soud in the NSS index
  * and every obecný soud are named. Pure — exported for the tests.
  */
-export function courtLabel(hit: { source: MirrorCourt; court: string | null }): string | null {
+export function courtLabel(hit: { source: MirrorCourt; court: string | null; caseNumber?: string | null }): string | null {
   const court = hit.court?.trim();
+  // The velký senát of the Nejvyšší soud sits under 31 (civil and commercial) and 15 T… (criminal):
+  // its decisions bind the other senáty, and in a list nothing else told them from an ordinary one.
+  if (hit.source === "ns" && (!court || /^Nejvyšší soud\b/i.test(court)) && isNsGrandChamber(hit.caseNumber)) return "velký senát";
   if (!court) return null;
   if (hit.source === "ns" && /^Nejvyšší soud\b/i.test(court)) return null;
   if (hit.source === "us") return null;
@@ -181,6 +184,11 @@ export function courtLabel(hit: { source: MirrorCourt; court: string | null }): 
     return /rozšířen|RS NSS/i.test(court) ? "rozšířený senát" : null;
   }
   return court;
+}
+
+/** "31 Cdo 2273/2022", "31 ICdo 36/2020", "15 Tdo 832/2016" — a značka of the velký senát of the Nejvyšší soud. Pure. */
+export function isNsGrandChamber(caseNumber: string | null | undefined): boolean {
+  return /^\s*(?:31\s*[A-Za-zČč]{2,5}|15\s*T[a-z]{1,3})\s+\d+\/\d{2,4}/u.test(caseNumber ?? "");
 }
 
 /** "1 str." / "~3 str." — the pages the whole text takes (the pager breaks between paragraphs, hence ~). Pure. */
@@ -832,7 +840,9 @@ async function courtSearch(name: string, args: Args): Promise<MirrorAnswer> {
     ...own,
     ...decided,
     ...(prefix?.senate ? { senate: prefix.senate } : {}),
-    ...(prefix?.registry ? { registry: prefix.registry } : {}),
+    // The Nejvyšší soud writes its registries without diacritics ("29 NSCR 25/2011"), lawyers with
+    // ("29 NSČR"): asked as written by a lawyer, the list of a senát's decisions came back empty.
+    ...(prefix?.registry ? { registry: spec.court === "ns" ? prefix.registry.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : prefix.registry } : {}),
   };
   const from = str(args.date_from);
   const to = str(args.date_to);
@@ -886,7 +896,7 @@ async function courtSearch(name: string, args: Args): Promise<MirrorAnswer> {
   // Without words the mirror lists what passes the filters and counts it; with words it returns the best.
   const listing = !variants.length && typeof run.total === "number";
   const head = listing
-    ? `${spec.court.toUpperCase()}: ${run.total} decision${run.total === 1 ? "" : "s"}, newest first${hits.length ? ` — ${first}–${last}` : ""}`
+    ? `${spec.court.toUpperCase()}: ${run.total} decision${run.total === 1 ? "" : "s"}, newest first${_newestBy === "published" ? " by the day of publication" : ""}${hits.length ? ` — ${first}–${last}` : ""}`
     : `${spec.court.toUpperCase()}: ${countNote(hits.length, page.limit, run.perVariant)}${page.offset ? ` — hits ${first}–${last}` : ""}${
         variants.length > 1 ? ` (per variant: ${perVariantNote(run.perVariant)})` : ""
       }`;
@@ -986,7 +996,7 @@ export async function resolveCaseNumber(court: MirrorCourt, caseNumber: string):
     "",
     ...found.map((d, i) => {
       const facts = [d.form ? (FORM[d.form] ?? d.form) : null, d.date].filter(Boolean).join(", ");
-      const named = courtLabel({ source: court, court: d.court });
+      const named = courtLabel({ source: court, court: d.court, caseNumber: d.caseNumber ?? caseNumber });
       return `${i + 1}. ${d.caseNumber ?? caseNumber}${facts ? ` (${facts})` : ""}${named ? ` — ${named}` : ""}${factsNote(d)} → ${readCall(court, d.id)}`;
     }),
   ]);

@@ -108,7 +108,7 @@ export async function extractDocument(
     case "docx":
       return { url: file.url, format, text: (await converters.docx(file.bytes)).trim() };
     case "html":
-      return { url: file.url, format, text: htmlToText(new TextDecoder("utf-8").decode(file.bytes)) };
+      return { url: file.url, format, text: htmlToText(new TextDecoder("utf-8").decode(file.bytes), { cells: " | " }) };
     default:
       throw new SourceError(
         source,
