@@ -71,10 +71,24 @@ export function looksLikeHtml(text: string): boolean {
   return /<[a-zA-Z][^>]{0,200}>/.test(text.slice(0, 100_000));
 }
 
-/** Strip tags and collapse whitespace, preserving paragraph breaks. */
-export function htmlToText(html: string): string {
+/**
+ * Strip tags and collapse whitespace, preserving paragraph breaks.
+ *
+ * `cells` goes between the cells of a table row. Without it they run
+ * together — in the advokátní tarif "přes 10 000 Kč do 200 000 Kč" and the
+ * fee "1 500 Kč" read as "200 000 Kč1 500 Kč". It is opt-in: the mirror
+ * converts decisions with this function and hashes the result, so the
+ * default output must not move.
+ */
+export function htmlToText(html: string, options: { cells?: string } = {}): string {
   const $ = cheerio.load(html);
   $("script, style, noscript").remove();
+  if (options.cells) {
+    const separator = options.cells;
+    $("td, th").each((_, el) => {
+      if ($(el).next("td, th").length) $(el).append(separator);
+    });
+  }
   // Block-level elements become line breaks so paragraphs survive.
   $("p, div, br, tr, li, h1, h2, h3, h4, h5, h6").each((_, el) => {
     $(el).append("\n");

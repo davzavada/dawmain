@@ -263,6 +263,33 @@ async function nalusFetch(
   options: UpstreamOptions,
   deadlineAt: number | undefined,
 ): Promise<Response> {
+  return refusedByNalus(await nalusRequest(url, options, deadlineAt));
+}
+
+/**
+ * NALUS answering 401/403 has shut this server out (seen 2026-12-14: every
+ * path, the search form and GetText alike, "403 Forbidden"). Read on, the
+ * error page became "the search form is missing __VIEWSTATE — the layout may
+ * have changed" or "NALUS has no document": a refusal reported as a layout
+ * change, or as a decision that does not exist. Said as what it is, with
+ * what still answers. Exported for the tests.
+ */
+export function refusedByNalus(response: Response): Response {
+  if (response.status !== 401 && response.status !== 403) return response;
+  response.body?.cancel().catch(() => undefined);
+  throw new SourceError(
+    SOURCE,
+    "UPSTREAM_ERROR",
+    `NALUS refused the request (HTTP ${response.status}) — the court's server is not accepting requests from this server now.`,
+    "This is not the query. The Dawmain database still answers ÚS full text, case_number, ecli, judge, outcome, types and dates, and reads the decisions — search with those. What only NALUS's own form answers (contested_act_*, contested_organ, popular_name, only_published) is unavailable meanwhile: put the act's number or the popular name into 'query' as a phrase (query: '\"127/2005\"', types: ['nález']) and say that the list comes from full text, not from NALUS's register of contested acts.",
+  );
+}
+
+async function nalusRequest(
+  url: string,
+  options: UpstreamOptions,
+  deadlineAt: number | undefined,
+): Promise<Response> {
   if (deadlineAt === undefined) return fetchUpstream(SOURCE, url, options);
   const left = deadlineAt - Date.now();
   if (left < MIN_ATTEMPT_MS) {

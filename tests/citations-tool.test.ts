@@ -25,8 +25,8 @@ describe("formatCitations", () => {
     const text = formatCitations(LINKS, { source: "ns", id: "X1", direction: "cited_by", limit: 2, offset: 0 });
     expect(text).toContain("Cited by 3 decisions.");
     expect(text).toContain("1–2 — newest first");
-    // The lane's own court goes without saying; an obecný soud is named.
-    expect(text).toContain("1. [NS] 31 Cdo 1/2024 (rozsudek, 2024-03-01) → caselaw_get_decision source: ns, id: AB12 · names it 4×");
+    // The lane's own court goes without saying — except the NS grand chamber (31 Cdo); an obecný soud is named.
+    expect(text).toContain("1. [NS] 31 Cdo 1/2024 (rozsudek, 2024-03-01) — velký senát → caselaw_get_decision source: ns, id: AB12 · names it 4×");
     expect(text).toContain("2. [JUSTICE] 8 Co 60/2025 (usnesení, 2025-02-02) — Krajský soud v Brně → caselaw_get_decision source: justice, id: u-1");
     expect(text).toContain("More: offset: 2 (same arguments).");
     expect(text).not.toContain("Cites ");

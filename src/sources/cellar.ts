@@ -352,7 +352,7 @@ export async function fetchCellarDocument(
             await discard(partResponse);
             return null;
           }
-          return htmlToText(await partResponse.text());
+          return htmlToText(await partResponse.text(), { cells: " | " });
         }),
       );
       if (texts.some((text) => text === null)) return null;
@@ -369,7 +369,7 @@ export async function fetchCellarDocument(
       }
       return null;
     }
-    const text = htmlToText(await response.text());
+    const text = htmlToText(await response.text(), { cells: " | " });
     return text.length > 200 ? text : null;
   };
 

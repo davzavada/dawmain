@@ -400,7 +400,7 @@ describe("mirror routing", () => {
     expect(url.pathname).toBe("/v1/search");
     expect(Object.fromEntries(url.searchParams)).toMatchObject({ act: "89/2012", provision: "§ 2291", source: "justice", sort: "newest", newest_by: "published", limit: "1", offset: "2" });
     expect(url.searchParams.has("q")).toBe(false);
-    expect(out).toContain("JUSTICE: 956 decisions, newest first — 3–3");
+    expect(out).toContain("JUSTICE: 956 decisions, newest first by the day of publication — 3–3");
     expect(out).toContain("3. 7 Tdo 1517/2017".replace("7 Tdo 1517/2017", "17 C 82/2026") + " (rozsudek, 2017-12-13) — Okresní soud ve Vsetíně · 1 str. · cit. 37× → caselaw_get_decision source: justice, id: u-1");
     expect(out).toContain("More: page: 3 (same arguments).");
     // With words: the same filter on a search by relevance.

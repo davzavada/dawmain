@@ -11,17 +11,49 @@ import {
 } from "./shared";
 import {
   EU_ARTICLES_MAX,
+  type EuConsolidation,
   type EurlexSearchPage,
+  consolidationTarget,
   extractEuArticles,
+  getConsolidations,
   getEurlexDocument,
   parseEuArticles,
   getLegislativeHistory,
   searchEurlex,
 } from "@/src/sources/eurlex";
+import { normalizeCelex } from "@/src/sources/cellar";
 import { SourceError } from "@/src/sources/shared/errors";
 import { charPage, pageOrExcerpt, snippet } from "@/src/sources/shared/text";
 
 const fail = toolFailure("EUR-Lex (Cellar)");
+
+/**
+ * Which wording of an act a read returned, and where the one in force is.
+ * `versions` null = Cellar did not say. `today` (ISO) splits the versions
+ * already applicable from those consolidated to a future date. Pure —
+ * exported for the tests.
+ */
+export function consolidationNote(celex: string, versions: EuConsolidation[] | null, today: string): { note: string; current?: string } {
+  const target = consolidationTarget(celex);
+  if (!target) return { note: "" };
+  const current = versions?.find((version) => version.date <= today) ?? versions?.[0];
+  if (target.consolidatedOn) {
+    const base = `\n(Consolidated version of ${target.consolidatedOn} — the act with its amendments worked in; the Official Journal texts are the authentic ones.)`;
+    if (versions && current && current.celex !== celex && current.date > target.consolidatedOn) {
+      return { note: `${base}\n⚠ A newer consolidated version exists: celex "${current.celex}" (${current.date}) — read that for the wording in force.`, current: current.celex };
+    }
+    return { note: base };
+  }
+  if (versions === null) {
+    return { note: "\n⚠ This is the act as FIRST PUBLISHED in the Official Journal; later amendments are not in it. Whether it was amended could not be checked now — look for a consolidated version (celex '0…-YYYYMMDD') before you cite it as the law in force." };
+  }
+  if (!current) return { note: "\n(The act as published in the Official Journal; Cellar holds no consolidated version of it — it has not been amended, or is not consolidated.)" };
+  const others = versions.filter((version) => version.celex !== current.celex).slice(0, 3).map((version) => version.date);
+  return {
+    note: `\n⚠ This is the act as FIRST PUBLISHED in the Official Journal: amendments made since, and articles inserted later, are not in this text. The consolidated wording: celex "${current.celex}" (consolidated ${current.date}${others.length ? `; other versions: ${others.join(", ")}` : ""}). Read the provisions you cite there.`,
+    current: current.celex,
+  };
+}
 
 /**
  * Procedure paperwork rather than material a reader argues from: Council
@@ -199,7 +231,12 @@ export function registerEurlex(server: McpServer): void {
             "Pass a CELEX (from eurlex_search) or an ECLI.",
           );
         }
-        const document = await getEurlexDocument({ celex, ecli, language });
+        const target = celex ? consolidationTarget(normalizeCelex(celex)) : null;
+        const [document, versions] = await Promise.all([
+          getEurlexDocument({ celex, ecli, language }),
+          target ? getConsolidations(target.base).catch(() => null) : Promise.resolve([] as EuConsolidation[]),
+        ]);
+        const consolidation = target ? consolidationNote(normalizeCelex(celex!), versions, new Date().toISOString().slice(0, 10)) : { note: "" };
         if (article?.trim()) {
           const labels = parseEuArticles(article);
           if (!labels.length || labels.length > EU_ARTICLES_MAX) {
@@ -216,19 +253,23 @@ export function registerEurlex(server: McpServer): void {
               "EUR-Lex (Cellar)",
               "NOT_FOUND",
               `No heading of article ${labels.join(", ")} was found in this text.`,
-              "Check the number; in a judgment or a document without article headings use 'find' instead (e.g. find: \"Article 6\").",
+              consolidation.current
+                ? `This is the act as first published; an article inserted by a later amendment is in the consolidated version — call again with celex: "${consolidation.current}".`
+                : "Check the number; in a judgment or a document without article headings use 'find' instead (e.g. find: \"Article 6\").",
             );
           }
           const shown = found.map((a) => a.label).join(", ");
           const paged = charPage(found.map((a) => a.text).join("\n\n"), page);
           const fallbackNote = document.fallback ? "\n(Cellar has no text of this document in the requested language — this is the English version.)" : "";
-          const missingNote = missing.length ? `\nNo heading found for article ${missing.join(", ")}.` : "";
+          const missingNote = missing.length
+            ? `\nNo heading found for article ${missing.join(", ")}${consolidation.current ? ` — an article inserted later is in the consolidated version (celex "${consolidation.current}")` : ""}.`
+            : "";
           const locator = [celex ? `celex: "${celex}"` : `ecli: "${ecli}"`, `article: ${JSON.stringify(article)}`, language !== "en" ? `language: "${language}"` : ""].filter(Boolean).join(", ");
           return {
             content: [
               {
                 type: "text",
-                text: `${document.url} — article ${shown}${fallbackNote}${missingNote}\n\n${paged.text}${rangeContinuationHint(locator, paged.page, paged.total_pages)}`,
+                text: `${document.url} — article ${shown}${fallbackNote}${consolidation.note}${missingNote}\n\n${paged.text}${rangeContinuationHint(locator, paged.page, paged.total_pages)}`,
               },
             ],
             structuredContent: {
@@ -261,7 +302,7 @@ export function registerEurlex(server: McpServer): void {
           content: [
             {
               type: "text",
-              text: `${document.url}${fallbackNote}\n\n${paged.text}${continuationHint(paged)}`,
+              text: `${document.url}${fallbackNote}${consolidation.note}\n\n${paged.text}${continuationHint(paged)}`,
             },
           ],
           structuredContent: output,
@@ -330,7 +371,12 @@ export function registerEurlex(server: McpServer): void {
         const history = await getLegislativeHistory({ celex, procedure, language });
         const truncated = history.truncated;
         const dossiers = history.dossiers.map((dossier) => {
-          const documents = all ? dossier.documents : dossier.documents.filter((doc) => !isProcedurePaperwork(doc.type));
+          // The EP's adopted text repeats its legislative resolution — where the dossier lists none (an act
+          // agreed at first reading: Directive 2019/1937), the adopted text IS the Parliament's position and stays.
+          const hasResolution = dossier.documents.some((doc) => doc.type === "RES_LEGIS");
+          const documents = all
+            ? dossier.documents
+            : dossier.documents.filter((doc) => !isProcedurePaperwork(doc.type) || (doc.type === "ADOPT_TEXT" && !hasResolution));
           return { ...dossier, omitted: dossier.documents.length - documents.length, documents };
         });
         const output = { count: dossiers.length, truncated, dossiers };

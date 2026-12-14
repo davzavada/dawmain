@@ -560,7 +560,7 @@ export function parseTisk(html: string, pageUrl: string, period: number, number:
   const amendedActsUrl = amended ? absolute(amended, pageUrl)?.href : undefined;
   const $content = loadHtml(mainContent($));
   $content(".legislative-process, .page-title, p.info, .marks").remove();
-  const text = htmlToText($content.root().html() ?? "");
+  const text = htmlToText($content.root().html() ?? "", { cells: " | " });
   if (!documents.length && !/tisk/i.test(text)) {
     throw new SourceError(
       SOURCE,
@@ -595,7 +595,7 @@ export function parseTiskText(html: string, pageUrl: string, period: number, num
   const documents = extractDocuments($, pageUrl, period, number).filter((doc) => doc.documentId !== undefined || doc.format !== "HTML");
   const $content = loadHtml(mainContent($));
   $content(".document-media, .attachments, .page-title, h1, .aside").remove();
-  const text = htmlToText($content.root().html() ?? "");
+  const text = htmlToText($content.root().html() ?? "", { cells: " | " });
   return { title, text, documents };
 }
 
