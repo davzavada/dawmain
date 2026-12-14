@@ -5,6 +5,7 @@ import {
   buildStaleUrl,
   futureVersions,
   getAct,
+  getActExtent,
   getActText,
   getHistory,
   getSection,
@@ -12,8 +13,9 @@ import {
   resolveVersionForRead,
   searchActs,
   type ActVersion,
+  type SectionPlace,
 } from "@/src/sources/esbirka";
-import { charPage, snippet } from "@/src/sources/shared/text";
+import { DOC_PAGE_CHARS, charPage, snippet } from "@/src/sources/shared/text";
 import { SourceError } from "@/src/sources/shared/errors";
 
 /** MCP tools over the e-Sbírka client. Thin: schema → client call → shaping. */
@@ -69,6 +71,86 @@ export function expandSections(section: string): string[] {
 }
 
 /** "in force 2026-01-01 – 2026-12-31 (AKTUALNI)" — which wording a quotation is. */
+/** A section this long is not repeated above the whole act it comes with — the act alone carries it. */
+const SECTION_REPEAT_MAX = DOC_PAGE_CHARS / 3;
+/** Up to this many text pages a model is told to read the act whole when the question is its scope. */
+const READ_WHOLE_MAX_PAGES = 2;
+
+const GOVERNED_ELSEWHERE = "the common provisions that close its část / hlava / díl, definitions, exceptions";
+
+/** "It sits in část 2, hlava 4 „ZNALECKÝ POSUDEK“ (§ 39 – § 61)." */
+function placeSentence(place: SectionPlace | null | undefined): string {
+  if (!place) return "";
+  const span = place.first && place.last ? (place.first === place.last ? ` (${place.first} alone)` : ` (${place.first} – ${place.last})`) : "";
+  return ` It sits in ${place.path}${place.heading ? ` „${place.heading}“` : ""}${span}.`;
+}
+
+/**
+ * The text a section read answers with: the section, and what stands around
+ * it in the act. A SHORT act (one text page) follows whole, so that the
+ * provisions governing the section from elsewhere — § 61 of vyhláška
+ * 503/2020 for its § 44 — are in front of the reader without asking; whether
+ * to ask was the step that got skipped. A longer act says where the section
+ * sits and how long the act is. `shown` names what was read ("§ 44").
+ * Never fails the read: fragment page 0 is cached by the section scan, and
+ * when it cannot be had the answer says the rest was not read.
+ */
+export async function withActAround(
+  staleUrl: string,
+  shown: string,
+  sectionText: string,
+  place?: SectionPlace | null,
+): Promise<{ body: string; whole: boolean; actChars?: number }> {
+  let extent: Awaited<ReturnType<typeof getActExtent>>;
+  try {
+    extent = await getActExtent(staleUrl);
+  } catch {
+    return {
+      body: `${sectionText}\n\n— Only ${shown} is quoted; the rest of the act could not be read now. Provisions elsewhere in it can govern ${shown} — ${GOVERNED_ELSEWHERE}. —`,
+      whole: false,
+    };
+  }
+  if (extent.whole !== null) {
+    const chars = extent.whole.length;
+    const all = `the whole act follows — it is short (${chars.toLocaleString("en-US")} characters), nothing of this version is left out. Provisions elsewhere in it can govern ${shown}: ${GOVERNED_ELSEWHERE}. Check them before you conclude who or what ${shown} applies to. Do not call again for another provision of this act.`;
+    // The section first, for the reader who wanted only it — unless that
+    // would repeat a large part of the act or push the answer past a page.
+    const repeat = sectionText.length <= SECTION_REPEAT_MAX && sectionText.length + chars <= DOC_PAGE_CHARS;
+    return {
+      body: repeat ? `${sectionText}\n\n— WHOLE ACT: ${all} —\n\n${extent.whole}` : `— WHOLE ACT, ${shown} within it: ${all} —\n\n${extent.whole}`,
+      whole: true,
+      actChars: chars,
+    };
+  }
+  const where = placeSentence(place);
+  const ends =
+    place?.first && place.last && place.first !== place.last
+      ? ` When the question is who or what ${shown} applies to, read at least where that ${place.unit.split(" ")[0]} opens and closes (${place.first}, ${place.last}).`
+      : "";
+  if (extent.chars !== null && extent.textPages !== null) {
+    const size = `The whole act has ${extent.chars.toLocaleString("en-US")} characters (${extent.textPages} text pages; omit 'section' to read it)`;
+    const advice =
+      extent.textPages <= READ_WHOLE_MAX_PAGES
+        ? `: when the question is who or what ${shown} applies to, read it whole.`
+        : `.${ends}`;
+    return {
+      body: `${sectionText}\n\n— Only ${shown} is quoted.${where} Provisions elsewhere in the act can govern it — ${GOVERNED_ELSEWHERE}. ${size}${advice} —`,
+      whole: false,
+      actChars: extent.chars,
+    };
+  }
+  return {
+    body: `${sectionText}\n\n— Only ${shown} is quoted, of a long act (${extent.fragmentPages} e-Sbírka fragment pages).${where} Provisions elsewhere in the act can govern it — ${GOVERNED_ELSEWHERE}.${ends} —`,
+    whole: false,
+  };
+}
+
+/** The structured side of withActAround. */
+function actAroundFields(around: Awaited<ReturnType<typeof withActAround>> | null): { whole_act?: boolean; act_chars?: number } {
+  if (!around) return {};
+  return { ...(around.whole ? { whole_act: true } : {}), ...(around.actChars !== undefined ? { act_chars: around.actChars } : {}) };
+}
+
 function versionLabel(version: ActVersion | null): string | null {
   if (!version?.from && !version?.type) return null;
   const span = version.from ? `in force ${version.from}${version.to ? ` – ${version.to}` : " – (open)"}` : "";
@@ -309,7 +391,7 @@ export function registerEsbirka(server: McpServer): void {
     {
       title: "e-Sbírka: consolidated text",
       description:
-        "Consolidated text of a Czech act as of a date — one section (§), several ('§ 2288-2291', '2235, 2291'), one article (čl.), or the whole act page by page (~45k-character pages). Pass 'section' ('§ 1721', '1721', '3a') or an article ('čl. 36' — Ústava, Listina and other acts divided into articles, or 'čl. I' of an amending act); omit it to page through the act. Without 'date' you get the version in force TODAY; pass the date of the facts to read the wording that governed them; '0000-00-00' means the as-announced version. Every answer names the version it quotes (in force from–to) and says whether the sections read differ in a future version already published.",
+        "Consolidated text of a Czech act as of a date — one section (§), several ('§ 2288-2291', '2235, 2291'), one article (čl.), or the whole act page by page (~45k-character pages). Pass 'section' ('§ 1721', '1721', '3a') or an article ('čl. 36' — Ústava, Listina and other acts divided into articles, or 'čl. I' of an amending act); omit it to page through the act. A section of a SHORT act (one text page) comes with the whole act under it, so the provisions that govern it from elsewhere in the act — common provisions of its část/hlava, definitions, exceptions — are read with it; for a longer act the answer says where the section sits and how long the act is. Without 'date' you get the version in force TODAY; pass the date of the facts to read the wording that governed them; '0000-00-00' means the as-announced version. Every answer names the version it quotes (in force from–to) and says whether the sections read differ in a future version already published.",
       inputSchema: z.object({
         ...actIdentity,
         date: isoDate.optional().describe("Time version in force on this date. Omit for the version in force today."),
@@ -335,6 +417,8 @@ export function registerEsbirka(server: McpServer): void {
         total_pages_estimated: z.boolean().optional().describe("True while later parts of a long act are unread — total_pages is then an estimate."),
         has_more: z.boolean(),
         text: z.string(),
+        whole_act: z.boolean().optional().describe("True when a section read carries the whole (short) act under the section."),
+        act_chars: z.number().int().optional().describe("Characters of the whole act, when known."),
       }),
       annotations: READ_ONLY,
     },
@@ -380,14 +464,17 @@ export function registerEsbirka(server: McpServer): void {
           const diff = future.length ? await compareWithFuture(future, collection, year, number, read) : null;
           const note = [futureDiffNote(future, diff), missing.length ? `Not in this act and time version: ${missing.join(", ")}.` : ""].filter(Boolean).join("\n");
           const locator = [`section: ${JSON.stringify(section)}`, date ? `date: "${date}"` : ""].filter(Boolean).join(", ");
+          // What stands around them — only with the whole of what was asked (a paged read continues first).
+          const around = paged.total_pages === 1 ? await withActAround(staleUrl, "these provisions", paged.text) : null;
           return {
             content: [
               {
                 type: "text",
-                text: `${header}:${note ? `\n${note}` : ""}\n\n${paged.text}${rangeContinuationHint(locator, paged.page, paged.total_pages)}`,
+                text: `${header}:${note ? `\n${note}` : ""}\n\n${around ? around.body : paged.text}${rangeContinuationHint(locator, paged.page, paged.total_pages)}`,
               },
             ],
             structuredContent: {
+              ...actAroundFields(around),
               staleUrl,
               url: `https://e-sbirka.gov.cz${staleUrl}`,
               section,
@@ -435,14 +522,15 @@ export function registerEsbirka(server: McpServer): void {
           // The next window repeats the section (and the date): "page: 2" alone
           // would read page 2 of the WHOLE act — of today's version, without date.
           const locator = [`section: ${JSON.stringify(section)}`, date ? `date: "${date}"` : ""].filter(Boolean).join(", ");
+          const around = paged.total_pages === 1 ? await withActAround(staleUrl, shown, paged.text, result.place) : null;
           return {
             content: [
               {
                 type: "text",
-                text: `${header} (via ${result.via}):${note ? `\n${note}` : ""}\n\n${paged.text}${rangeContinuationHint(locator, paged.page, paged.total_pages)}`,
+                text: `${header} (via ${result.via}):${note ? `\n${note}` : ""}\n\n${around ? around.body : paged.text}${rangeContinuationHint(locator, paged.page, paged.total_pages)}`,
               },
             ],
-            structuredContent: output,
+            structuredContent: { ...output, ...actAroundFields(around) },
           };
         }
 
