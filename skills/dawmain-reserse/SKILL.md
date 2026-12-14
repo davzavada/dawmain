@@ -287,9 +287,13 @@ governed the facts.** Every answer names the version it quotes (in force from–
 warns with ⚠ when a future version is already published — carry both into the memo,
 and read the future wording (`date` of its effect) when the matter runs past it.
 
-**Read provisions, not acts.** Fetch every provision you cite with `section`. Page
-through a whole act (~45k characters a page) only when the question is about the act
-as a whole — its structure, or every place a term occurs.
+**Fetch every provision you cite with `section`.** A short act (one text page) comes
+whole under the section — read it, the answer is often in a provision you did not ask
+for. For a longer act the answer says where the section sits and how long the act is;
+page through it (~45k characters a page) when the question is who or what the
+provision applies to and the act has a page or two, or when the question is about the
+act as a whole. A range („§ 76-78“) includes the lettered sections between (§ 77a),
+the footnotes a provision refers to stand under it, and a ⚠ line heads a repealed act.
 
 `esbirka_search` finds acts, not sections, and an act's common name finds it first
 ("občanský zákoník" → 89/2012). Its date filters are e-Sbírka's own "předmětné
