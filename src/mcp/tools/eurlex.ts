@@ -21,7 +21,7 @@ import {
   getLegislativeHistory,
   searchEurlex,
 } from "@/src/sources/eurlex";
-import { normalizeCelex } from "@/src/sources/cellar";
+import { languageFallbackNote, normalizeCelex } from "@/src/sources/cellar";
 import { SourceError } from "@/src/sources/shared/errors";
 import { charPage, pageOrExcerpt, snippet } from "@/src/sources/shared/text";
 
@@ -260,7 +260,7 @@ export function registerEurlex(server: McpServer): void {
           }
           const shown = found.map((a) => a.label).join(", ");
           const paged = charPage(found.map((a) => a.text).join("\n\n"), page);
-          const fallbackNote = document.fallback ? "\n(Cellar has no text of this document in the requested language — this is the English version.)" : "";
+          const fallbackNote = document.fallback ? languageFallbackNote(language, document.language) : "";
           const missingNote = missing.length
             ? `\nNo heading found for article ${missing.join(", ")}${consolidation.current ? ` — an article inserted later is in the consolidated version (celex "${consolidation.current}")` : ""}.`
             : "";
@@ -295,9 +295,7 @@ export function registerEurlex(server: McpServer): void {
         };
         // Said in the text: a memo quoting it must know the wording is not
         // the requested language version.
-        const fallbackNote = document.fallback
-          ? "\n(Cellar has no text of this document in the requested language — this is the English version.)"
-          : "";
+        const fallbackNote = document.fallback ? languageFallbackNote(language, document.language) : "";
         return {
           content: [
             {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CELLAR_CALL_BUDGET_MS,
   fetchCellarDocument,
+  languageFallbackNote,
   fetchCellarText,
   normalizeCelex,
   normalizeEcli,
@@ -107,6 +108,28 @@ describe("fetchCellarDocument — cache and English fallback", () => {
       expect(document?.text).toContain("Subject-matter");
     }
     expect(calls.map((call) => call.lang)).toEqual(["ces", "eng"]);
+  });
+
+  it("reads French when neither the requested language nor English has a text", async () => {
+    // Live 2026-12-15: Lorenzet v EASA (F-144/15) exists in French and Italian
+    // only — asked in English, the read answered "no text could be retrieved".
+    const calls = stubCellar(({ lang }) =>
+      lang === "fra" ? new Response(LONG, { status: 200 }) : new Response("not found", { status: 404 }),
+    );
+    expect(await fetchCellarDocument(SOURCE, "/celex/T0205", "cs")).toMatchObject({ language: "fr" });
+    expect(calls.map((call) => call.lang)).toEqual(["ces", "eng", "fra"]);
+    // English asked: French is the one step left; French asked: English, then nothing.
+    expect(await fetchCellarDocument(SOURCE, "/celex/T0206", "en")).toMatchObject({ language: "fr" });
+    expect(calls.slice(3).map((call) => call.lang)).toEqual(["eng", "fra"]);
+    stubCellar(() => new Response("not found", { status: 404 }));
+    expect(await fetchCellarDocument(SOURCE, "/celex/T0207", "fr")).toBeNull();
+  });
+
+  it("says which language was served", () => {
+    expect(languageFallbackNote("cs", "cs")).toBe("");
+    expect(languageFallbackNote("cs-CZ", "en")).toContain("this is the English version");
+    expect(languageFallbackNote("cs", "fr")).toContain("in the requested language or in English — this is the French version");
+    expect(languageFallbackNote("en", "fr")).toContain("in the requested language — this is the French version");
   });
 
   it("reads the English cache even when the requested language only gave a stub", async () => {

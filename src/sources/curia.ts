@@ -2,6 +2,7 @@ import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 import { htmlToText } from "./shared/html";
 import {
+  FALLBACK_LANGUAGES,
   budgetSpent,
   cellarDeadline,
   fetchCellarDocument,
@@ -623,7 +624,7 @@ export interface CuriaDocument {
   url: string;
   /** ISO 639-1 of the text served. */
   language: string;
-  /** The requested language had no text — this is the English one. */
+  /** The requested language had no text — `language` is the English, or failing that the French, one. */
   fallback: boolean;
 }
 
@@ -750,24 +751,22 @@ export async function getCuriaDocument(options: {
     // only time out is not started.
     if (!hasBudget(deadline)) throw cellarFailure ?? budgetSpent(SOURCE, "fetching the InfoCuria text");
     const id = logicDocId.replace(/^id_/, "");
-    let blob: { text: string; url: string } | null;
-    try {
-      blob = await fetchCuriaBlob(id, requested.iso2, deadline);
-    } catch (error) {
-      throw cellarFailure ?? error;
-    }
-    if (blob) return { text: blob.text, url: curiaCiteUrl({ docId: id }, requested.iso2), via: "infocuria-blob", language: requested.iso2, fallback: unresolved };
-    // Like Cellar: no text in the requested language → the English one,
+    // Like Cellar: the requested language, then English, then French, each
     // said as a fallback. A brand-new document often exists in English
-    // only, and asking in Czech must not lose a text English would give.
-    if (requested.iso2 !== "en" && hasBudget(deadline)) {
-      let english: { text: string; url: string } | null = null;
+    // only, an older staff case in French only — asking in Czech must not
+    // lose a text another language would give.
+    const order = [requested.iso2, ...FALLBACK_LANGUAGES.map((language) => language.iso2).filter((iso2) => iso2 !== requested.iso2)];
+    for (const [index, lang2] of order.entries()) {
+      if (index > 0 && !hasBudget(deadline)) break;
+      let blob: { text: string; url: string } | null;
       try {
-        english = await fetchCuriaBlob(id, "en", deadline);
+        blob = await fetchCuriaBlob(id, lang2, deadline);
       } catch (error) {
         throw cellarFailure ?? error;
       }
-      if (english) return { text: english.text, url: curiaCiteUrl({ docId: id }, "en"), via: "infocuria-blob", language: "en", fallback: true };
+      if (blob) {
+        return { text: blob.text, url: curiaCiteUrl({ docId: id }, lang2), via: "infocuria-blob", language: lang2, fallback: index > 0 || unresolved };
+      }
     }
   }
   if (cellarFailure) throw cellarFailure;
@@ -776,6 +775,6 @@ export async function getCuriaDocument(options: {
     SOURCE,
     "NOT_FOUND",
     "No text could be retrieved for the given identifiers.",
-    "Check the CELEX (e.g. 62018CJ0311) or ECLI (ECLI:EU:C:2020:559). For very recent decisions, OJ notices and documents not in Cellar pass the logic_doc_id that sdeu_search lists. Some documents exist only in selected languages — try language 'en' or 'fr'.",
+    "Check the CELEX (e.g. 62018CJ0311) or ECLI (ECLI:EU:C:2020:559). For very recent decisions, OJ notices and documents not in Cellar pass the logic_doc_id that sdeu_search lists. The text was tried in the requested language, English and French; a document may exist only in the language of the case — pass that one (e.g. language: 'de').",
   );
 }

@@ -305,13 +305,34 @@ export function cellarChoiceParts(body: string): string[] {
 
 export interface CellarText {
   text: string;
-  /** ISO 639-1 of the text served — "en" when the requested language had none. */
+  /** ISO 639-1 of the text served — "en", then "fr", when the requested language had none. */
   language: string;
 }
 
+/** What a text is read in when the requested language has none, in order. */
+export const FALLBACK_LANGUAGES = [
+  { iso2: "en", iso3: "eng", name: "English" },
+  { iso2: "fr", iso3: "fra", name: "French" },
+] as const;
+
 /**
- * A document's text in the requested language, else in English; null when
- * Cellar has neither. `language` takes any spelling resolveCellarLanguage
+ * The line a tool prints under the link when the text served is not in the
+ * requested language — a memo quoting it must know which wording it has.
+ * Empty when the requested language was served. Pure.
+ */
+export function languageFallbackNote(requested: string, served: string): string {
+  const want = resolveCellarLanguage(requested)?.iso2 ?? "";
+  if (served === want) return "";
+  if (served === "fr" && want !== "en") {
+    return "\n(No text of this document in the requested language or in English — this is the French version.)";
+  }
+  const name = FALLBACK_LANGUAGES.find((language) => language.iso2 === served)?.name ?? served;
+  return `\n(Cellar has no text of this document in the requested language — this is the ${name} version.)`;
+}
+
+/**
+ * A document's text in the requested language, else in English, else in
+ * French; null when Cellar has none of them. `language` takes any spelling resolveCellarLanguage
  * knows and throws INPUT_INVALID for anything else. `deadline` is the tool
  * call's (cellarDeadline()) — pass one deadline to every Cellar step of a
  * call; without it the call's budget starts here.
@@ -383,19 +404,29 @@ export async function fetchCellarDocument(
 
   const primary = await textIn(requested.iso3, "fetching the text");
   if (primary) return { text: primary, language: requested.iso2 };
-  if (requested.iso3 === "eng") return null;
 
-  // English fallback: cached under the language that actually served it, so a
-  // transient failure of e.g. the cs rendition does not pin English text to
-  // the cs key for the whole TTL — and read from there first: it used to be
-  // written only, so every page of a fallback text downloaded and parsed the
-  // whole English document again (and every part of a multi-part one).
-  const fallback = await textIn(
-    "eng",
-    `fetching the English fallback (Cellar has no ${requested.iso2} text)`,
-    "Call again with language: 'en' — that fetches the English text directly.",
-  );
-  return fallback ? { text: fallback, language: "en" } : null;
+  // The order of languages: the requested one, then English, then French —
+  // the Court's working language, in which practically every decision
+  // exists (staff cases often have no English text at all: Lorenzet v EASA,
+  // F-144/15, is French and Italian only, and reading it in English used to
+  // answer "no text"). Each is cached under the language that actually
+  // served it, so a transient failure of e.g. the cs rendition does not pin
+  // English text to the cs key for the whole TTL — and read from there
+  // first: it used to be written only, so every page of a fallback text
+  // downloaded and parsed the whole document again (and every part of a
+  // multi-part one).
+  let tried = requested.iso2;
+  for (const next of FALLBACK_LANGUAGES) {
+    if (next.iso3 === requested.iso3) continue;
+    const text = await textIn(
+      next.iso3,
+      `fetching the ${next.name} fallback (Cellar has no ${tried} text)`,
+      `Call again with language: '${next.iso2}' — that fetches the ${next.name} text directly.`,
+    );
+    if (text) return { text, language: next.iso2 };
+    tried = `${tried} or ${next.iso2}`;
+  }
+  return null;
 }
 
 /** fetchCellarDocument's text alone. */
