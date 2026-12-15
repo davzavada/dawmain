@@ -650,6 +650,8 @@ export function judgesOf(input: {
   }
   const benchPresides = [...byKey.values()].some((j) => j.role === "predseda");
   const several = bench.length > 1;
+  // The záhlaví names a whole senate and every name in it is known: whoever else the record names did not sit.
+  const benchComplete = bench.length >= 3 && [...byKey.values()].every((j) => j.resolved);
   for (const n of nominatives) {
     const key = keyOf(n.words);
     const seated =
@@ -661,6 +663,10 @@ export function judgesOf(input: {
     if (n.via === "metadata" && n.mention.rapporteur) {
       const reported = [...byKey.values()].find((j) => j.rapporteur && j.resolved);
       if (reported && reported !== seated) continue;
+      // The NSS's record names the zpravodaj of the case, also on a decision of the rozšířený senát, where
+      // that is the judge of the senate that referred it: 4 Afs 210/2014-57 listed eight judges of a bench
+      // of seven, the eighth "zpravodaj" (12/2026). Likewise a senate of three whose zpravodaj had changed.
+      if (input.source === "nss" && !seated && benchComplete) continue;
     }
     let role = n.mention.role;
     // A bench of several: the one who signs alone is its member, not a samosoudce.

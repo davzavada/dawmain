@@ -20,10 +20,18 @@ function isoDate(raw: string | undefined): string | null {
   return czechToIso(raw.trim().split(/\s+/)[0] ?? "");
 }
 
+/** "Pej 1445/2026", "Ej 361/2015", "Pejk 12/2020": the number a decision has in the NSS's register of published decisions — no spisová značka. */
+const EVIDENCE_NUMBER = /^P?Ejk?\s/i;
+
 /**
  * "1 As 59/2026-106; Pej 1445/2026" → ["1 As 59/2026", "1 As 59/2026-106",
  * "Pej 1445/2026"]: the sp. zn. first (the č. j. without its "-106" sheet
  * number), then the č. j. and any further marks as NSS gives them.
+ *
+ * NSS lists the evidence number first for some 1 500 decisions ("Pej
+ * 861/2022; 10 Afs 174/2021-42"): the č. j. is then the first mark that is
+ * not one, and the evidence number goes last — a hit read "Pej 861/2022
+ * (rozsudek)", a značka nobody cites (12/2026).
  */
 export function nssCaseNumbers(raw: string | undefined): string[] {
   const parts = (raw ?? "")
@@ -31,9 +39,10 @@ export function nssCaseNumbers(raw: string | undefined): string[] {
     .map((s) => s.replace(/\s+/g, " ").replace(/\s*-\s*(?=\d+$)/, "-").trim())
     .filter(Boolean);
   if (parts.length === 0) return [];
-  const first = parts[0];
+  const ordered = [...parts.filter((p) => !EVIDENCE_NUMBER.test(p)), ...parts.filter((p) => EVIDENCE_NUMBER.test(p))];
+  const first = ordered[0];
   const spzn = /^(.+?\/\d{4})-\d+$/.exec(first)?.[1] ?? first;
-  return [...new Set([spzn, ...parts])];
+  return [...new Set([spzn, ...ordered])];
 }
 
 export function nssCourt(senat: string | undefined): string | null {

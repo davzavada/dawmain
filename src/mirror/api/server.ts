@@ -13,6 +13,7 @@ import {
   isMirrorSource,
   searchDecisions,
   UnsupportedSearch,
+  type MirrorHit,
   type SearchInput,
   MAX_LIMIT,
   MAX_LIST_OFFSET,
@@ -23,6 +24,7 @@ import { judgeQuery } from "../judges";
 import { OUTCOME_CODES, type OutcomeCode } from "../outcome";
 import { renderDecisionHtml } from "./render";
 import { CITED_BY_MAX_LIMIT, citedBySummary, decisionsByCaseNumber, factsOfDecisions, linksOfDecision, type DecisionFacts } from "./citations";
+import { withoutDuplicates } from "./duplicates";
 import { instancesOf } from "./instances";
 import { originalOf } from "./original";
 import {
@@ -434,10 +436,11 @@ export function createMirrorApi(options: {
     const run = (one: SearchInput) =>
       slow(db, (conn) => searchDecisions(conn, one), SEARCH_TIMEOUT_MS, SEARCH_WORK_MEM);
     // Length, citing count and outcome of the hits shown — one more query, and a failure leaves the hits as they are.
-    const withFacts = async <T extends { source: MirrorSource; id: string }>(hits: T[]): Promise<T[]> => {
+    const withFacts = async <T extends MirrorHit>(hits: T[]): Promise<T[]> => {
       try {
         const facts = await factsOfDecisions(db, hits);
-        return hits.map((hit) => ({ ...hit, ...(facts.get(`${hit.source}:${hit.id}`) ?? {}) }));
+        // One decision the court's database holds twice is shown once (./duplicates.ts).
+        return withoutDuplicates(hits.map((hit) => ({ ...hit, ...(facts.get(`${hit.source}:${hit.id}`) ?? {}) })));
       } catch (error) {
         console.error(`mirror-api: hit facts: ${error}`);
         return hits;
@@ -512,7 +515,7 @@ export function createMirrorApi(options: {
     const decisions = await decisionsByCaseNumber(db, value, sources(c.req.queries("source")));
     // Length, citing count and outcome, as on a search hit: a značka looked up is read next, and its pages are asked for at once.
     const facts = await factsOfDecisions(db, decisions).catch(() => new Map<string, DecisionFacts>());
-    return c.json({ decisions: decisions.map((d) => ({ ...d, ...(facts.get(`${d.source}:${d.id}`) ?? {}) })) });
+    return c.json({ decisions: withoutDuplicates(decisions.map((d) => ({ ...d, ...(facts.get(`${d.source}:${d.id}`) ?? {}) }))) });
   });
 
   app.get("/v1/decisions/:source/:id/citations", async (c) => {

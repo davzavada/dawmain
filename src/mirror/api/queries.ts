@@ -52,7 +52,7 @@ const RERANK_CANDIDATES = 200;
  * NALUS ranking: ÚS parity 4 % → 20 % (top 10), NS unchanged; the NS categories (A–E) made NS worse, so
  * they weigh nothing.
  */
-function prior(d: string, all = true): string {
+function prior(d: string, all = true, grand = true): string {
   // The form of a decision says something only about decisions that are about the question: under
   // "any word" (no decision holds all the words) the boost lifted plenary nálezy that share one
   // common word with the query to the top of the ÚS lane (seven of ten hits in a test research, 11/2026).
@@ -60,7 +60,24 @@ function prior(d: string, all = true): string {
     ? ` * CASE WHEN ${d}.source = 'us' AND ${d}.decision_type = 'nalez' THEN 2 ELSE 1 END
     * CASE WHEN ${d}.source = 'us' AND ${d}.case_number LIKE 'Pl.%' THEN 1.3 ELSE 1 END`
     : "";
-  return `(CASE WHEN ${d}.decision_type = 'stanovisko' THEN 1.5 ELSE 1 END${us})`;
+  // The velký senát of the Nejvyšší soud (31 Cdo, 15 Tdo) and the rozšířený senát of the NSS settle what the
+  // senates disagreed on: among decisions on the question theirs is the one to read first. Measured on the
+  // production index (12/2026): for "odstoupení od konkurenční doložky bez uvedení důvodu" the overruled
+  // 21 Cdo 4986/2010 led and 31 Cdo 2955/2023, which overruled it, came fifth.
+  // (runBm25 applies it after the citing count is weighed: ahead of it the lifted decision would set
+  // the bar of AUTHORITY_GATE, and the much-cited decisions beside it would lose their weight.)
+  return `(CASE WHEN ${d}.decision_type = 'stanovisko' THEN 1.5 ELSE 1 END${us}${grand ? ` * ${grandFactor(d, all)}` : ""})`;
+}
+
+export const GRAND_CHAMBER_WEIGHT = 1.5;
+/** Only among decisions holding every word: under "any word" a form says nothing of the question (as the ÚS forms above). */
+function grandFactor(d: string, all: boolean): string {
+  return all ? `CASE WHEN ${grandChamber(d)} THEN ${GRAND_CHAMBER_WEIGHT} ELSE 1 END` : "1";
+}
+/** A decision of the velký senát of the NS (senate 31 of the civil kolegium, 15 of the criminal one) or of the rozšířený senát of the NSS. */
+function grandChamber(d: string): string {
+  return `((${d}.source = 'ns' AND ${d}.case_number ~ '^(31 [[:alpha:]]{2,5}|15 T[a-z]{1,3}) ')
+    OR (${d}.source = 'nss' AND (${d}.court ILIKE '%RS NSS%' OR ${d}.court ILIKE '%rozšířen%')))`;
 }
 
 /**
@@ -77,8 +94,15 @@ function prior(d: string, all = true): string {
  */
 export const AUTHORITY_WEIGHT = 0.35;
 export const AUTHORITY_GATE = 0.9;
-function authority(score: string, id: string): string {
-  return `CASE WHEN ${score} >= ${AUTHORITY_GATE} * max(${score}) OVER () THEN (1 + ${AUTHORITY_WEIGHT} * ln(1 + ${citedCount(id)})) ELSE 1 END`;
+/**
+ * The gate of a velký / rozšířený senát decision: lower, as its text is long and speaks of more than the
+ * question, so BM25 puts it under the short decisions that repeat it. On the production index (12/2026):
+ * for "penále povaha trestu ne bis in idem" 4 Afs 210/2014 (rozšířený senát, cited 360×) had 85 % of the
+ * best text score and was twelfth, for "zásahová žaloba subsidiarita" 7 As 155/2015 (689×) 81 % and 64th.
+ */
+export const GRAND_AUTHORITY_GATE = 0.75;
+function authority(score: string, id: string, grand = "false"): string {
+  return `CASE WHEN ${score} >= CASE WHEN ${grand} THEN ${GRAND_AUTHORITY_GATE} ELSE ${AUTHORITY_GATE} END * max(${score}) OVER () THEN (1 + ${AUTHORITY_WEIGHT} * ln(1 + ${citedCount(id)})) ELSE 1 END`;
 }
 
 /** Mirror NSS holds the regional administrative courts too; caselaw_search's NSS lane does not. */
@@ -211,6 +235,8 @@ interface ChunkRow {
   score: number;
   char_start: number;
   chunk: string;
+  /** The právní věta, given when the chunk is the decision's first one (firstSentence). */
+  first_sentence?: string | null;
   dissent_starts: number[] | null;
 }
 
@@ -276,7 +302,7 @@ async function runChannel(
      ),
      top AS (
        SELECT d.id, d.source, d.source_id, d.case_number, d.court, d.decision_type, d.category, d.decided_on, d.published_on, d.ecli, d.url,
-              b.score * ${prior("d")} AS score, b.char_start, b.char_end
+              d.legal_sentence, b.score * ${prior("d")} AS score, b.char_start, b.char_end
        FROM best b
        JOIN mirror.decision d ON d.id = b.decision_id
        WHERE ($3::text[] IS NULL OR d.source = ANY($3))
@@ -296,7 +322,8 @@ async function runChannel(
      SELECT r.source, r.source_id, r.case_number, r.court, r.decision_type, r.category, r.decided_on::text, r.published_on::text, r.ecli, r.url,
             r.score::float8 AS score, r.char_start,
             (SELECT array_agg(x.char_start ORDER BY x.ord) FROM mirror.decision_dissent x WHERE x.decision_id = r.id) AS dissent_starts,
-            substr(t.body, r.char_start + 1, r.char_end - r.char_start) AS chunk
+            substr(t.body, r.char_start + 1, r.char_end - r.char_start) AS chunk,
+            ${firstSentence("r", "r.char_start")} AS first_sentence
      FROM top r
      JOIN mirror.decision_text t ON t.decision_id = r.id
      ORDER BY CASE WHEN $12::boolean THEN r.decided_on END DESC NULLS LAST, r.score DESC, r.decided_on DESC NULLS LAST
@@ -306,11 +333,33 @@ async function runChannel(
   return rows;
 }
 
-function toHit(row: ChunkRow, terms: string[], identKeys: string[]): MirrorHit {
-  const window = bestWindow(row.chunk, findMatches(row.chunk, { terms, identKeys }), EXCERPT_CHARS);
+/**
+ * The právní věta of a decision whose first chunk is the passage chosen. That chunk is indexed with the
+ * právní věta (src/mirror/index.ts, deriveChunks), so a match there may be a match in the právní věta,
+ * while the chunk's own text is the letterhead: 31 Cdo 2955/2023 was shown as "Nejvyšší soud České
+ * republiky rozhodl v senátě složeném z předsedy senátu …" for words its právní věta holds (12/2026).
+ * toHit shows whichever of the two holds more of the words.
+ */
+function firstSentence(d: string, start: string): string {
+  return `CASE WHEN ${start} = 0 THEN nullif(${d}.legal_sentence, '') END`;
+}
+
+/** The window of `text` shown for the query, and how many of the query's words it holds. */
+function windowOf(text: string, terms: string[], identKeys: string[]): { start: number; excerpt: string; words: number } {
+  const window = bestWindow(text, findMatches(text, { terms, identKeys }), EXCERPT_CHARS);
   const start = window?.start ?? 0;
-  const end = window?.end ?? Math.min(row.chunk.length, EXCERPT_CHARS);
-  const excerpt = row.chunk.slice(start, end);
+  const excerpt = text.slice(start, window?.end ?? Math.min(text.length, EXCERPT_CHARS));
+  return { start, excerpt, words: terms.filter((term) => findMatches(excerpt, { terms: [term], identKeys: [] }).length > 0).length };
+}
+
+function toHit(row: ChunkRow, terms: string[], identKeys: string[]): MirrorHit {
+  let shown = windowOf(row.chunk, terms, identKeys);
+  // The právní věta where it holds more of the words than the best of the first chunk (its letterhead, as a rule).
+  if (row.first_sentence) {
+    const sentence = windowOf(row.first_sentence, terms, identKeys);
+    if (sentence.words > shown.words) shown = { ...sentence, start: 0 };
+  }
+  const { start, excerpt } = shown;
   const highlights = findMatches(excerpt, { terms, identKeys }).map((s): [number, number] => [s.start, s.end]);
   const at = row.char_start + start;
   const starts = (row.dissent_starts ?? []).map(Number);
@@ -380,6 +429,7 @@ async function runBm25(
   tsquery: string | null,
   match?: (params: unknown[]) => string,
   scope?: MetaScope,
+  tsAny: string | null = null,
 ): Promise<ChunkRow[]> {
   const { limit, offset } = pageOf(input);
   // $3 = how many of the best are kept: the page asked for and everything before it.
@@ -395,6 +445,8 @@ async function runBm25(
     ...(scope && !scope.ids ? metaPredicates(scope.meta, "d", params) : []),
   ].filter(Boolean);
   const pool = newest ? "$3" : String(Math.max(RERANK_CANDIDATES, limit + offset));
+  // The passage with most of the words, where no single one holds them all ($2 is then "every word").
+  const any = `$${params.push(tsAny ?? tsquery)}`;
   const { rows } = await db.query<ChunkRow & Record<string, unknown>>(
     `WITH top AS (
        SELECT t.decision_id, pdb.score(t.decision_id) AS score
@@ -404,14 +456,14 @@ async function runBm25(
        LIMIT ${courts.length ? BM25_CANDIDATES : pool}
      ),
      filtered AS (
-       SELECT top.decision_id, top.score * ${prior("d", all)} AS score, d.decided_on
+       SELECT top.decision_id, top.score * ${prior("d", all, false)} AS score, d.decided_on, ${grandFactor("d", all)} AS grand
        FROM top JOIN mirror.decision d ON d.id = top.decision_id
        ${courts.length ? `WHERE ${courts.join(" AND ")}` : ""}
        ORDER BY ${newest ? "d.decided_on DESC NULLS LAST" : "top.score DESC"} LIMIT ${pool}
      ),
      -- The citing count is looked up for the candidates kept so far only (at most the pool).
      weighed AS (
-       SELECT f.decision_id, f.score * ${authority("f.score", "f.decision_id")} AS score, f.decided_on FROM filtered f
+       SELECT f.decision_id, f.score * ${authority("f.score", "f.decision_id", "f.grand > 1")} * f.grand AS score, f.decided_on FROM filtered f
      ),
      kept AS (
        SELECT * FROM weighed ORDER BY ${newest ? "decided_on DESC NULLS LAST, score DESC" : "score DESC"} LIMIT $3
@@ -426,15 +478,22 @@ async function runBm25(
          SELECT min((x->>'start')::int) AS at FROM mirror.decision_structure st, jsonb_array_elements(st.sections) x
          WHERE st.decision_id = top.decision_id AND x->>'kind' IN ('vyrok', 'oduvodneni')
        ) body ON true
+       -- BM25 finds the words anywhere in the decision; where no passage holds every one of them, each has
+       -- rank 0 for "every word" and the first one, the letterhead, was shown (8 of 20 NSS hits in a test
+       -- research, 12/2026). Then the passage with most of the words; with none at all, the body before the letterhead.
        ORDER BY c.decision_id,
                 coalesce(ts_rank_cd('${RANK_WEIGHTS}'::float4[], c.tsv, to_tsquery('simple', $2::text)), 0)
                   * CASE WHEN c.char_end <= coalesce(body.at, 0) THEN ${HEADER_CHUNK_WEIGHT} ELSE 1 END DESC,
+                coalesce(ts_rank_cd('${RANK_WEIGHTS}'::float4[], c.tsv, to_tsquery('simple', ${any}::text)), 0)
+                  * CASE WHEN c.char_end <= coalesce(body.at, 0) THEN ${HEADER_CHUNK_WEIGHT} ELSE 1 END DESC,
+                CASE WHEN c.char_end <= coalesce(body.at, 0) THEN 1 ELSE 0 END,
                 c.char_start
      )
      SELECT d.source, d.source_id, d.case_number, d.court, d.decision_type, d.category, d.decided_on::text, d.published_on::text, d.ecli, d.url,
             top.score::float8 AS score, coalesce(b.char_start, 0) AS char_start,
             (SELECT array_agg(x.char_start ORDER BY x.ord) FROM mirror.decision_dissent x WHERE x.decision_id = d.id) AS dissent_starts,
-            substr(t.body, coalesce(b.char_start, 0) + 1, coalesce(b.char_end - b.char_start, ${EXCERPT_CHARS * 4})) AS chunk
+            substr(t.body, coalesce(b.char_start, 0) + 1, coalesce(b.char_end - b.char_start, ${EXCERPT_CHARS * 4})) AS chunk,
+            ${firstSentence("d", "coalesce(b.char_start, 0)")} AS first_sentence
      FROM kept top
      JOIN mirror.decision d ON d.id = top.decision_id
      JOIN mirror.decision_text t ON t.decision_id = top.decision_id
@@ -630,7 +689,7 @@ export async function searchDecisions(db: Queryable, input: SearchInput): Promis
   if (input.bm25 && p.tsAnd && words && keys.length === 0) {
     // match "phrase": the words side by side in this order; "any": any of them, said as asked for (not as a fallback).
     const phrase = input.match === "phrase" ? (params: unknown[]) => `t.body ### $${params.push(words.replace(/["„“”‟«»]/g, " ").trim())}::text` : undefined;
-    let rows = input.match === "any" ? [] : await runBm25(db, input, words, true, p.tsAnd, phrase, scope);
+    let rows = input.match === "any" ? [] : await runBm25(db, input, words, true, p.tsAnd, phrase, scope, p.tsOr);
     let channel: SearchResult["channel"] = "and";
     if (rows.length === 0 && !phrase) {
       channel = input.match === "any" ? "and" : "or";
