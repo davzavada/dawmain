@@ -7,7 +7,7 @@ import type { Db } from "@/src/mirror/db/client";
 import { saveDecision } from "@/src/mirror/db/store";
 import { createMirrorApi } from "@/src/mirror/api/server";
 import { passageAround, passageBefore } from "@/src/mirror/api/citations";
-import { AUTHORITY_GATE, AUTHORITY_WEIGHT, BM25_CANDIDATES, COURT_EXACT_MAX, searchDecisions } from "@/src/mirror/api/queries";
+import { AUTHORITY_GATE, GRAND_AUTHORITY_GATE, AUTHORITY_WEIGHT, BM25_CANDIDATES, COURT_EXACT_MAX, searchDecisions } from "@/src/mirror/api/queries";
 import { buildActLookup } from "@/src/mirror/legal/lookup";
 import { provisionsSource } from "@/src/mirror/provisions";
 import type { DecisionRecord } from "@/src/mirror/types";
@@ -321,7 +321,8 @@ describe("searchDecisions with BM25: court codes", () => {
     const all = calls[0].text;
     // Only decisions within a tenth of the best text score are weighed: the much-cited decisions of a
     // whole field otherwise rise over the ones on the question (set on the production index, 11/2026).
-    expect(all).toContain(`CASE WHEN f.score >= ${AUTHORITY_GATE} * max(f.score) OVER () THEN (1 + ${AUTHORITY_WEIGHT} * ln(1 + `);
+    // (A velký / rozšířený senát has a lower gate of its own — tests/mirror-fixes-2026-12.test.ts.)
+    expect(all).toContain(`CASE WHEN f.score >= CASE WHEN f.grand > 1 THEN ${GRAND_AUTHORITY_GATE} ELSE ${AUTHORITY_GATE} END * max(f.score) OVER () THEN (1 + ${AUTHORITY_WEIGHT} * ln(1 + `);
     expect(all).toContain("c.citing_id <> f.decision_id");
     expect(all).toMatch(/weighed AS \([\s\S]*FROM filtered f[\s\S]*kept AS \(\s*SELECT \* FROM weighed/);
     // A chunk of the letterhead counts for a fraction when the passage is chosen.

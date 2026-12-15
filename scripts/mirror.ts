@@ -15,6 +15,7 @@
  *   npx tsx scripts/mirror.ts sync [--source us] [--days 7] [--no-retry]
  *                                                   fetch_queue retry + the last days' publications
  *   npx tsx scripts/mirror.ts acts import [--skip-eu]  act registry from e-Sbírka and Cellar
+ *   npx tsx scripts/mirror.ts nss-case-numbers       the značky of stored NSS decisions from the court's record kept with them (no network)
  *   npx tsx scripts/mirror.ts ns-categories [--from 1990-01-01] [--to YYYY-MM-DD] [--days 30]
  *                                                   NS "Kategorie rozhodnutí" of stored decisions from search rows
  *   npx tsx scripts/mirror.ts us-rows [--quarters 1994Q1,2003Q2] [--from 1993Q1] [--to 2026Q4]
@@ -40,7 +41,7 @@ import pg from "pg";
 import { migrate } from "./db-migrate.mjs";
 import { closeMirrorPools, databaseAnswers, loadMirrorEnv, mirrorPool, mirrorUrl, poolDb, type Db } from "../src/mirror/db/client";
 import { finishRun, startRun, updateRun, type CoverageGap, type RunCounts, type RunMode } from "../src/mirror/db/store";
-import { reindexSource } from "../src/mirror/reindex";
+import { reindexSource, remapNssCaseNumbers } from "../src/mirror/reindex";
 import { backfillCitations } from "../src/mirror/citations";
 import { backfillStructure } from "../src/mirror/structure-db";
 import { datesFromText } from "../src/mirror/signed-date";
@@ -394,6 +395,8 @@ async function main(argv: string[]): Promise<number> {
         worst = Math.max(worst, await runTracked(source, "reindex", (ctx, counts) => backfillCitations(ctx, source, counts)));
       return worst;
     }
+    // The značky of stored NSS decisions read again from the court's record kept with them (no network).
+    if (command === "nss-case-numbers") return await runTracked("nss", "reindex", (ctx, counts) => remapNssCaseNumbers(ctx, counts));
     if (command === "ns-categories") {
       const from = option(args, "--from") ?? "1990-01-01";
       const to = option(args, "--to") ?? new Date().toISOString().slice(0, 10);
@@ -465,7 +468,7 @@ async function main(argv: string[]): Promise<number> {
   } finally {
     await closeMirrorPools();
   }
-  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | judges [--source …] [--limit N] [--pending] | outcomes [--source …] [--limit N] | contested [--source …] [--limit N] | raw --source us|ns|nss|justice [--limit N] | sync [--source …] [--days N] | acts import | status | api");
+  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | judges [--source …] [--limit N] [--pending] | outcomes [--source …] [--limit N] | contested [--source …] [--limit N] | raw --source us|ns|nss|justice [--limit N] | nss-case-numbers | sync [--source …] [--days N] | acts import | status | api");
   return 2;
 }
 

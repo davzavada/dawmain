@@ -318,11 +318,21 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : typeof value === "number" ? String(value) : null;
 }
 
-/** affectedDocs of a justice.cz decision (meta = courtRecord): the decisions it confirms, changes, sets aside, corrects or completes. */
+/**
+ * affectedDocs of a justice.cz decision (meta = courtRecord): the decisions it confirms, changes, sets aside, corrects or completes.
+ *
+ * justice.cz keeps the link on both ends: the record of the first-instance judgment names the appellate
+ * one that changed it, with the same "CHANGE". A decision reviews only what was decided before it, so a
+ * document dated after this decision is its reviewer, not what it reviews — OS Teplice 12 C 362/2025
+ * (31. 3. 2026) read "Napadené rozhodnutí: Krajský soud v Ústí nad Labem, 26. 10. 2026, 8 Co 239/2026-81"
+ * (12/2026; 2 619 such links in the mirror). The reviewer's own record carries the link the right way.
+ */
 export function contestedFromMeta(source: MirrorSource, meta: Record<string, unknown> | null): Contested[] {
   if (source !== "justice") return [];
-  const docs = (meta?.document as { affectedDocs?: unknown } | undefined)?.affectedDocs;
+  const document = meta?.document as { affectedDocs?: unknown; decisionAt?: unknown } | undefined;
+  const docs = document?.affectedDocs;
   if (!Array.isArray(docs)) return [];
+  const ownDate = text(document?.decisionAt)?.slice(0, 10) ?? null;
   const out: Contested[] = [];
   for (const doc of docs as Array<Record<string, unknown>>) {
     const cn = doc?.caseNumber as Record<string, unknown> | undefined;
@@ -334,6 +344,7 @@ export function contestedFromMeta(source: MirrorSource, meta: Record<string, unk
     const key = findIdentSpans(reference)[0]?.keys.find((k) => k.startsWith("sz:"));
     if (!key) continue;
     const date = text(doc.affectedDate);
+    if (ownDate && date && /^\d{4}-\d{2}-\d{2}/.test(date) && /^\d{4}-\d{2}-\d{2}$/.test(ownDate) && date.slice(0, 10) > ownDate) continue;
     out.push({
       keys: [key],
       reference: page ? `${reference}-${page}` : reference,
