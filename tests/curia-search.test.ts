@@ -306,7 +306,8 @@ describe("getCuriaDocument", () => {
 
   it("does not cache a blob miss", async () => {
     let calls = 0;
-    stub(() => (++calls === 1 ? new Response("", { status: 404 }) : new Response(LONG_HTML("blobmiss"), { status: 200 })));
+    // The first read misses in English and in French (the fallback); the second finds the text.
+    stub(() => (++calls <= 2 ? new Response("", { status: 404 }) : new Response(LONG_HTML("blobmiss"), { status: 200 })));
     await expect(getCuriaDocument({ logicDocId: "id_999003" })).rejects.toMatchObject({ kind: "NOT_FOUND" });
     await expect(getCuriaDocument({ logicDocId: "id_999003" })).resolves.toMatchObject({ via: "infocuria-blob" });
   });

@@ -695,7 +695,7 @@ export interface EurlexDocument {
   url: string;
   /** ISO 639-1 of the text served. */
   language: string;
-  /** The requested language had no text; `language` is the English fallback. */
+  /** The requested language had no text; `language` is the English, or failing that the French, fallback. */
   fallback: boolean;
 }
 
@@ -748,7 +748,7 @@ export async function getEurlexDocument(options: {
     SOURCE,
     "NOT_FOUND",
     "Cellar has no retrievable text for the given identifiers.",
-    "Check the CELEX (e.g. 32016R0679 for GDPR, 62018CJ0311 for a judgment, 52012PC0011 for a legislative proposal) or ECLI; some documents exist only in selected languages — try 'en' or 'fr'.",
+    "Check the CELEX (e.g. 32016R0679 for GDPR, 62018CJ0311 for a judgment, 52012PC0011 for a legislative proposal) or ECLI; the text was tried in the requested language, English and French; a document may exist only in other languages — pass one (e.g. language: 'de').",
   );
 }
 

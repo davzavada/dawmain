@@ -22,6 +22,7 @@ import {
   orderCuriaDocuments,
   searchCuria,
 } from "@/src/sources/curia";
+import { languageFallbackNote } from "@/src/sources/cellar";
 import { SourceError } from "@/src/sources/shared/errors";
 import { maxTotal, pageOrExcerpt, uniqueQueries } from "@/src/sources/shared/text";
 import { buildPreviews, noTermsNote, renderPreviews } from "./previews";
@@ -382,9 +383,7 @@ export function registerCuria(server: McpServer): void {
         };
         // Said in the text: a memo quoting it must know the wording is not
         // the requested language version.
-        const fallbackNote = document.fallback
-          ? "\n(Cellar has no text of this document in the requested language — this is the English version.)"
-          : "";
+        const fallbackNote = document.fallback ? languageFallbackNote(language, document.language) : "";
         return {
           content: [
             {
