@@ -14,6 +14,13 @@ describe("NSS: the evidence number is not the spisová značka", () => {
     expect(nssCaseNumbers("Pejk 12/2020; 30 A 15/2019 - 61")).toEqual(["30 A 15/2019", "30 A 15/2019-61", "Pejk 12/2020"]);
   });
 
+  it("puts stored značky in order the same way, and leaves ordered ones as they are", () => {
+    // Decisions stored without the court's record: `mirror nss-case-numbers` reads the značky stored.
+    expect(nssCaseNumbers(["Ej 464/2003", "Pst 5/2003-43"].join("; "))).toEqual(["Pst 5/2003", "Pst 5/2003-43", "Ej 464/2003"]);
+    const ordered = ["1 As 59/2026", "1 As 59/2026-106", "Pej 1445/2026"];
+    expect(nssCaseNumbers(ordered.join("; "))).toEqual(ordered);
+  });
+
   it("leaves the usual order, and a record with nothing but the evidence number, as they are", () => {
     expect(nssCaseNumbers("1 As 59/2026-106; Pej 1445/2026")).toEqual(["1 As 59/2026", "1 As 59/2026-106", "Pej 1445/2026"]);
     expect(nssCaseNumbers("Ej 361/2015")).toEqual(["Ej 361/2015"]);
