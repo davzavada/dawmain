@@ -11,7 +11,24 @@
             "authorizationUrl": "https://clerk.davidzavada.cz/oauth/authorize",
             "tokenUrl": "https://clerk.davidzavada.cz/oauth/token",
             "registrationUrl": "https://clerk.davidzavada.cz/oauth/register",
-            "client": { "mode": "dcr" }
+            "client": {
+              "mode": "dcr"
+            },
+            "authorizationServerBase": "https://clerk.davidzavada.cz",
+            "resource": "https://dawmain.davidzavada.cz/api/mcp",
+            "baseScopes": [],
+            "oidcEnabled": true,
+            "oidcConfigurationUrl": "https://clerk.davidzavada.cz/.well-known/openid-configuration",
+            "oidcUserinfoEndpoint": "https://clerk.davidzavada.cz/oauth/userinfo",
+            "oidcScopesSupported": [
+              "email",
+              "offline_access",
+              "openid",
+              "private_metadata",
+              "profile",
+              "public_metadata",
+              "user:org:read"
+            ]
           }
         }
       }
