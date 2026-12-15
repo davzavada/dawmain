@@ -78,7 +78,9 @@ export async function reindexSource(ctx: ReindexContext, source: MirrorSource, c
  * ("Pej 861/2022; 10 Afs 174/2021-42"), which an earlier mapper took for the
  * značka. A decision whose značky come out different gets them written and
  * its chunks and keys rebuilt (the first chunk and the keys carry the
- * značky). No request leaves the server; it can stop and run again.
+ * značky). Some 300 older decisions are stored without the record: theirs
+ * are put in order from the značky stored. No request leaves the server; it
+ * can stop and run again.
  */
 export async function remapNssCaseNumbers(ctx: ReindexContext, counts: RunCounts): Promise<void> {
   let lastId = 0;
@@ -89,7 +91,8 @@ export async function remapNssCaseNumbers(ctx: ReindexContext, counts: RunCounts
               d.legal_sentence, d.ecli, d.published_on::text AS published_on, d.parser_version, d.source_meta->>'Spisová značka' AS marks,
               t.body, t.text_source
        FROM mirror.decision d LEFT JOIN mirror.decision_text t ON t.decision_id = d.id
-       WHERE d.source = 'nss' AND d.id > $1 AND d.source_meta->>'Spisová značka' ~* '(^|;)\\s*P?Ejk?\\s'
+       WHERE d.source = 'nss' AND d.id > $1
+         AND (d.source_meta->>'Spisová značka' ~* '(^|;)\\s*P?Ejk?\\s' OR d.case_number ~* '^P?Ejk?\\s')
        ORDER BY d.id LIMIT $2`,
       [lastId, BATCH],
     );
@@ -98,8 +101,8 @@ export async function remapNssCaseNumbers(ctx: ReindexContext, counts: RunCounts
       if (ctx.shouldStop?.()) return;
       const id = Number(r.id);
       lastId = id;
-      const caseNumbers = nssCaseNumbers(String(r.marks ?? ""));
       const stored = (r.case_numbers as string[]) ?? [];
+      const caseNumbers = nssCaseNumbers(r.marks ? String(r.marks) : stored.join("; "));
       counts.fetched++;
       if (!caseNumbers.length || (caseNumbers.length === stored.length && caseNumbers.every((c, i) => c === stored[i]))) continue;
       const record: DecisionRecord = {
