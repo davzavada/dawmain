@@ -2,7 +2,6 @@ import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 import { htmlToText } from "./shared/html";
 import {
-  CELLAR_BASE,
   budgetSpent,
   cellarDeadline,
   fetchCellarDocument,
@@ -378,6 +377,42 @@ function curiaDocumentUrl(docId: string, language: string): string {
   return `https://curia.europa.eu/juris/document/document.jsf?text=&docid=${encodeURIComponent(docId)}&doclang=${language.toUpperCase().slice(0, 2)}`;
 }
 
+/**
+ * The address a reader opens and a memo cites for a text sdeu_get_document
+ * read. Cellar's own address is not one: /resource/ecli/… answers a browser
+ * "Resource not found" and /resource/celex/… redirects it to RDF (seen
+ * 2026-12-15 — a memo linked five judgments to dead pages). So: the
+ * document's curia.europa.eu page when its docid is known; Curia's list of
+ * documents under the ECLI (its critereEcli deep link) when only the ECLI
+ * is; the EUR-Lex page of the CELEX otherwise. Pure — unit-tested.
+ */
+export function curiaCiteUrl(ids: { docId?: string; ecli?: string; celex?: string }, language = "en"): string {
+  const lang2 = language.toLowerCase().slice(0, 2);
+  if (ids.docId) return curiaDocumentUrl(ids.docId.replace(/^id_/, ""), lang2);
+  if (ids.ecli) return `https://curia.europa.eu/juris/documents.jsf?critereEcli=${encodeURIComponent(ids.ecli)}&language=${lang2}`;
+  return `https://eur-lex.europa.eu/legal-content/${lang2.toUpperCase()}/TXT/?uri=CELEX:${ids.celex ?? ""}`;
+}
+
+/** The codes InfoCuria gives the text of the decision itself — the names are
+ * its own (DOCTYPE_ARRET, _ARRET_NP "not published in the Reports",
+ * _ORDONNANCE_REF, _POSITION…). The summary (ARRET_SOM, RES), the information
+ * notice (ARRET_DR, ORD_DR), the extract and the OJ notice carry the same
+ * ECLI and are not it (verified live 2026-12-15, T-563/22: ARRET_NP is the
+ * 39 000-character judgment, ARRET_DR a 1 800-character notice). */
+const DECISION_CODES = new Set(["ARRET", "ARRET_NP", "ORD", "ORD_NP", "REF", "CONCL", "PPO_AG", "AVIS", "DECISION"]);
+
+/** The docid of the one document under an ECLI that is the decision itself;
+ * undefined when the listing has none or more than one — never a pick
+ * among them. Pure — unit-tested. */
+export function curiaDecisionDocId(hits: CuriaHit[], ecli: string): string | undefined {
+  const ids = new Set<string>();
+  for (const hit of hits) {
+    const id = realLogicDocId(hit.logicDocId);
+    if (id && hit.ecli === ecli && hit.docType && DECISION_CODES.has(hit.docType)) ids.add(id.replace(/^id_/, ""));
+  }
+  return ids.size === 1 ? [...ids][0] : undefined;
+}
+
 /** Extract the cases and their documents from the nested innerHits shape;
  * `language` only shapes the verification links. Pure — unit-tested. */
 export function parseCuriaSearch(json: unknown, language = "en"): CuriaSearchPage {
@@ -632,6 +667,28 @@ async function fetchCuriaBlob(id: string, lang2: string, deadline: number): Prom
   }
 }
 
+/** How long a text already read waits for its Curia docid. */
+const DOC_ID_LOOKUP_MS = 3_000;
+
+/** The Curia docid of the decision an ECLI names — one search of InfoCuria's
+ * index, only to link the text to its own page. Never fails the read: a slow
+ * or failing lookup, or an ECLI with several versions, gives undefined. */
+async function lookUpDocId(ecli: string): Promise<string | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      searchCuria({ ecli }, 0, 5).then((result) => curiaDecisionDocId(result.hits, ecli)),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), DOC_ID_LOOKUP_MS);
+      }),
+    ]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Cellar failing (5xx, unreachable, budget) — not a bad input or a miss. */
 function isOutage(error: unknown): error is SourceError {
   return error instanceof SourceError && (error.kind === "UPSTREAM_ERROR" || error.kind === "UPSTREAM_UNREACHABLE");
@@ -658,19 +715,26 @@ export async function getCuriaDocument(options: {
   const requested =
     celex || ecli ? requireCellarLanguage(SOURCE, options.language ?? "en") : (resolved ?? { iso2: "en", iso3: "eng" });
 
+  // The link goes to the document's own Curia page. Its docid comes with a
+  // logic_doc_id; for an ECLI alone it is looked up while Cellar is read.
+  const givenDocId = logicDocId?.replace(/^id_/, "");
+  const docIdLookup = ecli && !givenDocId ? lookUpDocId(ecli) : undefined;
+  const fromCellar = async (document: { text: string; language: string }, ids: { ecli?: string; celex?: string }): Promise<CuriaDocument> => ({
+    ...document,
+    via: "cellar",
+    url: curiaCiteUrl({ docId: givenDocId ?? (await docIdLookup), ...ids }, document.language),
+    fallback: document.language !== requested.iso2,
+  });
+
   let cellarFailure: SourceError | undefined;
   try {
     if (celex) {
       const document = await fetchCellarDocument(SOURCE, `/celex/${encodeURIComponent(celex)}`, requested.iso2, { deadline });
-      if (document) {
-        return { ...document, via: "cellar", url: `${CELLAR_BASE}/celex/${celex}`, fallback: document.language !== requested.iso2 };
-      }
+      if (document) return await fromCellar(document, { ecli: ecli || undefined, celex });
     }
     if (ecli) {
       const document = await fetchCellarDocument(SOURCE, `/ecli/${encodeURIComponent(ecli)}`, requested.iso2, { deadline });
-      if (document) {
-        return { ...document, via: "cellar", url: `${CELLAR_BASE}/ecli/${ecli}`, fallback: document.language !== requested.iso2 };
-      }
+      if (document) return await fromCellar(document, { ecli });
     }
   } catch (error) {
     // Cellar down: the blob is another host, so a logic_doc_id still gets
@@ -692,7 +756,7 @@ export async function getCuriaDocument(options: {
     } catch (error) {
       throw cellarFailure ?? error;
     }
-    if (blob) return { ...blob, via: "infocuria-blob", language: requested.iso2, fallback: unresolved };
+    if (blob) return { text: blob.text, url: curiaCiteUrl({ docId: id }, requested.iso2), via: "infocuria-blob", language: requested.iso2, fallback: unresolved };
     // Like Cellar: no text in the requested language → the English one,
     // said as a fallback. A brand-new document often exists in English
     // only, and asking in Czech must not lose a text English would give.
@@ -703,7 +767,7 @@ export async function getCuriaDocument(options: {
       } catch (error) {
         throw cellarFailure ?? error;
       }
-      if (english) return { ...english, via: "infocuria-blob", language: "en", fallback: true };
+      if (english) return { text: english.text, url: curiaCiteUrl({ docId: id }, "en"), via: "infocuria-blob", language: "en", fallback: true };
     }
   }
   if (cellarFailure) throw cellarFailure;

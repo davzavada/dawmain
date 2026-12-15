@@ -368,7 +368,8 @@ describe("sdeu_get_document identifiers", () => {
   it("lets an explicit ecli or logic_doc_id win over the CELEX derived from case_number", async () => {
     const sent = stub(() => new Response(LONG_HTML("explicit"), { status: 200 }));
     await getDocument({ ecli: "ECLI:EU:C:2019:1145", case_number: "C-311/18" });
-    expect(sent[0].url).toContain("/ecli/ECLI%3AEU%3AC%3A2019%3A1145");
+    // The ECLI's Curia docid is looked up alongside (the link); Cellar is asked by ECLI.
+    expect(sent.filter((call) => !call.url.includes("elastic-connector"))[0].url).toContain("/ecli/ECLI%3AEU%3AC%3A2019%3A1145");
     expect(sent.some((call) => call.url.includes("/celex/"))).toBe(false);
     await getDocument({ logic_doc_id: "id_204046", case_number: "C-311/18" });
     expect(sent.at(-1)?.url).toContain("/blob/download-file/204046/");

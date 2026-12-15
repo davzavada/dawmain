@@ -704,6 +704,11 @@ export function eurlexUrl(celex: string, language = "en"): string {
   return `https://eur-lex.europa.eu/legal-content/${language.toUpperCase()}/TXT/?uri=CELEX:${celex}`;
 }
 
+/** The EUR-Lex page of an ECLI in one language. Pure. */
+export function eurlexEcliUrl(ecli: string, language = "en"): string {
+  return `https://eur-lex.europa.eu/legal-content/${language.toUpperCase()}/TXT/?uri=ecli:${encodeURIComponent(ecli)}`;
+}
+
 export async function getEurlexDocument(options: {
   celex?: string;
   ecli?: string;
@@ -735,7 +740,9 @@ export async function getEurlexDocument(options: {
       );
     }
     const document = await fetchCellarDocument(SOURCE, `/ecli/${encodeURIComponent(ecli)}`, requested.iso2, { deadline });
-    if (document) return found(document, `https://publications.europa.eu/resource/ecli/${ecli}`);
+    // The EUR-Lex page of the ECLI. Cellar's own /resource/ecli/… address
+    // answers a browser "Resource not found".
+    if (document) return found(document, eurlexEcliUrl(ecli, document.language));
   }
   throw new SourceError(
     SOURCE,
