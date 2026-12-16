@@ -116,7 +116,7 @@ export const TEXT_FIELDS = [
     hint: "Datum pod nadpisem obou právních stránek. Při změně jejich textu ho změň taky.",
     kind: "plain",
     maxChars: 40,
-    default: "16. 11. 2026",
+    default: "16. 12. 2026",
   },
   {
     key: "legal.terms",
@@ -191,38 +191,56 @@ Podmínky můžu přiměřeně změnit, když se změní fungování služby neb
 | # | Co a proč | Jaké údaje | Právní základ | Jak dlouho |
 |---|---|---|---|---|
 | 1 | Účet a přihlášení | e-mail, jméno, identifikátor účtu (při přihlášení účtem Google je předá Google) | plnění smlouvy ([čl. 6 odst. 1 písm. b) GDPR](${GDPR})) | dokud účet trvá |
-| 2 | Provoz a ochrana služby: chyby, limity, zneužití | čas požadavku, volaný nástroj, výsledek, IP adresa | oprávněný zájem ([čl. 6 odst. 1 písm. f) GDPR](${GDPR})) | jen po dobu potřebnou k řešení chyb a ochraně služby |
-| 3 | Přehled o tom, kdo službu používá, jak často a které nástroje, abych ji mohl rozvíjet; je jen pro mě, k marketingu ho nepoužívám | počty volání u účtu | oprávněný zájem ([čl. 6 odst. 1 písm. f) GDPR](${GDPR})) | počty volání u účtu nejdéle 12 měsíců |
+| 2 | Provoz a ochrana služby: chyby, limity, zneužití | čas požadavku, volaný nástroj, výsledek, IP adresa | oprávněný zájem ([čl. 6 odst. 1 písm. f) GDPR](${GDPR})) | IP adresu držím jen v paměti serveru, nejdéle 24 hodin, a nikam ji nezapisuji; záznamy serveru 30 dní |
+| 3 | Přehled o tom, kdo službu používá, jak často a které nástroje, abych ji mohl rozvíjet a srovnávat s předchozími roky; je jen pro mě, k marketingu ho nepoužívám | počty volání u účtu | oprávněný zájem ([čl. 6 odst. 1 písm. f) GDPR](${GDPR})) | denní počty 3 roky, počty po pěti minutách 35 dní |
 
 **Nástavba Pro (právníky)**
 
 | # | Co a proč | Jaké údaje | Právní základ | Jak dlouho |
 |---|---|---|---|---|
-| 4 | Vlastní soubory | soubory, které nahrajete (originál i převedený text), metadata (název, autoři, rok, typ, název souboru a složky), záznam o nahrání, úpravách, stažení a smazání | plnění smlouvy ([čl. 6 odst. 1 písm. b) GDPR](${GDPR})) | dokud dokument nesmažete, nejdéle však do zrušení účtu nebo odebrání Pro. Pak knihovnu do týdne smažu (předtím si soubory můžete stáhnout). Týmové dokumenty do týdne po vypnutí nebo zrušení týmu je smažu |
-| 5 | Osobní údaje jiných lidí v nahraných dokumentech (třeba jména autorů), aby v nich asistent mohl hledat | to, co dokument obsahuje | oprávněný zájem ([čl. 6 odst. 1 písm. f) GDPR](${GDPR})) | jako dokument |
-| 6 | Zotero | zašifrovaný klíč k vaší knihovně, uživatelské jméno a identifikátor v Zoteru | plnění smlouvy ([čl. 6 odst. 1 písm. b) GDPR](${GDPR})) | dokud Zotero neodpojíte nebo nezrušíte účet; neplatný klíč smažu hned |
-| 7 | Doložení výmazu knihovny | identifikátor knihovny, datum, počet smazaných dokumentů | oprávněný zájem ([čl. 6 odst. 1 písm. f) GDPR](${GDPR})) | dokud může být potřeba výmaz doložit |
+| 4 | Vlastní soubory | soubory, které nahrajete (originál i převedený text), metadata (název, autoři, rok, typ, název souboru a složky), záznam o tom, co jste nahráli, upravili, stáhli a smazali | plnění smlouvy ([čl. 6 odst. 1 písm. b) GDPR](${GDPR})) | dokud dokument nesmažete, nejdéle však do zrušení účtu nebo odebrání Pro. Pak knihovnu do týdne smažu (předtím si soubory můžete stáhnout). Týmové dokumenty do týdne po vypnutí nebo zrušení týmu je smažu |
+| 5 | Zotero | zašifrovaný klíč k vaší knihovně, uživatelské jméno a identifikátor v Zoteru | plnění smlouvy ([čl. 6 odst. 1 písm. b) GDPR](${GDPR})) | dokud Zotero neodpojíte nebo nezrušíte účet; neplatný klíč smažu hned |
+| 6 | Doklad o výmazu knihovny, abych mohl prokázat, že jsem ji smazal | identifikátor knihovny, datum, počet smazaných dokumentů | oprávněný zájem ([čl. 6 odst. 1 písm. f) GDPR](${GDPR})) | 3 roky od výmazu |
 
-Údaje o účtu jsou pro poskytování služby nezbytné; bez nich účet nelze vytvořit. Provozní záznamy vznikají automaticky při každém použití služby. Nahrávání dokumentů a připojení Zotera jsou dobrovolné.
+Údaje o účtu jsou pro poskytování služby nezbytné; bez nich účet nelze vytvořit.
 
-Obsah rešerší si neukládám a s vaším účtem ho nespojuji. Rozhodnutí českých soudů si server kopíruje do vlastní databáze; soudy je zveřejňují už anonymizovaná a kopíruji je tak, jak jsou zveřejněná. Databázi zatím pravidelně nezálohuji; smazaný dokument může zůstat nejvýš v dočasném snímku serveru před údržbou, dokud ho nesmažu.
+## 3. Rozhodnutí soudů
 
-## 3. Komu údaje předávám
+Server si kopíruje rozhodnutí českých soudů z jejich veřejných databází, aby v nich mohl hledat váš asistent. Soudy je zveřejňují už anonymizovaná; zůstávají v nich jména soudců a případně dalších osob, která soud neanonymizoval. Kopíruji je tak, jak jsou zveřejněná, z oprávněného zájmu zpřístupnit judikaturu ([čl. 6 odst. 1 písm. f) GDPR](${GDPR})), a držím je po dobu provozu služby.
+
+## 4. Komu údaje předávám
 
 Dawmain běží na mém vlastním serveru v České republice. Na provozu se podílejí tito zpracovatelé:
 
 - **Clerk, Inc.** - přihlašování a správa účtů,
-- **Cloudflare, Inc.** - síť, přes kterou vede komunikace s webem (ochrana před útoky, šifrované spojení); zpracovává proto IP adresu při přenosu.
+- **Cloudflare, Inc.** - síť, přes kterou vede komunikace s webem (ochrana před útoky, šifrované spojení). Spojení přitom dešifruje, takže zpracovává IP adresu i obsah přenášených dat, včetně nahrávaných souborů.
 
-Clerk i Cloudflare jsou americké společnosti; předávání do USA se opírá o EU-US Data Privacy Framework. Metadata dokumentu navrhne po nahrání server sám podle začátku dokumentu; text dokumentu přitom žádnému poskytovateli AI neposílám. Co z dokumentu přečte váš asistent, dostane poskytovatel asistenta, kterého používáte. Dokumenty nahrané do týmové knihovny vidí členové toho týmu. Jinak údaje předám jen orgánům veřejné moci, ukládá-li mi to zákon. Přihlášení účtem Google se řídí [zásadami Google](https://policies.google.com/privacy).
+Clerk i Cloudflare jsou americké společnosti certifikované podle EU-US Data Privacy Framework; předání do USA se opírá o rozhodnutí Komise o odpovídající ochraně ([prováděcí rozhodnutí (EU) 2023/1795](https://eur-lex.europa.eu/legal-content/CS/TXT/?uri=CELEX:32023D1795)).
 
-## 4. Zabezpečení
+Text dokumentů žádnému poskytovateli AI neposílám; metadata navrhne server sám podle začátku dokumentu. Co z dokumentu přečte váš asistent, dostane poskytovatel asistenta, kterého používáte. Dokumenty nahrané do týmové knihovny vidí členové toho týmu. Jinak údaje předám jen orgánům veřejné moci, ukládá-li mi to zákon.
+
+## 5. Zabezpečení a cookies
 
 Jen HTTPS a šifrovaný tunel k serveru, knihovny oddělené v databázi, klíč k Zoteru šifrovaný. Používám jen cookies nezbytné pro přihlášení, žádné analytické ani reklamní.
 
-## 5. Vaše práva
+## 6. Vaše práva
 
-Máte právo na přístup ke svým údajům, jejich opravu a výmaz, omezení zpracování a přenositelnost, vznést námitku proti zpracování na základě oprávněného zájmu (řádky 2, 3, 5 a 7) a podat stížnost u Úřadu pro ochranu osobních údajů ([uoou.gov.cz](https://uoou.gov.cz)). Napište mi na ${MAIL}; odpovím do měsíce.`,
+**Proti zpracování z oprávněného zájmu (řádky 2, 3 a 6 a oddíl 3) můžete kdykoli vznést námitku.** Vyhovím jí, ledaže prokážu závažné důvody, které převažují nad vašimi zájmy, nebo jde o uplatnění či obhajobu právních nároků.
+
+Dále máte právo:
+
+- na přístup: řeknu vám, co o vás zpracovávám, a dám vám kopii; soubory si můžete kdykoli stáhnout na stránce souborů,
+- na opravu: metadata dokumentů opravíte sami, ostatní opravím na požádání,
+- na výmaz: dokumenty smažete sami, účet zrušíte e-mailem; doklad o výmazu (řádek 6) smažu po uplynutí lhůty,
+- na omezení zpracování,
+- na přenositelnost údajů, které zpracovávám na základě smlouvy (řádky 1, 4 a 5),
+- podat stížnost u Úřadu pro ochranu osobních údajů ([uoou.gov.cz](https://uoou.gov.cz)).
+
+Napište mi na ${MAIL}. Žádost ověřím podle e-mailu vašeho účtu. Odpovím do měsíce; ve složitých případech můžu lhůtu prodloužit nejvýš o dva měsíce a dám vám o tom vědět.
+
+## 7. Změny
+
+O podstatné změně těchto zásad napíšu uživatelům e-mailem předem.`,
   },
 ] as const satisfies readonly TextField[];
 

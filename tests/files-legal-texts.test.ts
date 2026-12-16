@@ -65,12 +65,15 @@ describe("privacy policy (/soukromi)", () => {
   });
 
   it("states the retention the code applies", () => {
-    expect(USAGE_KEEP_DAYS).toBe(365);
-    expect(privacy).toContain("počty volání u účtu nejdéle 12 měsíců");
+    expect(USAGE_KEEP_DAYS).toBe(3 * 365);
+    expect(privacy).toContain("denní počty 3 roky, počty po pěti minutách 35 dní");
+    // IP addresses live only in the Clerk budget's memory (a day at most); the journal is capped at 30 days on the server.
+    expect(privacy).toContain("IP adresu držím jen v paměti serveru, nejdéle 24 hodin, a nikam ji nezapisuji; záznamy serveru 30 dní");
+    // files_forget_purged_audit (0010) drops the purge record and the emptied library after 3 years.
+    expect(privacy).toContain("3 roky od výmazu");
     // Webhook / cron mark a library for purge 6 days out; the daily run adds at most a day.
     expect(privacy).toContain("nejdéle však do zrušení účtu nebo odebrání Pro. Pak knihovnu do týdne smažu");
     expect(privacy).not.toContain("nejdéle 6 hodin");
-    expect(privacy).toContain("Databázi zatím pravidelně nezálohuji");
     expect(privacy).not.toContain("90 dní");
     expect(terms).not.toContain("90 dní");
     expect(privacy).toContain("dokud Zotero neodpojíte nebo nezrušíte účet");
@@ -78,6 +81,8 @@ describe("privacy policy (/soukromi)", () => {
 
   it("uses only sign-in cookies and stores the Zotero key encrypted", () => {
     expect(privacy).toContain("jen cookies nezbytné pro přihlášení");
+    expect(privacy).toContain("Spojení přitom dešifruje");
+    expect(privacy).toContain("prováděcí rozhodnutí (EU) 2023/1795");
     expect(privacy).toContain("zašifrovaný klíč k vaší knihovně");
   });
 
@@ -86,20 +91,26 @@ describe("privacy policy (/soukromi)", () => {
     expect(privacy).toContain("k marketingu ho nepoužívám");
   });
 
-  it("states which data are required and which are voluntary (čl. 13 odst. 2 písm. e))", () => {
+  it("states which data are required (čl. 13 odst. 2 písm. e))", () => {
     expect(privacy).toContain("bez nich účet nelze vytvořit");
-    expect(privacy).toContain("Nahrávání dokumentů a připojení Zotera jsou dobrovolné");
+  });
+
+  it("brings the right to object to attention on its own (čl. 21 odst. 4), naming every row on a legitimate interest", () => {
+    expect(privacy).toContain("Proti zpracování z oprávněného zájmu (řádky 2, 3 a 6 a oddíl 3) můžete kdykoli vznést námitku.");
+    const rows = [...DEFAULT_TEXTS["legal.privacy"].matchAll(/\| (\d) \|[^|]+\|[^|]+\| oprávněný zájem/g)].map((m) => m[1]);
+    expect(rows).toEqual(["2", "3", "6"]);
+    expect(privacy).toContain("přenositelnost údajů, které zpracovávám na základě smlouvy (řádky 1, 4 a 5)");
   });
 
   it("says the server proposes the metadata itself and sends the text to no AI provider", () => {
-    expect(privacy).toContain("navrhne po nahrání server sám podle začátku dokumentu");
-    expect(privacy).toContain("text dokumentu přitom žádnému poskytovateli AI neposílám");
+    expect(privacy).toContain("metadata navrhne server sám podle začátku dokumentu");
+    expect(privacy).toContain("Text dokumentů žádnému poskytovateli AI neposílám");
     // …which does not cover the user's own assistant: it gets what the tools return.
     expect(privacy).toContain("dostane poskytovatel asistenta, kterého používáte");
   });
 
   it("says the Czech case law is copied as the courts publish it", () => {
-    expect(privacy).toContain("kopíruji je tak, jak jsou zveřejněná");
+    expect(privacy).toContain("Kopíruji je tak, jak jsou zveřejněná");
     expect(privacy).toContain("anonymizovaná");
   });
 

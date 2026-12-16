@@ -50,7 +50,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { __setAccessLoaderForTests, __setOwnerLookupForTests, buildAccess } from "@/src/files/access";
 import { ANALYZER_VERSION, LIMITS, TERMS_VERSION } from "@/src/files/config";
 import { setScopeRunner } from "@/src/files/db/client";
-import { acceptTerms, audit, dbUsage, pruneUsage, tableUsage } from "@/src/files/db/usage";
+import { acceptTerms, audit, dbUsage, forgetPurgedAudit, pruneUsage, tableUsage } from "@/src/files/db/usage";
 import { __resetGuardsForTests, measureGuards, NEON_STORAGE_BYTES } from "@/src/files/guards";
 import { takedownContent, VACUUM_TABLE_MIN_BYTES, vacuumPlan } from "@/src/files/operator";
 import { UPLOAD_GUARDS } from "@/src/files/upload";
@@ -152,6 +152,8 @@ describe("migration 0003_ops", () => {
   it("applies again without error (idempotent)", async () => {
     const sql = readFileSync(path.join(__dirname, "..", "src", "files", "db", "migrations", "0003_ops.sql"), "utf8");
     await t.db.exec(sql);
+    // 0003 put back its own files_forget_purged_audit; the later migration that replaced it restores the current one.
+    await t.db.exec(readFileSync(path.join(__dirname, "..", "src", "files", "db", "migrations", "0010_purge_record_retention.sql"), "utf8"));
     const cols = await t.owner.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'usage_daily' AND column_name = 'reindexes'");
     expect(cols.rows).toHaveLength(1);
   });
@@ -403,11 +405,11 @@ describe("operator batch and the shared CPU allowance", () => {
 });
 
 describe("retention (/soukromi)", () => {
-  it("usage after 12 months, read counters after 2 days (today and yesterday), activity after 62 days", async () => {
+  it("usage after 3 years, read counters after 2 days (today and yesterday), activity after 62 days", async () => {
     await t.owner.query(
       `INSERT INTO usage_daily (day, scope, uploads, reads) VALUES
-         ((now() AT TIME ZONE 'UTC')::date - 366, 'global', 1, 0),
-         ((now() AT TIME ZONE 'UTC')::date - 364, 'global', 1, 0),
+         ((now() AT TIME ZONE 'UTC')::date - 1096, 'global', 1, 0),
+         ((now() AT TIME ZONE 'UTC')::date - 1094, 'global', 1, 0),
          ((now() AT TIME ZONE 'UTC')::date - 3, 'read:user_a:00000000-0000-4000-8000-000000000001', 0, 4),
          ((now() AT TIME ZONE 'UTC')::date - 2, 'read:user_a:00000000-0000-4000-8000-000000000001', 0, 3),
          ((now() AT TIME ZONE 'UTC')::date - 2, 'global', 1, 0),
@@ -439,6 +441,24 @@ describe("retention (/soukromi)", () => {
     expect(rows.rows.filter((r) => r.library_id === "org_gone")).toEqual([{ library_id: "org_gone", action: "library.purged" }]);
     expect(rows.rows).toContainEqual({ library_id: "org_live", action: "document.delete" });
     expect((await t.owner.query("SELECT 1 FROM usage_daily WHERE scope = 'org_gone'")).rows).toHaveLength(0);
+  });
+
+  it("the purge record and the emptied library go 3 years after the purge; a revived library stays", async () => {
+    await t.owner.query(
+      `INSERT INTO libraries (id, purged_at) VALUES
+         ('org_old', now() - interval '3 years 1 day'), ('org_recent', now() - interval '2 years'), ('org_back', NULL)`,
+    );
+    await t.owner.query(
+      `INSERT INTO audit_log (library_id, actor, action, at) VALUES
+         ('org_old', 'cron', 'library.purged', now() - interval '3 years 1 day'),
+         ('org_recent', 'cron', 'library.purged', now() - interval '2 years'),
+         ('org_back', 'cron', 'library.purged', now() - interval '3 years 1 day')`,
+    );
+    expect(await t.runner([], (db) => forgetPurgedAudit(db))).toBe(2);
+    const audits = await t.owner.query<{ library_id: string }>("SELECT library_id FROM audit_log ORDER BY library_id");
+    expect(audits.rows.map((r) => r.library_id)).toEqual(["org_recent"]);
+    const libs = await t.owner.query<{ id: string }>("SELECT id FROM libraries ORDER BY id");
+    expect(libs.rows.map((r) => r.id)).toEqual(["org_back", "org_recent"]);
   });
 
   it("the app role still cannot delete from the audit log itself", async () => {

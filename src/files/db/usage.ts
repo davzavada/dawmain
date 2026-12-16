@@ -180,8 +180,8 @@ export async function audit(
 // ---------------------------------------------------------------------------
 // Retention (/soukromi, bod 4)
 
-/** Usage data: "počty volání nejdéle 12 měsíců". */
-export const USAGE_KEEP_DAYS = 365;
+/** Usage data: "denní počty 3 roky". */
+export const USAGE_KEEP_DAYS = 3 * 365;
 /**
  * Per-user read / export counters: only today's row is ever consulted (the daily caps), so the
  * daily cron keeps today's and yesterday's rows and drops older ones.
@@ -422,8 +422,9 @@ export async function forgetLibraryUsage(db: Queryable, libraryId: string): Prom
 
 /**
  * The audit rows of purged libraries ("dokud knihovna trvá"), except the
- * purge record itself — files_forget_purged_audit, as the app role cannot
- * delete from the log. Returns how many.
+ * purge record itself, which goes 3 years after the purge together with the
+ * emptied library row ("doklad o výmazu 3 roky") — files_forget_purged_audit,
+ * as the app role cannot delete from the log. Returns how many audit rows.
  */
 export async function forgetPurgedAudit(db: Queryable): Promise<number> {
   const { rows } = await db.query("SELECT files_forget_purged_audit() AS n");
