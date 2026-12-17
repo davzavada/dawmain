@@ -1,6 +1,6 @@
 "use client";
 
-import { Database, Globe, Landmark, type LucideIcon, Scale, ScrollText, Shield } from "lucide-react";
+import { Database, Fingerprint, Globe, Landmark, LockKeyhole, type LucideIcon, Scale, ScrollText, Shield, Stamp } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -8,6 +8,7 @@ import { cn } from "cn";
 import {
   DATABASES,
   formatTime,
+  GUIDANCE_FIELDS,
   type DatabaseGroup,
   type DatabaseStatus,
   type MirrorCounts,
@@ -118,7 +119,7 @@ export function SourceLegend() {
         <Database className="size-3.5 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
         <span>
           <strong className="font-semibold text-blue-700 dark:text-blue-300">Interní databáze</strong> – vlastní kopie
-          rozhodnutí
+          rozhodnutí a metodik
         </span>
       </li>
       <li className="flex items-center gap-2">
@@ -212,6 +213,82 @@ export function SourceCard({ group, className }: { group: DatabaseGroup; classNa
           </ul>
         ) : null}
       </TooltipProvider>
+    </section>
+  );
+}
+
+/** Each field's icon in the guidance card, neutral like the databases' own. */
+const FIELD_LOOK: Record<string, LucideIcon> = {
+  "Osobní údaje": Fingerprint,
+  "Duševní vlastnictví": Stamp,
+  "Kybernetická bezpečnost": LockKeyhole,
+};
+
+/**
+ * The authorities' guidance (metodiky, stanoviska, guidelines) as a card
+ * across both columns: all of it is the mirror's own copy, so the whole card
+ * is one "Interní databáze" box, the authorities side by side under their
+ * field. The heading carries how many documents the mirror holds, each row
+ * its authority's share; without an answer from the mirror the rows stand
+ * without numbers.
+ */
+export function GuidanceCard({ className }: { className?: string }) {
+  const counts = useMirrorCounts();
+  const held = counts?.guidance;
+  const total = GUIDANCE_FIELDS.reduce((sum, f) => sum + f.authorities.reduce((s, a) => s + (held?.[a.source] ?? 0), 0), 0);
+  return (
+    <section className={cn("flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs", className)}>
+      <h3 className="flex items-center gap-2 border-b px-4 py-2.5 text-[13px] font-medium text-muted-foreground">
+        Metodiky a stanoviska úřadů
+      </h3>
+      <div className="m-3 rounded-lg border border-blue-600/30 bg-blue-600/[0.04] dark:border-blue-400/30 dark:bg-blue-400/[0.07]">
+        <div className="mx-3 flex items-center gap-1.5 border-b border-blue-600/20 pt-2.5 pb-2 text-[13px] font-semibold text-blue-700 dark:border-blue-400/20 dark:text-blue-300">
+          <Database className="size-3.5" />
+          Interní databáze
+          {counts === undefined ? (
+            <Skeleton className="ml-auto h-4 w-28" />
+          ) : total > 0 ? (
+            <span className="ml-auto whitespace-nowrap tabular-nums">
+              <CountUp value={total} /> dokumentů
+            </span>
+          ) : null}
+        </div>
+        <div className="grid gap-x-6 px-3 md:grid-cols-3">
+          {GUIDANCE_FIELDS.map(({ field, authorities }) => {
+            const Icon = FIELD_LOOK[field] ?? ScrollText;
+            return (
+              <div key={field} className="border-b border-border/60 py-2 last:border-b-0 md:border-b-0">
+                <p className="pt-0.5 pb-1 text-xs font-medium text-muted-foreground">{field}</p>
+                <ul>
+                  {authorities.map((a) => (
+                    <li key={a.source} className="flex items-center gap-3 py-1.5">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                        <Icon className="size-4" />
+                      </span>
+                      <a
+                        href={a.href}
+                        title={a.name}
+                        className="min-w-0 flex-1 truncate text-sm font-medium underline-offset-4 hover:underline"
+                      >
+                        {a.label}
+                        <span className="sr-only"> ({a.name})</span>
+                      </a>
+                      {counts === undefined ? (
+                        <Skeleton className="h-4 w-10" />
+                      ) : held?.[a.source] !== undefined ? (
+                        <span className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
+                          <CountUp value={held[a.source]!} />
+                          <span className="sr-only"> dokumentů</span>
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </section>
   );
 }

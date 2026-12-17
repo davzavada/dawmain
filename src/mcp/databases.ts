@@ -38,8 +38,73 @@ export type DatabaseGroup = (typeof DATABASE_GROUPS)[number] | "Pro";
  */
 export type MirrorSourceId = "ns" | "nss" | "us" | "justice";
 
-/** Decisions per mirrored court (GET /api/status/mirror); a court the mirror did not report is missing. */
-export type MirrorCounts = Partial<Record<MirrorSourceId, number>>;
+/**
+ * The authorities whose guidance the mirror holds (guidance_doc.source),
+ * under the field the home page sorts them by. Spelled out, not imported
+ * from src/mirror/guidance: this module goes to the browser.
+ * tests/guidance-web.test.ts pins the ids to GUIDANCE_SOURCES.
+ */
+export type GuidanceSourceId = "edpb" | "uoou" | "euipo" | "upv_cz" | "upv_sk" | "nukib" | "nbu_sk";
+
+export interface GuidanceAuthority {
+  source: GuidanceSourceId;
+  /** The name the row shows. */
+  label: string;
+  /** The authority's full name, for the tooltip and screen readers. */
+  name: string;
+  /** Where the authority publishes the documents. */
+  href: string;
+}
+
+export const GUIDANCE_FIELDS: Array<{ field: string; authorities: GuidanceAuthority[] }> = [
+  {
+    field: "Osobní údaje",
+    authorities: [
+      { source: "edpb", label: "EDPB", name: "Evropský sbor pro ochranu osobních údajů", href: "https://www.edpb.europa.eu/documents_en" },
+      {
+        source: "uoou",
+        label: "ÚOOÚ",
+        name: "Úřad pro ochranu osobních údajů",
+        href: "https://uoou.gov.cz/profesional/metodiky-a-doporuceni-pro-spravce",
+      },
+    ],
+  },
+  {
+    field: "Duševní vlastnictví",
+    authorities: [
+      { source: "euipo", label: "EUIPO Guidelines", name: "Úřad Evropské unie pro duševní vlastnictví", href: "https://guidelines.euipo.europa.eu" },
+      {
+        source: "upv_cz",
+        label: "ÚPV",
+        name: "Úřad průmyslového vlastnictví",
+        href: "https://upv.gov.cz/informacni-zdroje/prakticka-pomucka-pro-rizeni-pred-uradem",
+      },
+      {
+        source: "upv_sk",
+        label: "ÚPV SR",
+        name: "Úrad priemyselného vlastníctva Slovenskej republiky",
+        href: "https://www.indprop.gov.sk/Dokumenty-a-formulare/metodiky",
+      },
+    ],
+  },
+  {
+    field: "Kybernetická bezpečnost",
+    authorities: [
+      { source: "nukib", label: "NÚKIB", name: "Národní úřad pro kybernetickou a informační bezpečnost", href: "https://portal.nukib.gov.cz" },
+      { source: "nbu_sk", label: "NBÚ SR", name: "Národný bezpečnostný úrad", href: "https://www.nbu.gov.sk" },
+    ],
+  },
+];
+
+/** Documents per authority; one the mirror did not report is missing. */
+export type GuidanceCounts = Partial<Record<GuidanceSourceId, number>>;
+
+/**
+ * What GET /api/status/mirror answers: decisions per mirrored court and, under
+ * `guidance`, documents per authority. A court the mirror did not report is
+ * missing; so is `guidance` when the mirror did not answer for it.
+ */
+export type MirrorCounts = Partial<Record<MirrorSourceId, number>> & { guidance?: GuidanceCounts };
 
 /**
  * The databases shown on the page, each tied to the SOURCE constant its

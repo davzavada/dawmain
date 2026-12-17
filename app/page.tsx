@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, Crown, Landmark, Link2, type LucideIcon, ScrollText, Search } from "lucide-react";
+import { ArrowDown, ArrowRight, BookOpenCheck, Crown, Landmark, Link2, type LucideIcon, ScrollText, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CONTACT } from "@/src/content/contact";
 import { Markdown } from "@/src/content/markdown";
@@ -9,7 +9,7 @@ import { Demo } from "./_ui/demo";
 import { Guide } from "./_ui/guide";
 import { SiteFooter } from "./_ui/page";
 import { ProSources } from "./_ui/pro-sources";
-import { SourceCard, SourceLegend } from "./_ui/sources";
+import { GuidanceCard, SourceCard, SourceLegend } from "./_ui/sources";
 
 /** The author's other project, linked at the end of the page. */
 const OWL_URL = "https://owl.davidzavada.cz/";
@@ -39,6 +39,11 @@ const FEATURES: Array<{ icon: LucideIcon; title: string; text: string }> = [
     icon: Landmark,
     title: "Dohledá úmysl zákonodárce",
     text: "Sněmovní tisky a důvodové zprávy z Poslanecké sněmovny, když nestačí jen text zákona.",
+  },
+  {
+    icon: BookOpenCheck,
+    title: "Zná metodiky úřadů",
+    text: "Pokyny a stanoviska EDPB, ÚOOÚ, EUIPO, ÚPV a NÚKIB k osobním údajům, ochranným známkám a kybernetické bezpečnosti.",
   },
 ];
 
@@ -122,13 +127,14 @@ export default async function Home() {
           <section id="zdroje" className={`${COLUMN} flex flex-col gap-4`}>
             <h2 className="text-xl font-semibold tracking-tight">Jaké zdroje má asistent k dispozici?</h2>
             <SourceLegend />
-            {/* Two columns on wide screens: case law on the left, legislation and Slovakia on the right. */}
+            {/* Two columns on wide screens: case law on the left, legislation and Slovakia on the right; the authorities' guidance across both. */}
             <div className="grid gap-4 md:grid-cols-2">
               <SourceCard group="Judikatura" />
               <div className="flex flex-col gap-4">
                 <SourceCard group="Předpisy" className="flex-1" />
                 <SourceCard group="Slovensko" className="flex-1" />
               </div>
+              <GuidanceCard className="md:col-span-2" />
             </div>
           </section>
 
@@ -143,7 +149,7 @@ export default async function Home() {
             <h2 className="text-xl font-semibold tracking-tight">Co umí</h2>
             <ul className="grid gap-3 sm:grid-cols-2">
               {FEATURES.map(({ icon: Icon, title, text }) => (
-                <li key={title} className="flex gap-3.5 rounded-xl border bg-card p-4 shadow-xs">
+                <li key={title} className="flex gap-3.5 rounded-xl border bg-card p-4 shadow-xs sm:last:odd:col-span-2">
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-linear-to-b from-sun-top to-sun-bottom text-sun-ink">
                     <Icon className="size-[18px]" />
                   </span>

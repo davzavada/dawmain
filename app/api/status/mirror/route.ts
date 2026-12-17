@@ -1,10 +1,12 @@
-import type { MirrorCounts, MirrorSourceId } from "@/src/mcp/databases";
-import { mirrorApiStatus, mirrorConfigured } from "@/src/sources/mirror";
+import { GUIDANCE_FIELDS, type GuidanceCounts, type GuidanceSourceId, type MirrorCounts, type MirrorSourceId } from "@/src/mcp/databases";
+import { mirrorApiStatus, mirrorConfigured, mirrorGuidanceSources } from "@/src/sources/mirror";
 
 /**
  * GET /api/status/mirror → MirrorCounts: how many decisions the case-law
- * mirror holds per court, for the "Interní databáze" panel on the home page.
- * `{}` where the deployment has no mirror or it does not answer.
+ * mirror holds per court and, under `guidance`, how many documents of each
+ * authority, for the "Interní databáze" panels on the home page.
+ * `{}` where the deployment has no mirror or it does not answer; the two
+ * counts are asked apart, so one failing leaves the other.
  *
  * Static like /api/status: regenerated in the background at most once an
  * hour, so the cached answer serves every visitor and no check runs for them; also
@@ -13,6 +15,7 @@ import { mirrorApiStatus, mirrorConfigured } from "@/src/sources/mirror";
 export const revalidate = 3600;
 
 const COURTS: readonly MirrorSourceId[] = ["ns", "nss", "us", "justice"];
+const AUTHORITIES: readonly GuidanceSourceId[] = GUIDANCE_FIELDS.flatMap((f) => f.authorities.map((a) => a.source));
 
 export async function GET(): Promise<Response> {
   const counts: MirrorCounts = {};
@@ -24,6 +27,15 @@ export async function GET(): Promise<Response> {
       }
     } catch {
       // No counts this hour: the panel shows the status lights instead.
+    }
+    try {
+      const guidance: GuidanceCounts = {};
+      for (const s of await mirrorGuidanceSources()) {
+        if ((AUTHORITIES as readonly string[]).includes(s.source) && typeof s.docs === "number") guidance[s.source as GuidanceSourceId] = s.docs;
+      }
+      if (Object.keys(guidance).length > 0) counts.guidance = guidance;
+    } catch {
+      // No counts this hour: the authorities are listed without them.
     }
   }
   return Response.json(counts);
