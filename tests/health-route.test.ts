@@ -6,7 +6,7 @@ vi.mock("@/src/sources/mirror", () => ({ mirrorConfigured: vi.fn(() => true), mi
 import { withScope } from "@/src/files/db/client";
 import { mirrorApiStatus, mirrorConfigured } from "@/src/sources/mirror";
 import { GET } from "@/app/api/status/health/route";
-import { SYNC_MAX_AGE_HOURS, checkHealth, resetHealthCache } from "@/src/mcp/health";
+import { GUIDANCE_MAX_AGE_HOURS, SYNC_MAX_AGE_HOURS, checkHealth, resetHealthCache } from "@/src/mcp/health";
 
 /**
  * GET /api/status/health — what an uptime monitor asks. The nightly mirror
@@ -59,6 +59,32 @@ describe("GET /api/status/health", () => {
     const response = await GET();
     expect(response.status).toBe(503);
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("names the guidance source whose weekly reading failed or was missed; a few unread files are not a failure", async () => {
+    const courts = [{ source: "ns", lastRun: run(7) }];
+    const weekly = (hoursAgo: number, over: Record<string, unknown> = {}) => ({ finishedAt: new Date(NOW - hoursAgo * 3_600_000).toISOString(), docs: 560, changed: 3, failed: 0, complete: true, error: null, ...over });
+    vi.mocked(mirrorApiStatus).mockResolvedValue({
+      ...status(courts),
+      guidance: [
+        { source: "edpb", docs: 560, lastRun: weekly(78, { failed: 2 }) },
+        { source: "uoou", docs: 57, lastRun: weekly(78, { error: "ÚOOÚ: the sitemap lists no pages — the site changed" }) },
+        { source: "euipo", docs: 4, lastRun: weekly(GUIDANCE_MAX_AGE_HOURS + 30) },
+        { source: "nukib", docs: 148, lastRun: null },
+        { source: "nbu_sk", docs: 102, lastRun: weekly(78) },
+      ],
+    } as never);
+    const health = await checkHealth(NOW);
+    expect(health.failing).toEqual(["guidance:uoou", "guidance:euipo", "guidance:nukib"]);
+    expect(health.guidance.edpb).toEqual({ ageHours: 78, failed: false, stale: false });
+    expect(health.guidance.uoou).toEqual({ ageHours: 78, failed: true, stale: false });
+    expect(health.guidance.euipo.stale).toBe(true);
+    expect(health.guidance.nukib).toEqual({ ageHours: null, failed: false, stale: true });
+    expect(JSON.stringify(health)).not.toContain("sitemap");
+    expect((await GET()).status).toBe(503);
+    // A mirror that does not report the guidance runs yet (an older API) is not failing for it.
+    vi.mocked(mirrorApiStatus).mockResolvedValue(status(courts) as never);
+    expect(await checkHealth(NOW)).toMatchObject({ ok: true, guidance: {}, failing: [] });
   });
 
   it("names the database and the mirror when they do not answer; a deployment without a mirror is not failing", async () => {

@@ -22,7 +22,7 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_BYTES = 12 * 1024 * 1024;
 
 export interface UpstreamOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "HEAD";
   headers?: Record<string, string>;
   body?: string;
   timeoutMs?: number;

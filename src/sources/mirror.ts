@@ -674,6 +674,12 @@ export interface MirrorStatusJson {
     newestDecidedOn?: string | null;
     lastRun?: { mode?: string; finishedAt?: string | null; error?: string | null } | null;
   }>;
+  /** The guidance sources with their last finished weekly run. Absent on a mirror older than the field. */
+  guidance?: Array<{
+    source: string;
+    docs?: number;
+    lastRun?: { finishedAt?: string | null; docs?: number; changed?: number; failed?: number; complete?: boolean; error?: string | null } | null;
+  }>;
   [key: string]: unknown;
 }
 

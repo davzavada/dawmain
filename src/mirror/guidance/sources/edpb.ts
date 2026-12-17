@@ -1,7 +1,7 @@
 import { loadHtml } from "@/src/sources/shared/html";
 import { GuidanceHttpError } from "../fetch";
 import { HTML_CONVERTER, htmlToDmd } from "../html-dmd";
-import { decodeUtf8, type FilePart, type GuidanceCrawler, type GuidanceDocInput, type GuidanceLang, type GuidancePartInput } from "../types";
+import { decodeUtf8, unreadableDoc, type FilePart, type GuidanceCrawler, type GuidanceDocInput, type GuidanceLang, type GuidancePartInput } from "../types";
 
 /**
  * EDPB documents (edpb.europa.eu/documents_en): guidelines, recommendations,
@@ -126,6 +126,8 @@ export const edpbCrawler: GuidanceCrawler = {
   source: "edpb",
   label: "EDPB – guidance",
   rps: 1,
+  // A file's marker is its address and the size the page prints beside the link.
+  recheckFiles: true,
   async *discover(ctx) {
     let listed = 0;
     const seen = new Set<string>();
@@ -142,40 +144,47 @@ export const edpbCrawler: GuidanceCrawler = {
         if (ctx.limit !== undefined && listed >= ctx.limit) return;
         listed++;
         const url = `${EDPB_ORIGIN}${card.path}_en`;
-        const en = await ctx.fetch(url);
-        const page = parseEdpbPage(decodeUtf8(en.bytes));
-        // The Czech page lists the same files plus the Czech ones; a document without the page is not an error.
-        const cs = await ctx.fetch(`${EDPB_ORIGIN}${card.path}_cs`)
-          .then((r) => parseEdpbPage(decodeUtf8(r.bytes)))
-          .catch((error: unknown) => {
-            if (error instanceof GuidanceHttpError && error.status === 404) return null;
-            throw error;
-          });
-        const parts: GuidancePartInput[] = [];
-        const body = page.bodyHtml ? htmlToDmd(page.bodyHtml) : "";
-        if (body) parts.push({ kind: "text", key: "body", title: card.title, url, lang: "en", dmd: body, converter: HTML_CONVERTER, original: en });
-        const known = new Set(page.files.map((f) => f.href));
-        for (const file of page.files) parts.push(filePart(file, edpbFileLang(file.href)));
-        for (const file of cs?.files ?? []) {
-          if (known.has(file.href)) continue;
-          known.add(file.href);
-          parts.push(filePart(file, edpbFileLang(file.href)));
+        let doc: GuidanceDocInput;
+        try {
+          const en = await ctx.fetch(url);
+          const page = parseEdpbPage(decodeUtf8(en.bytes));
+          // The Czech page lists the same files plus the Czech ones; a document without the page is not an error.
+          const cs = await ctx.fetch(`${EDPB_ORIGIN}${card.path}_cs`)
+            .then((r) => parseEdpbPage(decodeUtf8(r.bytes)))
+            .catch((error: unknown) => {
+              if (error instanceof GuidanceHttpError && error.status === 404) return null;
+              throw error;
+            });
+          const parts: GuidancePartInput[] = [];
+          const body = page.bodyHtml ? htmlToDmd(page.bodyHtml) : "";
+          if (body) parts.push({ kind: "text", key: "body", title: card.title, url, lang: "en", dmd: body, converter: HTML_CONVERTER, original: en });
+          const known = new Set(page.files.map((f) => f.href));
+          for (const file of page.files) parts.push(filePart(file, edpbFileLang(file.href)));
+          for (const file of cs?.files ?? []) {
+            if (known.has(file.href)) continue;
+            known.add(file.href);
+            parts.push(filePart(file, edpbFileLang(file.href)));
+          }
+          doc = {
+            source: "edpb",
+            sourceId: card.path,
+            url,
+            title: card.title,
+            docType: card.docType,
+            number: edpbNumber(card.title),
+            lang: "en",
+            issuedOn: card.issuedOn,
+            version: null,
+            status: page.status,
+            topics: card.topics,
+            meta: { ...(page.consultationUrl ? { consultationUrl: page.consultationUrl } : {}) },
+            parts: async () => parts,
+          };
+        } catch (error) {
+          // One document's page failing (a 404, a 500) is not the listing failing: the rest is still read.
+          yield unreadableDoc("edpb", card.path, error);
+          continue;
         }
-        const doc: GuidanceDocInput = {
-          source: "edpb",
-          sourceId: card.path,
-          url,
-          title: card.title,
-          docType: card.docType,
-          number: edpbNumber(card.title),
-          lang: "en",
-          issuedOn: card.issuedOn,
-          version: null,
-          status: page.status,
-          topics: card.topics,
-          meta: { ...(page.consultationUrl ? { consultationUrl: page.consultationUrl } : {}) },
-          parts: async () => parts,
-        };
         yield doc;
       }
     }
