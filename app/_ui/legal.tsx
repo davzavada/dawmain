@@ -7,7 +7,7 @@ import { Page } from "./page";
 /** A legal page: the way back, the heading with the effective date, the text (an editable one, src/content/texts.ts). */
 export function LegalPage({ title, effective, source, children }: { title: string; effective: string; source: string; children?: ReactNode }) {
   return (
-    <Page className="max-w-3xl gap-8">
+    <Page className="max-w-4xl gap-8">
       <Link href="/" className="flex items-center gap-1.5 self-start text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" />
         Hlavní stránka
