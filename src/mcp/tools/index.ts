@@ -38,10 +38,13 @@ import { mirrorOnlyRefusal, mirrorOnlySet } from "./decided";
  * `register<Name>(server)` function and append it here.
  *
  * Two sources are deliberately NOT covered, and no code for them is kept:
- * EUIPO (eSearchCLW, Guidelines), whose legal notices reserve and opt out of
+ * EUIPO eSearchCLW, whose legal notices reserve and opt out of
  * "text or data mining, web scraping or similar reproductions … by any means,
  * including bots" outside scientific research — volume-agnostic, so even a few
- * interactive queries a day sit outside it; and ÚPV (isdv.upv.gov.cz), which
+ * interactive queries a day sit outside it (the EUIPO Guidelines are read into
+ * the mirror since 2026-12-17 on the operator's explicit instruction, who
+ * holds that reading covered by the research purpose — docs/development.md);
+ * and ÚPV (isdv.upv.gov.cz), which
  * drops TCP connections from datacenter IPs, verified live from fra1. Clients
  * for both used to sit here dormant; they were unreachable code aging against
  * sites nobody was checking, so they went. Git history has them if either

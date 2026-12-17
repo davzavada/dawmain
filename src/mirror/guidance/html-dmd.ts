@@ -5,7 +5,8 @@ import { DMD_LIMITS } from "@/src/files/dmd/types";
 import { loadHtml } from "@/src/sources/shared/html";
 
 /**
- * An HTML fragment (a page body, a CMS field) as DMD, the format of Vlastní zdroje: headings as `#` lines,
+ * An HTML fragment (a page body, a CMS field, one topic of the EUIPO
+ * Guidelines) as DMD, the format of Vlastní zdroje: headings as `#` lines,
  * paragraphs, list items one per line, tables as `| a | b |` rows, quotes
  * as `> ` lines. Unpaged. Pictures, scripts and form controls are left out;
  * a link keeps its text only. Pure — unit-tested.

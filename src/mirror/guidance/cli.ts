@@ -131,6 +131,6 @@ export async function runGuidance(args: string[]): Promise<number> {
     log(`index: hotovo — dokumentů ${done.docs}, částí ${done.parts}`);
     return 0;
   }
-  console.error("usage: mirror guidance sync [--source edpb,uoou,upv_cz,upv_sk,nukib,nbu_sk] [--limit N] [--refetch] [--dry-run] [--cache DIR] [--offline] [--report FILE] [--dump DIR] | guidance reindex [--force] | guidance status");
+  console.error("usage: mirror guidance sync [--source edpb,uoou,euipo,upv_cz,upv_sk,nukib,nbu_sk] [--limit N] [--refetch] [--dry-run] [--cache DIR] [--offline] [--report FILE] [--dump DIR] | guidance reindex [--force] | guidance status");
   return 2;
 }
