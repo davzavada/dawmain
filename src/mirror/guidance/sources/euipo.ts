@@ -1,3 +1,4 @@
+import { loadHtml } from "@/src/sources/shared/html";
 import { HTML_CONVERTER, htmlToDmd } from "../html-dmd";
 import { decodeUtf8, type GuidanceContext, type GuidanceCrawler, type GuidanceDocInput, type GuidanceLang, type GuidancePartInput } from "../types";
 
@@ -107,8 +108,22 @@ export function euipoPageHtml(page: EuipoPage): string {
   return (page.Regions ?? [])
     .flatMap((region) => region.Entities ?? [])
     .flatMap((entity) => entity.topicBody?.Fragments ?? [])
-    .map((fragment) => (fragment.Html ?? "").replace(/<div class="related-links">[\s\S]*$/, "").trim())
+    .map((fragment) => withoutDeleted((fragment.Html ?? "").replace(/<div class="related-links">[\s\S]*$/, "")).trim())
     .join("\n");
+}
+
+/**
+ * A topic the edition changed carries both wordings: the text it removed in
+ * elements of class `deleted`, the new one in `inserted` beside it
+ * (`<span class="keyword deleted">5.13 </span><span class="keyword inserted">5.12 </span>`,
+ * 10 of 5 546 topics on 2026-12-17). The removed text is not the topic's
+ * text. A fragment without the class is returned as it came.
+ */
+function withoutDeleted(html: string): string {
+  if (!/class="[^"]*\bdeleted\b/.test(html)) return html;
+  const $ = loadHtml(`<body>${html}</body>`);
+  $(".deleted").remove();
+  return $("body").html() ?? "";
 }
 
 export const euipoCrawler: GuidanceCrawler = {
