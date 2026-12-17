@@ -123,12 +123,34 @@ a NBÚ SR. Migrace `0028_guidance.sql`, kód `src/mirror/guidance`.
   (`fingerprint`) se nezměnila, se znovu nestahuje.
 - Ručně: `npx tsx scripts/mirror.ts guidance sync [--source edpb,uoou]
   [--limit N] [--dry-run] [--refetch] [--cache DIR] [--offline]
-  [--report FILE] [--dump DIR]` a `guidance status`. `--cache DIR` ukládá
+  [--report FILE] [--dump DIR] [--accept-gone]` a `guidance status`. `--cache DIR` ukládá
   stažené odpovědi na disk a příště je čte odtud, `--offline` nečte ze sítě
   vůbec. Každý běh je řádek `guidance_run`.
 - Tempo: 1 požadavek za sekundu na zdroj, jde změnit proměnnou
   `MIRROR_GUIDANCE_<ZDROJ>_RPS`.
 - `mirror-guidance.timer` → `mirror-guidance.service` v neděli ve 04:30.
+- Co se stane, když čtení selže:
+  - Stránka jednoho dokumentu neodpoví (404, 500): dokument zůstane uložený
+    tak, jak je, běh pokračuje a chybu započítá (`guidance_run.failed`).
+    Totéž platí pro soubor, který se nepodařilo stáhnout.
+  - Pět nečitelných dokumentů za sebou, nebo chyby u víc než pětiny výpisu
+    (a víc než pěti dokumentů): běh skončí s chybou v `guidance_run.error`.
+  - Zdroj přestal dokument uvádět: po běhu, který přečetl celý výpis, dostane
+    `gone_at`, i když v běhu selhaly jednotlivé soubory. Kdyby naráz mělo
+    zmizet víc než pět dokumentů a zároveň víc než pětina zdroje, neoznačí se
+    nic a běh skončí s chybou (stejně vypadá změněná stránka s výpisem). Po
+    kontrole zdroje to potvrdí `guidance sync --source X --accept-gone`.
+- Soubor vyměněný pod stejnou adresou: u EDPB a NBÚ SR je značkou změny
+  jen adresa a údaj vedle odkazu. Každý takový soubor se proto jednou za
+  čtyři týdny zeptá serveru dotazem HEAD a stáhne se znovu, pokud
+  `Last-Modified` je novější než poslední stažení nebo nesedí délka. NÚKIB
+  dává u souboru otisk, ÚOOÚ a oba ÚPV se stahují každý týden celé a EUIPO
+  má verzi publikace.
+- Kde je stav vidět: `/v1/status` zrcadla vrací `guidance` (poslední
+  dokončený běh každého zdroje), `/api/status/health` webu hlásí
+  `guidance:<zdroj>` a vrací 503, když poslední běh skončil chybou nebo je
+  starší než 8 dní, a Správa → Systém má tabulku „Metodiky a stanoviska“
+  i s textem chyby a počtem nepřečtených dokumentů.
 - Hledání (migrace `0029_guidance_chunk.sql`): `guidance_chunk` drží pasáže
   částí s tsvectorem postaveným v aplikaci (stejně jako Vlastní zdroje),
   `guidance_doc.title_tsv` názvy. `guidance sync` indexuje každý uložený

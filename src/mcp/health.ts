@@ -15,6 +15,9 @@ import { mirrorApiStatus, mirrorConfigured } from "@/src/sources/mirror";
  *   mirror    the case-law mirror API answers
  *   sync      every court's last sync run ended without an error, and not
  *             longer ago than SYNC_MAX_AGE_HOURS
+ *   guidance  the same for every guidance source's weekly reading
+ *             (GUIDANCE_MAX_AGE_HOURS); a run that read its source but could
+ *             not read a few files is not a failure — the admin page counts them
  *
  * Public and under /api/status, outside proxy.ts's matcher: a monitor carries
  * no credentials. It says which check failed and how old a sync is — never an
@@ -23,6 +26,8 @@ import { mirrorApiStatus, mirrorConfigured } from "@/src/sources/mirror";
  */
 /** A nightly sync that has not finished for this long has missed at least one night. */
 export const SYNC_MAX_AGE_HOURS = 36;
+/** The guidance sources are read once a week: a source without a finished run for this long has missed its week. */
+export const GUIDANCE_MAX_AGE_HOURS = 8 * 24;
 const CACHE_MS = 60_000;
 const DB_TIMEOUT_MS = 3_000;
 
@@ -34,6 +39,8 @@ export interface Health {
   mirror: "ok" | "down" | "off";
   /** Per court: hours since its last sync run finished, and whether that run failed. */
   sync: Record<string, { ageHours: number | null; failed: boolean; stale: boolean }>;
+  /** Per guidance source, the same of its weekly reading. Empty when the mirror does not report it. */
+  guidance: Record<string, { ageHours: number | null; failed: boolean; stale: boolean }>;
   failing: string[];
 }
 
@@ -55,25 +62,33 @@ export async function checkHealth(now = Date.now()): Promise<Health> {
   }
   let mirror: Health["mirror"] = "off";
   const sync: Health["sync"] = {};
+  const guidance: Health["guidance"] = {};
+  /** One source's last run against the age it may have. */
+  const judge = (run: { finishedAt?: string | null; error?: string | null } | null | undefined, maxAgeHours: number) => {
+    const finished = run?.finishedAt ? Date.parse(run.finishedAt) : NaN;
+    const ageHours = Number.isFinite(finished) ? Math.round(((now - finished) / 3_600_000) * 10) / 10 : null;
+    return { ageHours, failed: Boolean(run?.error), stale: ageHours === null || ageHours > maxAgeHours };
+  };
   if (mirrorConfigured()) {
     try {
       const status = await mirrorApiStatus();
       mirror = status ? "ok" : "down";
       for (const source of status?.sources ?? []) {
-        const run = source.lastRun;
-        const finished = run?.finishedAt ? Date.parse(run.finishedAt) : NaN;
-        const ageHours = Number.isFinite(finished) ? Math.round(((now - finished) / 3_600_000) * 10) / 10 : null;
-        const failed = Boolean(run?.error);
-        const stale = ageHours === null || ageHours > SYNC_MAX_AGE_HOURS;
-        sync[source.source] = { ageHours, failed, stale };
-        if (failed || stale) failing.push(`sync:${source.source}`);
+        const state = judge(source.lastRun, SYNC_MAX_AGE_HOURS);
+        sync[source.source] = state;
+        if (state.failed || state.stale) failing.push(`sync:${source.source}`);
+      }
+      for (const source of status?.guidance ?? []) {
+        const state = judge(source.lastRun, GUIDANCE_MAX_AGE_HOURS);
+        guidance[source.source] = state;
+        if (state.failed || state.stale) failing.push(`guidance:${source.source}`);
       }
     } catch {
       mirror = "down";
     }
     if (mirror === "down") failing.push("mirror");
   }
-  return { ok: failing.length === 0, checkedAt: new Date(now).toISOString(), database, mirror, sync, failing };
+  return { ok: failing.length === 0, checkedAt: new Date(now).toISOString(), database, mirror, sync, guidance, failing };
 }
 
 /** The answer for the route: kept for a minute, so a monitor polling it costs one check a minute. */
