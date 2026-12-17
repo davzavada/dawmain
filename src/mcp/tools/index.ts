@@ -32,6 +32,7 @@ import { mirrorConfigured, withMirrorAccount } from "@/src/sources/mirror";
 import { callerFromCtx } from "../caller";
 import { MIRROR_TOOLS, type FallbackWhy, type MirrorAnswer } from "./mirror-route";
 import { mirrorOnlyRefusal, mirrorOnlySet } from "./decided";
+import { withEsbirkaRoute } from "@/src/sources/esbirka";
 
 /**
  * Every tool the server exposes. To add one: create `./<name>.ts` exporting a
@@ -167,6 +168,7 @@ function mirrorAccountOf(ctx: unknown): string {
 }
 
 async function routed(name: string, handler: ToolHandler, args: unknown[]): Promise<ToolResult> {
+  if (name.startsWith("esbirka_") && mirrorConfigured()) return esbirkaRouted(name, handler, args);
   const viaMirror = MIRROR_TOOLS[name];
   // Filters only the mirror can answer: the live court would ignore them and answer unfiltered.
   const mirrorOnly = name in MIRROR_TOOLS ? mirrorOnlySet(args[0]) : [];
@@ -187,9 +189,28 @@ async function routed(name: string, handler: ToolHandler, args: unknown[]): Prom
   return { ...live, content: [{ type: "text", text: liveNote(answer, live.isError === true) }, ...content] };
 }
 
+/**
+ * The e-Sbírka tools read the Dawmain database's copy of the Collection
+ * first, read by read (src/sources/esbirka.ts): the API answers only what the
+ * copy does not hold, or everything while it does not answer. Why it was
+ * asked heads the answer, as for the courts.
+ */
+async function esbirkaRouted(name: string, handler: ToolHandler, args: unknown[]): Promise<ToolResult> {
+  const { result, route } = await withEsbirkaRoute(() => handler(...args));
+  if (!route.fallbacks.length) return result;
+  const [first] = route.fallbacks;
+  if (first.why === "missing") console.warn(`mirror miss ${name}: ${route.fallbacks.map((f) => f.reason).join("; ")}`);
+  const fallback = route.fallbacks.map((f) => f.reason).join("; ");
+  const content = Array.isArray(result.content) ? (result.content as Array<{ type: string; text?: string }>) : [];
+  return {
+    ...result,
+    content: [{ type: "text", text: liveNote({ fallback, why: first.why }, result.isError === true, "e-Sbírka") }, ...content],
+  };
+}
+
 /** The line in front of a live answer: why the court was asked, and whether it answered. Pure — exported for the tests. */
-export function liveNote(answer: { fallback: string; why: FallbackWhy }, failed: boolean): string {
-  const asked = failed ? "asked the court instead — it did not answer either:" : "answered live from the court.";
+export function liveNote(answer: { fallback: string; why: FallbackWhy }, failed: boolean, live = "the court"): string {
+  const asked = failed ? `asked ${live} instead — it did not answer either:` : `answered live from ${live}.`;
   const why = answer.fallback.charAt(0).toUpperCase() + answer.fallback.slice(1);
   return `[${why}${answer.why === "missing" ? " (new, or not mirrored yet)" : ""} — ${asked}]`;
 }

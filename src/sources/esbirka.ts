@@ -1,4 +1,6 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { getEsbirkaApiBase, getEsbirkaApiKey } from "@/src/mcp/config";
+import { getMirrorEsbirka, mirrorConfigured } from "./mirror";
 import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 import { htmlToText } from "./shared/html";
@@ -8,7 +10,8 @@ import { DOC_PAGE_CHARS } from "./shared/text";
 /**
  * e-Sbírka — the official Czech electronic Collection of Laws.
  *
- * Channel: the registered public REST API only (key in header
+ * Channels: the Dawmain database's copy of the open data first (see
+ * fromMirror below), then the registered public REST API (key in header
  * `esel-api-access-key`). Everything is addressed by
  * `staleUrl` = `/sb/{rok}/{cislo}` optionally + `/{YYYY-MM-DD}` for a time
  * version; as a path parameter it must be percent-encoded whole (slashes too).
@@ -51,7 +54,7 @@ export function buildStaleUrl(collection: string, year: number, number: number, 
 
 // ---------- upstream fetch (registered API only) ----------
 
-interface EsbirkaRequest {
+export interface EsbirkaRequest {
   path: string;
   method?: "GET" | "POST";
   body?: unknown;
@@ -72,6 +75,89 @@ function parseJsonBody(raw: string): Record<string, unknown> | null {
   }
 }
 
+// ---------- the Dawmain database first (src/mirror/api/esbirka.ts) ----------
+
+/**
+ * Where the mirror configured, every read is asked of its copy of e-Sbírka
+ * first (the nightly open-data dumps, src/mirror/esbirka): it answers in the
+ * API's own JSON, so everything below reads either the same way. The API is
+ * asked only for what the copy does not hold — an act or version announced
+ * since the last night, a version whose text is not loaded — for a search by
+ * date (predmetneDatumOd/Do, which the copy does not answer) and when the
+ * copy does not answer at all. Each such reason is noted for the tool call
+ * (withEsbirkaRoute) and said in front of its answer.
+ */
+export interface EsbirkaRoute {
+  /** Why the API was asked, once per reason. */
+  fallbacks: Array<{ reason: string; why: "missing" | "outage" }>;
+}
+const esbirkaRoute = new AsyncLocalStorage<EsbirkaRoute>();
+
+/** Run a tool call, collecting why any of its reads went to the API. */
+export async function withEsbirkaRoute<T>(fn: () => Promise<T>): Promise<{ result: T; route: EsbirkaRoute }> {
+  const route: EsbirkaRoute = { fallbacks: [] };
+  const result = await esbirkaRoute.run(route, fn);
+  return { result, route };
+}
+
+function noteFallback(reason: string, why: "missing" | "outage"): void {
+  const route = esbirkaRoute.getStore();
+  if (route && !route.fallbacks.some((f) => f.reason === reason)) route.fallbacks.push({ reason, why });
+}
+
+/** The copy's path for a REST request, or null for one it does not answer (a search by date). Pure. */
+export function mirrorPathOf(request: EsbirkaRequest): string | null {
+  if (request.path === "/rozsirena-vyhledavani") {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    if (body.predmetneDatumOd || body.predmetneDatumDo) return null;
+    const [q, match] =
+      typeof body.fulltextUvedenaFraze === "string"
+        ? [body.fulltextUvedenaFraze, "phrase"]
+        : typeof body.fulltextJednoZeSlov === "string"
+          ? [body.fulltextJednoZeSlov, "any_word"]
+          : [String(body.fulltextVsechnaSlova ?? ""), "all_words"];
+    const size = Number(body.pocet) || 10;
+    const qs = new URLSearchParams({ q, match, limit: String(size), offset: String((Number(body.start) || 0) * size) });
+    if (typeof body.fulltextNeobsahujeSlova === "string" && body.fulltextNeobsahujeSlova) qs.set("exclude", body.fulltextNeobsahujeSlova);
+    return `/search?${qs}`;
+  }
+  const m = /^\/dokumenty-sbirky\/([^/?]+)(\/historie|\/fragmenty)?(?:\?cisloStranky=(\d+))?$/.exec(request.path);
+  if (!m) return null;
+  const stale = /^\/([a-z0-9]+)\/(\d{4})\/([0-9A-Za-z.-]+)(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(decodeURIComponent(m[1]));
+  if (!stale) return null;
+  const act = `/acts/${stale[1]}/${stale[2]}/${stale[3]}`;
+  const date = stale[4];
+  if (m[2] === "/historie") return `${act}/history`;
+  if (m[2] === "/fragmenty") {
+    const qs = new URLSearchParams({ page: m[3] ?? "0" });
+    if (date) qs.set("date", date);
+    return `${act}/fragments?${qs}`;
+  }
+  return date ? `${act}?date=${date}` : act;
+}
+
+/** What a request reads, for the note: "sb/2012/89", or "the search". */
+function requestedOf(request: EsbirkaRequest): string {
+  if (request.path === "/rozsirena-vyhledavani") return "the search";
+  const m = /^\/dokumenty-sbirky\/([^/?]+)/.exec(request.path);
+  return m ? decodeURIComponent(m[1]).replace(/^\//, "") : request.path;
+}
+
+/** The copy's answer, or undefined when the API must be asked (the reason noted). */
+async function fromMirror(request: EsbirkaRequest): Promise<unknown | undefined> {
+  if (!mirrorConfigured()) return undefined;
+  const path = mirrorPathOf(request);
+  if (!path) return undefined;
+  try {
+    const json = await getMirrorEsbirka(path, path.startsWith("/search"));
+    if (json !== null) return json;
+    noteFallback(`the Dawmain database does not hold ${requestedOf(request)}`, "missing");
+  } catch (error) {
+    noteFallback(`the Dawmain database failed (${error instanceof Error ? error.message : String(error)})`, "outage");
+  }
+  return undefined;
+}
+
 /**
  * Only the registered API, with its key. The SPA's keyless gateway
  * (e-sbirka.gov.cz/sbr-cache) answers the same paths, but e-Sbírka's own
@@ -79,6 +165,12 @@ function parseJsonBody(raw: string): Record<string, unknown> | null {
  * without a key, or with the API down, the tool says so.
  */
 async function esbirkaFetch(request: EsbirkaRequest): Promise<unknown> {
+  const mirrored = await fromMirror(request);
+  if (mirrored !== undefined) return mirrored;
+  return esbirkaApiFetch(request);
+}
+
+async function esbirkaApiFetch(request: EsbirkaRequest): Promise<unknown> {
   const key = getEsbirkaApiKey();
   if (!key) {
     throw new SourceError(
@@ -1371,7 +1463,8 @@ export async function getSection(
 
   const paragraph = label.value;
   const sparql =
-    version?.date && version.date !== "0000-00-00" && Date.now() >= sparqlBlockedUntil
+    // With the copy configured the scan reads local pages in milliseconds: no third party is asked.
+    !mirrorConfigured() && version?.date && version.date !== "0000-00-00" && Date.now() >= sparqlBlockedUntil
       ? getSectionViaSparql(collection, year, number, version.date, paragraph)
       : undefined;
   const scan = getSectionViaScan(staleUrl, paragraph);

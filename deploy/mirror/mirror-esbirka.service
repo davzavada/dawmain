@@ -1,0 +1,24 @@
+# Nightly copy of the Collection of Laws from e-Sbírka's open data
+# (src/mirror/esbirka), started by mirror-esbirka.timer: the catalogue dumps
+# (001, 006) when the server has newer ones, then the text dumps (003, 004)
+# only when a version is new or changed — read as a stream, kept in
+# /srv/mirror-data/esbirka (about 2 GB) for the next night's comparison.
+# A run that fails is recorded in esb_run; the next night tries again.
+[Unit]
+Description=Dawmain mirror nightly e-Sbírka sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=mirror
+Group=mirror
+WorkingDirectory=/opt/dawmain
+EnvironmentFile=/etc/mirror/env
+Environment=NODE_ENV=production
+ExecStart=/opt/dawmain/node_modules/.bin/tsx scripts/mirror.ts esbirka sync
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/tmp /srv/mirror-data
