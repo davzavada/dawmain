@@ -116,7 +116,7 @@ export const TEXT_FIELDS = [
     hint: "Datum pod nadpisem obou právních stránek. Při změně jejich textu ho změň taky.",
     kind: "plain",
     maxChars: 40,
-    default: "17. 12. 2026",
+    default: "1. 12. 2026",
   },
   {
     key: "legal.terms",
