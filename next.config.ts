@@ -63,7 +63,7 @@ const nextConfig: NextConfig = {
   // call time (src/mcp/tools/guide.ts); the file is not imported anywhere,
   // so the function bundle would not carry it without this.
   outputFileTracingIncludes: {
-    "/api/mcp": ["./skills/dawmain-reserse/SKILL.md"],
+    "/api/mcp": ["./skills/dawmain-reserse/SKILL.md", "./skills/dawmain-metodiky/SKILL.md"],
   },
   async headers() {
     return [

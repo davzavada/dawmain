@@ -2,7 +2,10 @@
 
 Jeden zdroj, dvě podání. Obojí stojí na stejném MCP serveru
 (`https://dawmain.davidzavada.cz/api/mcp`), stejném logu a stejných skillech
-(`dawmain-reserse` pro rešerši, `dawmain-setup` jako kontrola připojení po instalaci).
+(`dawmain-reserse` pro rešerši, `dawmain-metodiky` pro metodiky úřadů,
+`dawmain-dohledani` pro jeden § nebo jedno rozhodnutí, které uživatel sám
+určí, `dawmain-setup` jako kontrola připojení po instalaci). Model má trvale
+v kontextu jen jména a popisy skillů a načte ten, který se na otázku hodí.
 
 | Co | Kde v repu |
 | --- | --- |
@@ -12,8 +15,11 @@ Jeden zdroj, dvě podání. Obojí stojí na stejném MCP serveru
 | ZIP pro ChatGPT | `DEMO_RECORDING_URL=… scripts/build-openai-plugin.sh` → `dist/dawmain-openai-plugin.zip` |
 | Ověření domény pro OpenAI | `app/.well-known/openai-apps-challenge/route.ts` (env `OPENAI_APPS_CHALLENGE`) |
 
-Skill v pluginu je jen rozcestník: plný rešeršní návod zůstává na serveru
-(`dawmain_guide`), takže se nerozchází. Při změně verze zvedni `version`
+V pluginu pro Claude jsou `dawmain-reserse` a `dawmain-metodiky` jen rozcestníky:
+plný návod zůstává na serveru (`dawmain_guide`, metodiky jako
+`{topics: ["metodiky"]}`), takže se nerozchází. ZIP pro ChatGPT nese oba návody
+celé, vygenerované z `skills/` (ChatGPT `dawmain_guide` nevidí).
+`dawmain-dohledani` a `dawmain-setup` jsou psané ručně a v obou pluginech stejné. Při změně verze zvedni `version`
 v `plugin/dawmain/.claude-plugin/plugin.json` i `plugin/openai/plugin.json`.
 
 Kontrola před podáním:

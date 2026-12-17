@@ -8,7 +8,7 @@ import { pendingCounts } from "@/src/files/db/documents";
 import { envOnlyMode } from "@/src/files/guards";
 import { zoteroConfigured } from "@/src/zotero/config";
 import { callerFromCtx } from "../caller";
-import { GATED_SECTIONS, TOPICS, skillBody, type GatedSource, type Topic } from "../manual-parts";
+import { GATED_SECTIONS, STANDALONE, TOPICS, skillBody, type GatedSource, type StandaloneTopic, type Topic } from "../manual-parts";
 
 // The parts with no server dependency live in ../manual-parts.ts (the plugin's skill is built from them too).
 export { GATED_SECTIONS, TOPICS, skillBody, type GatedSource, type Topic };
@@ -57,6 +57,23 @@ export function loadSkill(root = process.cwd()): Promise<string> {
 /** Tests: forget the cached read. */
 export function resetSkillCache(): void {
   cached = undefined;
+  standalone.clear();
+}
+
+const STANDALONE_NAMES = Object.keys(STANDALONE) as StandaloneTopic[];
+const standalone = new Map<StandaloneTopic, Promise<string>>();
+
+/** A manual of its own (../manual-parts.ts, STANDALONE), read once per warm instance. */
+export function loadStandalone(topic: StandaloneTopic, root = process.cwd()): Promise<string> {
+  let body = standalone.get(topic);
+  if (!body) {
+    body = fs.readFile(path.join(root, "skills", STANDALONE[topic].skill, "SKILL.md"), "utf8").then(skillBody, (error: unknown) => {
+      standalone.delete(topic);
+      throw error;
+    });
+    standalone.set(topic, body);
+  }
+  return body;
 }
 
 /**
@@ -136,6 +153,8 @@ export function coreManual(body: string): string {
     "Ask for the ones you need IN THE SAME TURN as your first in-depth search of that source (e.g. `dawmain_guide {topics: [\"ns\", \"justice\"]}` next to `ns_search` and `justice_search`) — never as a round of its own. " +
     "The tools' own descriptions carry their parameters too, so a first wide search needs none of these.\n\n" +
     TOPIC_NAMES.map((topic) => `- \`${topic}\` — ${TOPICS[topic].label}`).join("\n") +
+    "\n" +
+    STANDALONE_NAMES.map((topic) => `- \`${topic}\` — ${STANDALONE[topic].label}`).join("\n") +
     "\n";
   if (at < 0) return text;
   return text.slice(0, at) + index + text.slice(at);
@@ -245,15 +264,15 @@ export function registerGuide(server: McpServer): void {
     {
       title: "Research manual",
       description:
-        "The research manual for this connector (the dawmain-reserse skill): how to write the brief, query craft in the courts' terms, the user's own sources (Vlastní soubory, Zotero, UKAŽ), how to screen, locate and read decisions whole, how to check a decision is still good law, when to stop, and the memo layout with its citation forms. Call it ONCE at the start of every legal research — whenever the user asks what the law, the courts or the doctrine say ('právní rešerše', 'rešerše k', 'co na to judikatura', 'najdi judikaturu k § X', 'jak to soudy vykládají', 'je na to nějaký rozsudek', 'platí ještě', 'co říká zákon o', 'najdi mi rozhodnutí', 'co na to doktrína', 'najdi důvodovou zprávu', 'co chtěl zákonodárce') or describes a legal problem expecting an answer grounded in statute, case law and literature, including everyday practical questions that name no statute ('je možné / lze / smím / musím…', 'je to platné' about a smlouva, podpis, výpověď, lhůta…), questions about Slovak law ('na Slovensku', 'slovenský zákon', 'Z. z.', 'NS SR', CZ/SK comparison) and EU transposition ('který zákon transponuje směrnici 2004/48') — in the SAME turn as your first searches, not as a step before them. Without arguments it returns the core manual; `topics` returns one source's field reference (esbirka, psp, ns, nss, us, justice, sdeu, sk — Slovak law only when the user names Slovakia) — ask for it in the same turn as your first in-depth search of that source; all returns the whole manual. Nothing needs to be installed.",
+        "The research manual for this connector (the dawmain-reserse skill): how to write the brief, query craft in the courts' terms, the user's own sources (Vlastní soubory, Zotero, UKAŽ), how to screen, locate and read decisions whole, how to check a decision is still good law, when to stop, and the memo layout with its citation forms. Call it ONCE at the start of every legal research — whenever the user asks what the law, the courts or the doctrine say ('právní rešerše', 'rešerše k', 'co na to judikatura', 'najdi judikaturu k § X', 'jak to soudy vykládají', 'je na to nějaký rozsudek', 'platí ještě', 'co říká zákon o', 'najdi mi rozhodnutí', 'co na to doktrína', 'najdi důvodovou zprávu', 'co chtěl zákonodárce') or describes a legal problem expecting an answer grounded in statute, case law and literature, including everyday practical questions that name no statute ('je možné / lze / smím / musím…', 'je to platné' about a smlouva, podpis, výpověď, lhůta…), questions about Slovak law ('na Slovensku', 'slovenský zákon', 'Z. z.', 'NS SR', CZ/SK comparison) and EU transposition ('který zákon transponuje směrnici 2004/48') — in the SAME turn as your first searches, not as a step before them. Without arguments it returns the core manual; `topics` returns one source's field reference (esbirka, psp, ns, nss, us, justice, sdeu, sk — Slovak law only when the user names Slovakia) — ask for it in the same turn as your first in-depth search of that source; all returns the whole manual. A question only about what an authority's guidance says (EDPB, ÚOOÚ, ÚPV, NÚKIB — guidance_search) needs topics: [\"metodiky\"] alone, a short manual of its own, not the core. Nothing needs to be installed.",
       inputSchema: z.object({
         // A client holding the schema from before `topics` existed sends it as
         // a string — '["ns", "justice"]' or 'ns, justice' — so take that too.
         topics: z
           // .max: a string of 5 000 items would otherwise come back as 5 000 enum errors (the 12/2026 security review).
-          .preprocess(topicsFromString, z.array(z.enum(["all", ...TOPIC_NAMES])).max(20))
+          .preprocess(topicsFromString, z.array(z.enum(["all", ...TOPIC_NAMES, ...STANDALONE_NAMES])).max(20))
           .optional()
-          .describe("Source references to return instead of the core manual: esbirka, psp, ns, nss, us, justice, infosoud, sdeu, sk; or \"all\" for the whole manual."),
+          .describe("Parts to return instead of the core manual — a source's reference: esbirka, psp, ns, nss, us, justice, infosoud, sdeu, sk; a manual of its own: metodiky (guidance of the authorities); or \"all\" for the whole research manual."),
       }),
       annotations: {
         readOnlyHint: true,
@@ -269,7 +288,9 @@ export function registerGuide(server: McpServer): void {
         const manual = tailorManual(body, sources.off, { emptyLibrary: sources.emptyLibrary });
         if (asked.includes("all")) return { content: [{ type: "text" as const, text: manual }] };
         const topics = TOPIC_NAMES.filter((topic) => asked.includes(topic));
-        const text = topics.length ? topicSections(manual, topics) : coreManual(manual);
+        const own = await Promise.all(STANDALONE_NAMES.filter((topic) => asked.includes(topic)).map((topic) => loadStandalone(topic)));
+        // Topics alone, when any was named: a question about guidance gets its short manual and nothing of the research one.
+        const text = topics.length || own.length ? [topics.length ? topicSections(manual, topics) : "", ...own].filter(Boolean).join("\n\n") : coreManual(manual);
         return { content: [{ type: "text" as const, text }] };
       } catch (error) {
         return {

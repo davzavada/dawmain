@@ -1,4 +1,4 @@
-import { GATED_SECTIONS, TOPICS, skillBody, type GatedSource, type Topic } from "./manual-parts";
+import { GATED_SECTIONS, STANDALONE, TOPICS, skillBody, type GatedSource, type StandaloneTopic, type Topic } from "./manual-parts";
 
 /**
  * The research manual as a skill folder for the ChatGPT plugin.
@@ -108,6 +108,9 @@ export function referencesIndex(): string {
     "\n\nThe user's own sources — most accounts have none of them. The answer of a search names the ones this account has in its last line; " +
     "read the file of a source and call its tools only then, or when the user asks for their own documents or library:\n\n" +
     indexOf(OWN_REFERENCES) +
+    "\n\nNot part of this skill: " +
+    (Object.keys(STANDALONE) as StandaloneTopic[]).map((topic) => `the skill \`${STANDALONE[topic].skill}\` — ${STANDALONE[topic].label.replace(/ — its own manual.*$/, "")}`).join("; ") +
+    ". A question only about that needs that skill alone, not this manual; in a research, read it when you turn to that source." +
     "\n\nA tool or a parameter this manual names may be missing from your tool list: a new one waits for the platform's review, and reconnecting does not bring it. " +
     "Work with the tools you have, never invent a call, and say in the answer what could not be searched or read because of it.\n"
   );
@@ -143,4 +146,19 @@ export function skillPackage(manual: string): Record<string, string> {
     if (/dawmain_guide/.test(text)) throw new Error(`skill package: ${file} names dawmain_guide`);
   }
   return { "SKILL.md": `${SKILL_FRONT_MATTER}\n${core.trim()}\n`, ...files };
+}
+
+/**
+ * A manual of its own as a skill folder of the ChatGPT plugin: the file as it
+ * is in the repository — its front matter is the skill's (name, when to take
+ * it up). Throws when it names dawmain_guide, which ChatGPT does not have, or
+ * when the front matter is not the skill's own. Pure.
+ */
+export function standalonePackage(topic: StandaloneTopic, manual: string): Record<string, string> {
+  const skill = STANDALONE[topic].skill;
+  if (!new RegExp(`^---\\r?\\nname: ${skill}\\r?\\ndescription: .{100,1024}\\r?\\n---\\r?\\n`).test(manual)) {
+    throw new Error(`skill package: skills/${skill}/SKILL.md must open with the front matter of ${skill} (name, then a description of 100–1024 characters)`);
+  }
+  if (manual.includes("dawmain_guide")) throw new Error(`skill package: skills/${skill}/SKILL.md names dawmain_guide, which ChatGPT does not have`);
+  return { "SKILL.md": manual.endsWith("\n") ? manual : `${manual}\n` };
 }

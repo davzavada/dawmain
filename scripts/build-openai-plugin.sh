@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Builds the ZIP for OpenAI's plugin portal (platform.openai.com/plugins):
-# plugin.json and mcp.json from plugin/openai, the logo and the setup skill
-# from the Claude plugin in plugin/dawmain, and the research skill generated
-# from the manual in skills/dawmain-reserse/SKILL.md (SKILL.md + references/,
-# src/mcp/skill-package.ts): ChatGPT reads the manual from the skill, not
-# from dawmain_guide.
+# plugin.json and mcp.json from plugin/openai, the logo and the two short
+# skills written by hand (dawmain-setup, dawmain-dohledani) from the Claude
+# plugin in plugin/dawmain, and the skills generated from the manuals
+# (src/mcp/skill-package.ts): dawmain-reserse from skills/dawmain-reserse/SKILL.md
+# (SKILL.md + references/) and one skill per manual of its own
+# (dawmain-metodiky). ChatGPT reads the manuals from the skills, not from
+# dawmain_guide, and loads only the skill whose description fits the question.
 # Usage: DEMO_RECORDING_URL=https://... scripts/build-openai-plugin.sh [out.zip]
 # Without DEMO_RECORDING_URL the field is left out (a draft for the portal's
 # automated checks; the review itself needs the video).
@@ -24,7 +26,9 @@ python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$stage/plugin.json"
 cp "$root/plugin/openai/mcp.json" "$stage/mcp.json"
 cp "$root/plugin/dawmain/logo.png" "$stage/assets/logo.png"
 mkdir -p "$stage/skills"
-cp -r "$root/plugin/dawmain/skills/dawmain-setup" "$stage/skills/dawmain-setup"
+for shared in dawmain-setup dawmain-dohledani; do
+  cp -r "$root/plugin/dawmain/skills/$shared" "$stage/skills/$shared"
+done
 (cd "$root" && npx tsx scripts/build-skill-package.ts "$stage/skills/dawmain-reserse" >&2)
 rm -f "$out"
 if command -v zip >/dev/null; then

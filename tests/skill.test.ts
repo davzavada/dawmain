@@ -58,7 +58,7 @@ describe("SKILL.md is pinned to the registered tool surface", () => {
     const named = [
       // Retired prefixes (nalus_, curia_, cz_) stay in the pattern, so a
       // pre-rename name left in the skill fails here instead of mid-rešerše.
-      ...SKILL.matchAll(/\b((?:dawmain|esbirka|ns|nss|us|nalus|caselaw|cz|justice|sdeu|curia|eurlex|psp|doctrine|files|zotero|sk)_[a-z_]+)\b/g),
+      ...SKILL.matchAll(/\b((?:dawmain|esbirka|ns|nss|us|nalus|caselaw|cz|justice|sdeu|curia|eurlex|psp|doctrine|files|zotero|sk|guidance)_[a-z_]+)\b/g),
     ].map((match) => match[1]);
     expect(named.length).toBeGreaterThan(20);
     expect([...new Set(named)].filter((name) => !(name in tools))).toEqual([]);
