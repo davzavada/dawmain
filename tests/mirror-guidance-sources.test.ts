@@ -8,6 +8,7 @@ import { convertFile } from "@/src/mirror/guidance/convert";
 import { createFetcher } from "@/src/mirror/guidance/fetch";
 import { htmlLine, htmlToDmd } from "@/src/mirror/guidance/html-dmd";
 import { edpbFileLang, edpbNumber, parseEdpbListing, parseEdpbPage } from "@/src/mirror/guidance/sources/edpb";
+import { euipoPageHtml, euipoTopicId, pickEuipoPublications, readEuipoToc, type EuipoPublication } from "@/src/mirror/guidance/sources/euipo";
 import { nbuAttachments, nbuLinkedPaths, nbuListedIds, nbuLocUrl, type NbuArticle } from "@/src/mirror/guidance/sources/nbu";
 import { nukibDoc, nukibFiles, nukibItemHtml, nukibLabel, NUKIB_COLLECTIONS } from "@/src/mirror/guidance/sources/nukib";
 import { parseUoouPage, parseUoouSitemap } from "@/src/mirror/guidance/sources/uoou";
@@ -259,6 +260,75 @@ describe("ÚOOÚ", () => {
     expect(htmlToDmd(page.bodyHtml)).toBe(
       "Metodika je snahou Úřadu zajistit lepší orientaci správců.\n\nMetodika k návrhu a provozování kamerových systémů\n\nViz též Q&A a pokyny Sboru.",
     );
+  });
+});
+
+describe("EUIPO Guidelines", () => {
+  const publication = (over: Partial<EuipoPublication>): EuipoPublication => ({
+    Id: "1",
+    Title: "Trade mark guidelines",
+    ProductFamily: ["Trade mark Guidelines"],
+    ProductReleaseVersion: ["Edition 2026"],
+    Language: "en",
+    CreatedOn: "2025-05-06T12:19:08",
+    Version: "2",
+    EntryIntoForce: "2026-07-01T00:00:00",
+    EditionVersion: "1.2",
+    AprpovalStatus: "FINAL",
+    IsPubObsolete: null,
+    ...over,
+  });
+
+  it("keeps the newest publication per family and language that is not marked obsolete", () => {
+    const picked = pickEuipoPublications([
+      publication({ Id: "2319054" }),
+      publication({ Id: "2100000", ProductReleaseVersion: ["Edition 2025"], EntryIntoForce: "2025-03-31T00:00:00", IsPubObsolete: "Yes" }),
+      publication({ Id: "2319140", Language: "cs", Title: "Metodické pokyny k ochranným známkám" }),
+      publication({ Id: "2319336", Language: "sk" }),
+      // The portal leaves this superseded Czech edition unmarked: the newer one wins.
+      publication({ Id: "2058510", Language: "cs", ProductFamily: ["Design Guidelines"], ProductReleaseVersion: ["Edition 2023"], EntryIntoForce: "2023-03-31T00:00:00" }),
+      publication({ Id: "2318737", Language: "cs", ProductFamily: ["Design Guidelines"] }),
+      publication({ Id: "2330038", ProductFamily: ["Craft GI Guidelines"] }),
+      publication({ Id: "9", ProductFamily: null, EntryIntoForce: null }),
+    ]);
+    expect(picked.map((p) => p.Id)).toEqual(["2319054", "2319140", "2318737"]);
+  });
+
+  it("reads a topic id from its address and the topic's HTML from the page answer", () => {
+    expect(euipoTopicId("/2319054/2445755/trade-mark-guidelines/1-introduction")).toBe("2445755");
+    expect(euipoTopicId("/2319054")).toBeNull();
+    expect(
+      euipoPageHtml({ Regions: [{ Entities: [{ topicBody: { Fragments: [{ Html: "<h1>1 Introduction</h1>" }, { Html: "<p>Text</p>" }] } }, {}] }, {}] }),
+    ).toBe("<h1>1 Introduction</h1>\n<p>Text</p>");
+    expect(euipoPageHtml({})).toBe("");
+  });
+
+  it("walks the table of contents in reading order, with the headings above each topic", async () => {
+    const toc: Record<string, unknown[]> = {
+      "/api/toc/7": [
+        { Id: "t1", Title: "Trade mark guidelines", Url: null, HasChildNodes: true },
+        { Id: "t9", Title: " ", Url: null, HasChildNodes: false },
+      ],
+      "/api/toc/7/t1": [
+        { Id: "t1-k2", Title: "1 Introduction", Url: "/7/100/trade-mark-guidelines/1-introduction", HasChildNodes: false },
+        { Id: "t1-k8", Title: "Part C Opposition", Url: "/7/200/trade-mark-guidelines/part-c-opposition", HasChildNodes: true },
+      ],
+      "/api/toc/7/t1-k8": [{ Id: "t1-k9", Title: "Section 2  Double identity", Url: "/7/300/trade-mark-guidelines/section-2", HasChildNodes: false }],
+    };
+    const asked: string[] = [];
+    const ctx = {
+      fetch: async (url: string) => {
+        const key = new URL(url).pathname;
+        asked.push(key);
+        return { url, contentType: "application/json", bytes: bytes(JSON.stringify(toc[key])) };
+      },
+    } as unknown as GuidanceContext;
+    expect(await readEuipoToc(ctx, "7")).toEqual([
+      { topicId: "100", title: "1 Introduction", path: ["Trade mark guidelines"], url: "https://guidelines.euipo.europa.eu/7/100/trade-mark-guidelines/1-introduction" },
+      { topicId: "200", title: "Part C Opposition", path: ["Trade mark guidelines"], url: "https://guidelines.euipo.europa.eu/7/200/trade-mark-guidelines/part-c-opposition" },
+      { topicId: "300", title: "Section 2 Double identity", path: ["Trade mark guidelines", "Part C Opposition"], url: "https://guidelines.euipo.europa.eu/7/300/trade-mark-guidelines/section-2" },
+    ]);
+    expect(asked).toEqual(["/api/toc/7", "/api/toc/7/t1", "/api/toc/7/t1-k8"]);
   });
 });
 

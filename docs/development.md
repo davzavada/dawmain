@@ -122,13 +122,20 @@ Převod DOCX/PDF je společný s psp.cz (`src/sources/shared/documents.ts`,
 `tests/fixtures/slovlex/` (popis v `docs/research/slovlex.md`, plán v
 `docs/research/slovlex-plan.md`); canary `slovlex-zbierka`, `slovlex-static`,
 `slovlex-lp`, `slovlex-sudy`. Ústavný súd SR je na Slov-Lexu jen ve sbírce judikátů (`sud: "USSR"`, 1993–2014); všechna jeho rozhodnutí (1993–dosud) čte databáze `ustavny` z ustavnysud.sk (`src/sources/ussr.ts`, fixtures `tests/fixtures/ussr/`, canary `ussr`).
-**EUIPO** (eSearchCLW i Guidelines) a **ÚPV** (isdv.upv.gov.cz) záměrně
+**EUIPO eSearchCLW** a **ÚPV** (isdv.upv.gov.cz) záměrně
 pokryté nejsou a kód pro ně v repu není: doložky EUIPO si vyhrazují zákaz TDM
 a scrapingu „jakýmikoli prostředky, včetně botů" mimo vědecký výzkum (bez
-ohledu na objem), ÚPV zahazuje spojení z datacentrových IP (ověřeno živě z
+ohledu na objem), `robots.txt` EUIPO cestu `/eSearchCLW/` zakazuje, ÚPV
+zahazuje spojení z datacentrových IP (ověřeno živě z
 fra1 na obou hostech). Dřív tu klienti leželi nepoužití; byly to nedosažitelné
 řádky stárnoucí proti webům, které nikdo nekontroloval. V historii gitu
 zůstávají, ale kdyby se zdroje otevřely, stejně by se psaly znovu.
+**EUIPO Guidelines** (guidelines.euipo.europa.eu) se od 17. 12. 2026 čtou do
+zrcadla (`src/mirror/guidance/sources/euipo.ts`) na výslovný pokyn
+provozovatele: David Závada čtení pro nekomerční právní rešerši posoudil jako
+kryté výhradou doložky pro výzkumné účely. Na eSearchCLW se pokyn nevztahuje.
+Čte se šetrně: jednou týdně, 1 požadavek za sekundu, publikace s nezměněnou
+značkou verze stojí jeden požadavek. Host nemá `robots.txt` (404, 17. 12. 2026).
 
 ## Architektura
 

@@ -124,6 +124,6 @@ export async function runGuidance(args: string[]): Promise<number> {
     for (const source of sourcesOf(rest)) worst = Math.max(worst, await runSource(source, rest, db));
     return worst;
   }
-  console.error("usage: mirror guidance sync [--source edpb,uoou,upv_cz,upv_sk,nukib,nbu_sk] [--limit N] [--refetch] [--dry-run] [--cache DIR] [--offline] [--report FILE] [--dump DIR] | guidance status");
+  console.error("usage: mirror guidance sync [--source edpb,uoou,euipo,upv_cz,upv_sk,nukib,nbu_sk] [--limit N] [--refetch] [--dry-run] [--cache DIR] [--offline] [--report FILE] [--dump DIR] | guidance status");
   return 2;
 }

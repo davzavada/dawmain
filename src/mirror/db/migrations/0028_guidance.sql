@@ -1,4 +1,4 @@
--- Metodiky a stanoviska úřadů (EDPB, ÚOOÚ, ÚPV ČR a SR, NÚKIB, NBÚ SR), kept
+-- Metodiky a stanoviska úřadů (EDPB, ÚOOÚ, EUIPO Guidelines, ÚPV ČR a SR, NÚKIB, NBÚ SR), kept
 -- locally: src/mirror/guidance. Nothing here touches the case-law tables.
 --
 -- Stored is the base layer only, as with decisions: what the source says about a document
@@ -10,11 +10,11 @@
 -- Nothing is guessed: doc_type, number, version, status and topics hold what the source states,
 -- in its words; a field the source does not give stays NULL.
 
--- One row per document as the source identifies it: EDPB document path, ÚOOÚ page path,
--- ÚPV part, NÚKIB item id, NBÚ article id.
+-- One row per document as the source identifies it: EDPB document path, ÚOOÚ page path, EUIPO
+-- publication id, ÚPV part, NÚKIB item id, NBÚ article id.
 CREATE TABLE IF NOT EXISTS mirror.guidance_doc (
   id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  source          text NOT NULL CHECK (source IN ('edpb','uoou','upv_cz','upv_sk','nukib','nbu_sk')),
+  source          text NOT NULL CHECK (source IN ('edpb','uoou','euipo','upv_cz','upv_sk','nukib','nbu_sk')),
   source_id       text NOT NULL CHECK (length(source_id) BETWEEN 1 AND 400),
   area            text NOT NULL CHECK (area IN ('osobni-udaje','dusevni-vlastnictvi','kyberneticka-bezpecnost')),
   url             text NOT NULL,
@@ -38,9 +38,9 @@ CREATE TABLE IF NOT EXISTS mirror.guidance_doc (
 CREATE INDEX IF NOT EXISTS guidance_doc_source_issued ON mirror.guidance_doc (source, issued_on);
 CREATE INDEX IF NOT EXISTS guidance_doc_topics ON mirror.guidance_doc USING gin (topics);
 
--- One text of a document: a file (PDF, DOCX), or the body of a page (`path` = the headings
--- above it, where the source has a table of contents). `key` names it within the document
--- (file URL, "body"). A file that changed under the same address is a new row;
+-- One text of a document: a file (PDF, DOCX), the body of a page, or one topic of the EUIPO
+-- Guidelines (`path` = the headings above it in the table of contents). `key` names it within
+-- the document (file URL, topic id). A file that changed under the same address is a new row;
 -- the old one stays with superseded_at. A part the source no longer lists gets gone_at.
 CREATE TABLE IF NOT EXISTS mirror.guidance_part (
   id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
