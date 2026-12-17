@@ -85,6 +85,7 @@ describe("mirror schema", () => {
       "decision_text",
       "decision_verdict",
       "fetch_queue",
+      "guidance_chunk",
       "guidance_doc",
       "guidance_original",
       "guidance_part",

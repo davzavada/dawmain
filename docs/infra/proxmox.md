@@ -128,7 +128,14 @@ strojového čtení (viz `docs/development.md`). Migrace `0028_guidance.sql`, k�
 - Tempo: 1 požadavek za sekundu na zdroj, jde změnit proměnnou
   `MIRROR_GUIDANCE_<ZDROJ>_RPS`.
 - `mirror-guidance.timer` → `mirror-guidance.service` v neděli ve 04:30.
-- Nástroje MCP nad těmito tabulkami zatím nejsou.
+- Hledání (migrace `0029_guidance_chunk.sql`): `guidance_chunk` drží pasáže
+  částí s tsvectorem postaveným v aplikaci (stejně jako Vlastní zdroje),
+  `guidance_doc.title_tsv` názvy. `guidance sync` indexuje každý uložený
+  dokument sám; `npx tsx scripts/mirror.ts guidance reindex [--force]` doplní
+  části, jejichž `indexed_as` neodpovídá verzi indexu nebo otisku textu
+  (po změně `INDEX_VERSION` v `src/mirror/guidance/search-index.ts`).
+- API zrcadla: `/v1/guidance/search`, `/sources`, `/docs/:id`, `/parts/:id`.
+  Nad nimi nástroje MCP `guidance_search` a `guidance_get_document`.
 
 ### Databáze `files` (Vlastní zdroje)
 
