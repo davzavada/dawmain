@@ -47,6 +47,9 @@ export interface LivePart {
   key: string;
   fingerprint: string | null;
   originalSha256: string;
+  /** Size of the stored original, and when its bytes were last read from the source. */
+  originalBytes: number | null;
+  fetchedAt: Date | null;
 }
 
 export interface GuidanceCounts {
@@ -65,17 +68,34 @@ export async function findDoc(db: Queryable, source: GuidanceSource, sourceId: s
 
 /** The parts of a document that are its current content. */
 export async function liveParts(db: Queryable, docId: number): Promise<LivePart[]> {
-  const { rows } = await db.query<{ id: string; key: string; fingerprint: string | null; original_sha256: string }>(
-    `SELECT id::text, key, fingerprint, original_sha256 FROM mirror.guidance_part
-     WHERE doc_id = $1 AND superseded_at IS NULL AND gone_at IS NULL ORDER BY ord`,
+  const { rows } = await db.query<{ id: string; key: string; fingerprint: string | null; original_sha256: string; bytes: number | null; fetched_at: Date | null }>(
+    `SELECT p.id::text, p.key, p.fingerprint, p.original_sha256, o.bytes, o.fetched_at
+     FROM mirror.guidance_part p LEFT JOIN mirror.guidance_original o ON o.sha256 = p.original_sha256
+     WHERE p.doc_id = $1 AND p.superseded_at IS NULL AND p.gone_at IS NULL ORDER BY p.ord`,
     [docId],
   );
-  return rows.map((r) => ({ id: Number(r.id), key: r.key, fingerprint: r.fingerprint, originalSha256: r.original_sha256 }));
+  return rows.map((r) => ({
+    id: Number(r.id),
+    key: r.key,
+    fingerprint: r.fingerprint,
+    originalSha256: r.original_sha256,
+    originalBytes: r.bytes === null ? null : Number(r.bytes),
+    fetchedAt: r.fetched_at ? new Date(r.fetched_at) : null,
+  }));
 }
 
 /** The document is listed and its change marker is the stored one. */
 export async function touchDoc(db: Queryable, docId: number): Promise<void> {
   await db.query(`UPDATE mirror.guidance_doc SET last_seen_at = now(), gone_at = NULL WHERE id = $1`, [docId]);
+}
+
+/**
+ * The source lists the document, but its page could not be read this time:
+ * it is noted as seen, so the run does not take it for gone. A document
+ * that is gone already stays so until it can be read again.
+ */
+export async function seenDoc(db: Queryable, source: GuidanceSource, sourceId: string): Promise<void> {
+  await db.query(`UPDATE mirror.guidance_doc SET last_seen_at = now() WHERE source = $1 AND source_id = $2`, [source, sourceId]);
 }
 
 /** Text responses compress well; PDF and DOCX are compressed already. */
@@ -90,9 +110,9 @@ async function writeOriginal(tx: Queryable, original: GuidanceBytes, sha256: str
   if (rows.length > 0) return;
   const { encoding, body } = encodeOriginal(original);
   await tx.query(
-    `INSERT INTO mirror.guidance_original (sha256, url, content_type, bytes, encoding, body) VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO mirror.guidance_original (sha256, url, content_type, bytes, encoding, body, fetched_at) VALUES ($1, $2, $3, $4, $5, $6, coalesce($7::timestamptz, now()))
      ON CONFLICT (sha256) DO NOTHING`,
-    [sha256, original.url, original.contentType, original.bytes.byteLength, encoding, Buffer.from(body)],
+    [sha256, original.url, original.contentType, original.bytes.byteLength, encoding, Buffer.from(body), original.fetchedAt ?? null],
   );
 }
 
@@ -159,6 +179,9 @@ export async function saveDoc(db: Db, doc: GuidanceDocInput, parts: StoredPart[]
         partId = Number(existing.rows[0].id);
         // The same bytes: the text differs only when the converter does. A row that was superseded or gone is current again.
         if (existing.rows[0].text_sha256 !== textSha || !existing.rows[0].live) changed = true;
+        // Read from the source again and found the same: the check of files replaced in place counts from this reading
+        // (from the cache entry's time when the bytes came from the cache).
+        await tx.query(`UPDATE mirror.guidance_original SET fetched_at = GREATEST(fetched_at, coalesce($2::timestamptz, now())) WHERE sha256 = $1`, [originalSha, part.original.fetchedAt ?? null]);
         await tx.query(
           `UPDATE mirror.guidance_part SET ord = $2, title = $3, path = $4::text[], url = $5, lang = $6, fingerprint = $7, format = $8,
              text_status = $9, converter = $10, pages = $11, char_count = $12, text_sha256 = $13, warnings = $14::text[],
@@ -200,6 +223,16 @@ export async function saveDoc(db: Db, doc: GuidanceDocInput, parts: StoredPart[]
     if (changed) await tx.query(`UPDATE mirror.guidance_doc SET last_changed_at = now() WHERE id = $1`, [docId]);
     return { id: docId, changed };
   });
+}
+
+/** Before markGoneDocs: how many documents the run did not see, of how many the source had until now. */
+export async function goneCandidates(db: Queryable, source: GuidanceSource, runStartedAt: Date): Promise<{ unseen: number; live: number }> {
+  const { rows } = await db.query<{ unseen: string; live: string }>(
+    `SELECT count(*) FILTER (WHERE last_seen_at < $2)::text AS unseen, count(*)::text AS live
+     FROM mirror.guidance_doc WHERE source = $1 AND gone_at IS NULL`,
+    [source, runStartedAt],
+  );
+  return { unseen: Number(rows[0]?.unseen ?? 0), live: Number(rows[0]?.live ?? 0) };
 }
 
 /** After a run that read the whole listing: what it did not see is no longer at the source. */
@@ -254,4 +287,64 @@ export async function guidanceStatus(db: Queryable): Promise<GuidanceStatusRow[]
      GROUP BY d.source ORDER BY d.source`,
   );
   return rows;
+}
+
+/** A source's last finished run, for /v1/status: what the health check and the admin page show. */
+export interface GuidanceRunStatus {
+  source: GuidanceSource;
+  /** Documents the source lists now. */
+  docs: number;
+  lastRun: {
+    startedAt: string;
+    finishedAt: string;
+    /** Documents the run listed, how many of them changed, how many had a page or a file it could not read. */
+    docs: number;
+    changed: number;
+    failed: number;
+    /** The whole listing was read. */
+    complete: boolean;
+    error: string | null;
+  } | null;
+}
+
+/** Every source the mirror reads, with its last finished run (null: it has never run). */
+export async function guidanceRunStatus(db: Queryable, sources: readonly GuidanceSource[]): Promise<GuidanceRunStatus[]> {
+  const { rows } = await db.query<{
+    source: GuidanceSource;
+    live: number;
+    started_at: Date | null;
+    finished_at: Date | null;
+    docs: number | null;
+    changed: number | null;
+    failed: number | null;
+    complete: boolean | null;
+    error: string | null;
+  }>(
+    `SELECT s.source,
+            (SELECT count(*) FROM mirror.guidance_doc d WHERE d.source = s.source AND d.gone_at IS NULL)::int AS live,
+            r.started_at, r.finished_at, r.docs, r.changed, r.failed, r.complete, r.error
+     FROM unnest($1::text[]) WITH ORDINALITY AS s(source, ord)
+     LEFT JOIN LATERAL (
+       SELECT started_at, finished_at, docs, changed, failed, complete, error FROM mirror.guidance_run r
+       WHERE r.source = s.source AND r.finished_at IS NOT NULL ORDER BY r.started_at DESC LIMIT 1
+     ) r ON true
+     ORDER BY s.ord`,
+    [[...sources]],
+  );
+  return rows.map((row) => ({
+    source: row.source,
+    docs: Number(row.live),
+    lastRun:
+      row.started_at && row.finished_at
+        ? {
+            startedAt: new Date(row.started_at).toISOString(),
+            finishedAt: new Date(row.finished_at).toISOString(),
+            docs: Number(row.docs ?? 0),
+            changed: Number(row.changed ?? 0),
+            failed: Number(row.failed ?? 0),
+            complete: Boolean(row.complete),
+            error: row.error,
+          }
+        : null,
+  }));
 }

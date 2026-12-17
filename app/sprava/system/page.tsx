@@ -5,6 +5,8 @@ import { requireAdmin } from "@/src/admin/server";
 import { UPSTREAM_DAYS, systemSnapshot, type SystemSnapshot, type UpstreamRow } from "@/src/admin/system";
 import { loadDailyLimit, type LoadedDailyLimit } from "@/src/admin/daily-limit";
 import { DEFAULT_DAILY_CALL_LIMIT } from "@/src/mcp/daily-limit";
+import { GUIDANCE_MAX_AGE_HOURS } from "@/src/mcp/health";
+import { GUIDANCE_SOURCE_NAMES } from "@/src/mcp/tools/guidance";
 import { formatCount, plural } from "@/app/_zdroje/format";
 import { AdminTabs } from "../_tabs";
 import { DailyLimitField } from "./limit-field";
@@ -15,8 +17,9 @@ export const metadata: Metadata = { title: "Systém – Správa – Dawmain", ro
 
 /**
  * The Systém tab of the admin area: how long this web process has been up,
- * what it runs on, how big the databases are, what the case-law mirror holds
- * and when the regular jobs last ran (src/admin/system.ts). Read on every
+ * what it runs on, how big the databases are, what the case-law mirror holds,
+ * how the weekly reading of the guidance sources ended and when the regular
+ * jobs last ran (src/admin/system.ts). Read on every
  * visit. The one thing set here is the daily limit of tool calls per
  * account (src/mcp/daily-limit.ts) — a figure only admins ever see. Admins
  * only — anyone else gets the same 404 as a page that does not exist.
@@ -90,6 +93,14 @@ function System({ data }: { data: SystemSnapshot }) {
     .sort()
     .at(-1);
   const mirrorErrors = sources.filter((s) => s.lastRun?.error);
+  const guidance = mirror.status?.guidance ?? null;
+  const guidanceStates = (guidance ?? []).map((g) => guidanceState(g.lastRun, mirror.status?.asOf ?? data.server.startedAt));
+  const guidanceDown = guidanceStates.filter((s) => s.state === "down").length;
+  const lastGuidanceRun = (guidance ?? [])
+    .map((g) => g.lastRun?.finishedAt ?? null)
+    .filter((t): t is string => !!t)
+    .sort()
+    .at(-1);
 
   return (
     <>
@@ -207,6 +218,55 @@ function System({ data }: { data: SystemSnapshot }) {
         )}
       </section>
 
+      {mirror.problem ? null : (
+        <section className="adm-panel" aria-label="Metodiky a stanoviska">
+          <div className="adm-panel-head">
+            <h2>Metodiky a stanoviska</h2>
+            <span className="adm-count">čtou se jednou týdně</span>
+          </div>
+          {guidance === null ? (
+            <p className="adm-empty">Zrcadlo stav metodik nehlásí (běží starší verze API).</p>
+          ) : (
+            <div className="adm-table-wrap">
+              <table className="adm-table adm-table-static">
+                <thead>
+                  <tr>
+                    <th>Úřad</th>
+                    <th className="r">Dokumentů</th>
+                    <th>Poslední čtení</th>
+                    <th className="r" title="Dokumenty, které se při posledním čtení změnily nebo přibyly">Změněno</th>
+                    <th>Stav</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {guidance.map((g, i) => {
+                    const s = guidanceStates[i];
+                    return (
+                      <tr key={g.source}>
+                        <td>{(GUIDANCE_SOURCE_NAMES as Record<string, string>)[g.source] ?? g.source}</td>
+                        <td className="r adm-mono">{formatCount(g.docs ?? 0)}</td>
+                        <td className="adm-dim">{when(g.lastRun?.finishedAt)}</td>
+                        <td className="r adm-mono">{g.lastRun ? formatCount(g.lastRun.changed ?? 0) : "—"}</td>
+                        <td>
+                          <span className="adm-state" data-state={s.state}>
+                            {s.label}
+                          </span>
+                          {s.detail ? <span className={s.state === "down" ? "zd-error" : "adm-dim"}>, {s.detail}</span> : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="adm-note">
+            Chyba znamená, že se zdroj nepodařilo přečíst, nebo že z něj naráz zmizela velká část dokumentů a nic se proto neoznačilo. Stejný
+            stav hlásí <code>/api/status/health</code> (položky <code>guidance:…</code>).
+          </p>
+        </section>
+      )}
+
       <Upstream rows={data.upstream} />
 
       <section className="adm-panel" aria-label="Pravidelné úlohy">
@@ -250,12 +310,34 @@ function System({ data }: { data: SystemSnapshot }) {
                 </td>
                 <td className="adm-dim">{when(lastMirrorRun)}</td>
               </tr>
+              <tr>
+                <td>Aktualizace metodik a stanovisek (týdně)</td>
+                <td>
+                  <span className="adm-state" data-state={guidanceDown ? "down" : lastGuidanceRun ? "ok" : "idle"}>
+                    {guidanceDown ? `chyba (${guidanceDown})` : lastGuidanceRun ? "v pořádku" : "nezjištěno"}
+                  </span>
+                </td>
+                <td className="adm-dim">{when(lastGuidanceRun)}</td>
+              </tr>
             </tbody>
           </table>
         </div>
       </section>
     </>
   );
+}
+
+type GuidanceRun = NonNullable<NonNullable<NonNullable<SystemSnapshot["mirror"]["status"]>["guidance"]>[number]["lastRun"]>;
+
+/** How one guidance source's last weekly reading ended, in the words of the table. The same rule as the health check's. */
+function guidanceState(run: GuidanceRun | null | undefined, nowIso: string): { state: "ok" | "down" | "idle"; label: string; detail: string | null } {
+  if (!run?.finishedAt) return { state: "idle", label: "zatím nečteno", detail: null };
+  if (run.error) return { state: "down", label: "chyba", detail: run.error };
+  const ageHours = (Date.parse(nowIso) - Date.parse(run.finishedAt)) / 3_600_000;
+  if (ageHours > GUIDANCE_MAX_AGE_HOURS) return { state: "down", label: "zastaralé", detail: `poslední čtení před ${Math.floor(ageHours / 24)} dny` };
+  const failed = run.failed ?? 0;
+  const detail = failed ? `u ${formatCount(failed)} ${plural(failed, "dokumentu", "dokumentů", "dokumentů")} se nepodařilo přečíst všechno` : null;
+  return { state: "ok", label: "v pořádku", detail };
 }
 
 function ms(n: number | null): string {

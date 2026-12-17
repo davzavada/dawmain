@@ -822,5 +822,9 @@ describe("GET /v1/status", () => {
       types: { nalez: 1, usneseni: 1 },
     });
     expect(Date.parse(body.asOf)).not.toBeNaN();
+    // Every guidance source with its last finished weekly run: what the health check and the admin page read.
+    expect(body.guidance.map((g: { source: string }) => g.source)).toEqual(["edpb", "uoou", "euipo", "upv_cz", "upv_sk", "nukib", "nbu_sk"]);
+    for (const g of body.guidance) expect(g).toMatchObject({ docs: expect.any(Number) });
+    expect(body.guidance[0]).toHaveProperty("lastRun");
   });
 });

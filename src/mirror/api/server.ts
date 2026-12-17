@@ -29,6 +29,7 @@ import { instancesOf } from "./instances";
 import { originalOf } from "./original";
 import { getGuidanceDoc, guidanceContents, guidanceSources, readGuidancePart, searchGuidance } from "./guidance";
 import { GUIDANCE_AREA, GUIDANCE_SOURCES, type GuidanceArea, type GuidanceLang, type GuidanceSource } from "../guidance/types";
+import { guidanceRunStatus } from "../guidance/store";
 import {
   ACT_GROUPS,
   ACTS_MAX_LIMIT,
@@ -711,7 +712,11 @@ export function createMirrorApi(options: {
   });
 
   // The counts scan every decision (seconds on the full mirror): served from the last count.
-  const status = stale(() => slow(db, mirrorStatus), STATUS_TTL_MS, "status");
+  const status = stale(
+    () => slow(db, async (q) => ({ ...(await mirrorStatus(q)), guidance: await guidanceRunStatus(q, GUIDANCE_SOURCES) })),
+    STATUS_TTL_MS,
+    "status",
+  );
   app.get("/v1/status", async (c) => {
     const { at, data } = await status.get();
     return c.json({ ...data, asOf: new Date(at).toISOString() });
