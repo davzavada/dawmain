@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Structure } from "@/src/mirror/structure";
+import type { GuidanceDoc, GuidancePartRead, GuidanceSearchResult, GuidanceSourceSummary } from "@/src/mirror/api/guidance";
 import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 
@@ -606,6 +607,57 @@ export async function mirrorProvisions(
   if (params.offset) qs.set("offset", String(Math.max(0, params.offset)));
   const result = await getJson<MirrorProvisionResult>(`/v1/provisions?${qs}`, MIRROR_SEARCH_TIMEOUT_MS);
   return result ?? { act: "act" in params ? params.act : "", provision: "provision" in params ? params.provision : "", total: 0, hits: [] };
+}
+
+// ── Guidance documents (metodiky a stanoviska úřadů) — /v1/guidance/* ─────────────────────
+
+export type { GuidanceDoc, GuidancePartRead, GuidanceSearchResult, GuidanceSourceSummary };
+
+export interface GuidanceSearchParams {
+  query?: string;
+  sources?: string[];
+  area?: string;
+  docType?: string;
+  lang?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function searchMirrorGuidance(params: GuidanceSearchParams): Promise<GuidanceSearchResult> {
+  const qs = new URLSearchParams();
+  if (params.query?.trim()) qs.set("q", params.query.trim());
+  for (const source of params.sources ?? []) qs.append("source", source);
+  if (params.area) qs.set("area", params.area);
+  if (params.docType?.trim()) qs.set("type", params.docType.trim());
+  if (params.lang) qs.set("lang", params.lang);
+  if (params.dateFrom) qs.set("from", params.dateFrom);
+  if (params.dateTo) qs.set("to", params.dateTo);
+  qs.set("limit", String(params.limit ?? 10));
+  if (params.offset) qs.set("offset", String(params.offset));
+  return (await getJson<GuidanceSearchResult>(`/v1/guidance/search?${qs}`, MIRROR_SEARCH_TIMEOUT_MS)) ?? { total: 0, relaxed: false, hits: [] };
+}
+
+/** What the library holds, per source. */
+export async function mirrorGuidanceSources(): Promise<GuidanceSourceSummary[]> {
+  return (await getJson<{ sources: GuidanceSourceSummary[] }>("/v1/guidance/sources", MIRROR_READ_TIMEOUT_MS))?.sources ?? [];
+}
+
+/** A document with its parts; null = the library does not hold it. */
+export async function getMirrorGuidanceDoc(id: string): Promise<GuidanceDoc | null> {
+  return getJson<GuidanceDoc>(`/v1/guidance/docs/${encodeURIComponent(id)}`, MIRROR_READ_TIMEOUT_MS);
+}
+
+/** One part: its outline, or text by section, by pages or from the start; null = no such part. */
+export async function readMirrorGuidancePart(part: string, options: { section?: string; pages?: string; page?: number; outline?: boolean } = {}): Promise<GuidancePartRead | null> {
+  const qs = new URLSearchParams();
+  if (options.section) qs.set("section", options.section);
+  if (options.pages) qs.set("pages", options.pages);
+  if (options.page && options.page > 1) qs.set("page", String(options.page));
+  if (options.outline) qs.set("outline", "1");
+  const query = qs.toString();
+  return getJson<GuidancePartRead>(`/v1/guidance/parts/${encodeURIComponent(part)}${query ? `?${query}` : ""}`, MIRROR_READ_TIMEOUT_MS);
 }
 
 export interface MirrorStatusJson {

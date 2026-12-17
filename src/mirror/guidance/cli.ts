@@ -3,6 +3,7 @@ import { mirrorPool, poolDb, type Db } from "../db/client";
 import { newPacer } from "../crawl/workers";
 import { SourceStopped } from "../http";
 import { createFetcher } from "./fetch";
+import { reindexGuidance } from "./search-index";
 import { finishGuidanceRun, guidanceStatus, startGuidanceRun, type GuidanceCounts } from "./store";
 import { GUIDANCE_CRAWLERS, syncGuidance, type DocReport } from "./sync";
 import { GUIDANCE_SOURCES, type GuidanceContext, type GuidanceSource } from "./types";
@@ -124,6 +125,12 @@ export async function runGuidance(args: string[]): Promise<number> {
     for (const source of sourcesOf(rest)) worst = Math.max(worst, await runSource(source, rest, db));
     return worst;
   }
-  console.error("usage: mirror guidance sync [--source edpb,uoou,upv_cz,upv_sk,nukib,nbu_sk] [--limit N] [--refetch] [--dry-run] [--cache DIR] [--offline] [--report FILE] [--dump DIR] | guidance status");
+  if (command === "reindex") {
+    // The search index is derived from the stored texts: no source is asked.
+    const done = await reindexGuidance(poolDb(mirrorPool("writer")), { force: rest.includes("--force"), log });
+    log(`index: hotovo — dokumentů ${done.docs}, částí ${done.parts}`);
+    return 0;
+  }
+  console.error("usage: mirror guidance sync [--source edpb,uoou,upv_cz,upv_sk,nukib,nbu_sk] [--limit N] [--refetch] [--dry-run] [--cache DIR] [--offline] [--report FILE] [--dump DIR] | guidance reindex [--force] | guidance status");
   return 2;
 }

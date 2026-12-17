@@ -69,6 +69,9 @@ export const TOOL_STATUS: Readonly<Record<string, readonly [invoking: string, in
   doctrine_search: ["Hledám v odborné literatuře…", "Odborná literatura prohledána"],
   doctrine_get_record: ["Načítám záznam o publikaci…", "Načtení záznamu o publikaci dokončeno"],
 
+  guidance_search: ["Hledám v metodikách a stanoviscích úřadů…", "Metodiky a stanoviska prohledány"],
+  guidance_get_document: ["Čtu metodiku nebo stanovisko…", "Čtení metodiky dokončeno"],
+
   files_search: ["Hledám ve vašich vlastních souborech…", "Vlastní soubory prohledány"],
   files_get_document: ["Čtu váš dokument…", "Čtení vašeho dokumentu dokončeno"],
   files_list: ["Načítám vaše knihovny a dokumenty…", "Načtení knihoven a dokumentů dokončeno"],

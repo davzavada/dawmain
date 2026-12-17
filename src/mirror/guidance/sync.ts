@@ -4,6 +4,7 @@ import type { Db } from "../db/client";
 import { SourceStopped } from "../http";
 import { convertFile, type Converted } from "./convert";
 import { sha256Hex } from "./fetch";
+import { indexGuidanceDoc } from "./search-index";
 import { edpbCrawler } from "./sources/edpb";
 import { nbuCrawler } from "./sources/nbu";
 import { nukibCrawler } from "./sources/nukib";
@@ -192,7 +193,10 @@ export async function syncGuidance(
       if (failed > 0) counts.failed++;
       let changed: boolean | null = null;
       if (db) {
-        changed = (await saveDoc(db, doc, stored)).changed;
+        const saved = await saveDoc(db, doc, stored);
+        changed = saved.changed;
+        // The search index follows the stored text: only parts whose text is new are derived.
+        await indexGuidanceDoc(db, saved.id);
         if (changed) counts.changed++;
       } else if (options.dumpDir) dump(options.dumpDir, doc, stored);
       options.report?.(reportOf(doc, stored, changed));
