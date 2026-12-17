@@ -97,12 +97,17 @@ interface EuipoPage {
   Regions?: Array<{ Entities?: Array<{ topicBody?: { Fragments?: Array<{ Html?: string }> } }> }>;
 }
 
-/** The HTML of one topic. Pure — unit-tested. */
+/**
+ * The HTML of one topic. Each topic ends with the portal's navigation — links
+ * to its subtopics and "Parent topic: …" — which repeats the table of
+ * contents and would be found by every search for a chapter's name: cut.
+ * Pure — unit-tested.
+ */
 export function euipoPageHtml(page: EuipoPage): string {
   return (page.Regions ?? [])
     .flatMap((region) => region.Entities ?? [])
     .flatMap((entity) => entity.topicBody?.Fragments ?? [])
-    .map((fragment) => fragment.Html ?? "")
+    .map((fragment) => (fragment.Html ?? "").replace(/<div class="related-links">[\s\S]*$/, "").trim())
     .join("\n");
 }
 
