@@ -64,6 +64,9 @@ export interface GuidancePassage {
   partTitle: string | null;
   /** The headings above the part in its publication (EUIPO Guidelines); empty elsewhere. */
   partPath: string[];
+  /** The part's own address at the source (a file's, a page's) and what it is (pdf, html, …): a PDF opens at pageFrom. */
+  partUrl: string | null;
+  partFormat: string;
   lang: GuidanceLang | null;
   section: number | null;
   heading: string | null;
@@ -238,11 +241,13 @@ async function ranked(db: Queryable, input: GuidanceSearchInput, tsquery: string
     path: string[] | null;
     page_from: number | null;
     page_to: number | null;
+    part_url: string | null;
+    part_format: string;
     body: string;
   }>(
     `WITH q AS (SELECT to_tsquery('simple', $1) AS tsq),
      hits AS (
-       SELECT p.doc_id::text, c.part_id::text, p.title AS part_title, p.path AS part_path, COALESCE(p.lang, d.lang) AS lang, c.section, c.heading, c.path, c.page_from, c.page_to, c.body,
+       SELECT p.doc_id::text, c.part_id::text, p.title AS part_title, p.path AS part_path, COALESCE(p.lang, d.lang) AS lang, c.section, c.heading, c.path, c.page_from, c.page_to, p.url AS part_url, p.format AS part_format, c.body,
               row_number() OVER (PARTITION BY p.doc_id ORDER BY ts_rank_cd('${WEIGHTS}', c.tsv, q.tsq) DESC, c.part_id, c.ord) AS rn
        FROM q, mirror.guidance_chunk c
        JOIN mirror.guidance_part p ON p.id = c.part_id AND p.superseded_at IS NULL AND p.gone_at IS NULL
@@ -262,6 +267,8 @@ async function ranked(db: Queryable, input: GuidanceSearchInput, tsquery: string
       part: row.part_id,
       partTitle: row.part_title,
       partPath: row.part_path ?? [],
+      partUrl: row.part_url,
+      partFormat: row.part_format,
       lang: row.lang,
       section: row.section,
       heading: row.heading,

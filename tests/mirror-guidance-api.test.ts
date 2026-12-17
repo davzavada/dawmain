@@ -8,7 +8,7 @@ import type { Db } from "@/src/mirror/db/client";
 import { chunksOf, indexBodyUnderContents, indexGuidanceDoc, reindexGuidance } from "@/src/mirror/guidance/search-index";
 import { saveDoc, type StoredPart } from "@/src/mirror/guidance/store";
 import type { GuidanceDocInput, GuidanceLang, GuidanceSource } from "@/src/mirror/guidance/types";
-import { formatGuidanceDoc, mainPart, registerGuidance } from "@/src/mcp/tools/guidance";
+import { formatGuidanceDoc, mainPart, pdfPageUrl, registerGuidance } from "@/src/mcp/tools/guidance";
 import { resetMirrorBreaker } from "@/src/sources/mirror";
 import { createMirrorTestDb } from "./helpers/mirror-db";
 
@@ -200,7 +200,7 @@ describe("GET /v1/guidance/*", () => {
     const hit = result.hits[0];
     expect(hit).toMatchObject({ id: String(ids.kamery), source: "uoou", number: "01/2025", matches: 1 });
     expect(hit.passages).toHaveLength(1);
-    expect(hit.passages[0]).toMatchObject({ section: 2, heading: "Balanční test", path: ["Doporučení ke kamerovým systémům"], pageFrom: 2 });
+    expect(hit.passages[0]).toMatchObject({ section: 2, heading: "Balanční test", path: ["Doporučení ke kamerovým systémům"], pageFrom: 2, partUrl: "https://x.test/kamery.pdf", partFormat: "pdf" });
     expect(hit.passages[0].highlights.map(([a, b]) => hit.passages[0].excerpt.slice(a, b))).toEqual(expect.arrayContaining(["oprávněný", "zájem", "toaletách"]));
   });
 
@@ -335,7 +335,14 @@ describe("guidance_search and guidance_get_document", () => {
     expect(text).toContain('"Doporučení ke kamerovým systémům › Balanční test", p. 2: Správce porovná svůj «oprávněný» «zájem»');
     const pdf = (await pg.query<{ id: string }>(`SELECT id::text FROM mirror.guidance_part WHERE key = 'kamery.pdf'`)).rows[0].id;
     expect(text).toContain(`→ guidance_get_document id: ${ids.kamery}, part: ${pdf}, section: 2`);
+    // A passage of a PDF is cited by the file opened at its page, on the line between the excerpt and the call.
+    expect(text).toContain("     Odkaz: https://x.test/kamery.pdf#page=2 (the PDF, opened at p. 2)\n     → guidance_get_document");
+    expect(text).toContain("A passage of a PDF has an Odkaz of its own");
     expect(text).not.toContain("·");
+    // A passage of a web page has the document's Odkaz only.
+    const html = await call("guidance_search", { query: "incidenty", source: ["nukib"] });
+    expect(html).toContain("Odkaz: https://x.test/doc/nis2");
+    expect(html).not.toContain("#page=");
   });
 
   it("a listing opens with the library and its document types", async () => {
@@ -363,6 +370,13 @@ describe("guidance_search and guidance_get_document", () => {
     const pdf = (await pg.query<{ id: string }>(`SELECT id::text FROM mirror.guidance_part WHERE key = 'kamery.pdf'`)).rows[0].id;
     const section = await call("guidance_get_document", { id: String(ids.kamery), part: pdf, section: "2" });
     expect(section).toContain("Section 2: Doporučení ke kamerovým systémům › Balanční test (p. 2)");
+    expect(section).toContain("Odkaz: https://x.test/kamery.pdf#page=2 (the PDF, opened at p. 2)");
+    const pages = await call("guidance_get_document", { id: String(ids.kamery), part: pdf, pages: "1" });
+    expect(pages).toContain("Odkaz: https://x.test/kamery.pdf#page=1 (the PDF, opened at p. 1)");
+    // The whole part is cited by the file itself.
+    const whole = await call("guidance_get_document", { id: String(ids.kamery), part: pdf });
+    expect(whole).toContain("Odkaz: https://x.test/kamery.pdf\n");
+    expect(whole).not.toContain("#page=");
     expect(section).not.toContain("Doba uchování");
     const missing = await call("guidance_get_document", { id: String(ids.kamery), part: pdf, section: "smlouva" });
     expect(missing).toContain('No heading of this part matches section "smlouva"');
@@ -377,6 +391,20 @@ describe("guidance_search and guidance_get_document", () => {
     const result = await tools.guidance_search.handler(tools.guidance_search.parse({ query: "souhlas" }));
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain("mirror");
+  });
+});
+
+describe("pdfPageUrl", () => {
+  it("adds the page to a PDF's address and to nothing else", () => {
+    expect(pdfPageUrl({ url: "https://x.test/a.pdf", format: "pdf" }, 12)).toBe("https://x.test/a.pdf#page=12");
+    expect(pdfPageUrl({ url: "https://x.test/a.pdf", format: "pdf" }, null)).toBeNull();
+    expect(pdfPageUrl({ url: "https://x.test/a.pdf", format: "pdf" }, 0)).toBeNull();
+    expect(pdfPageUrl({ url: "https://x.test/a.docx", format: "docx" }, 3)).toBeNull();
+    expect(pdfPageUrl({ url: "https://x.test/page", format: "html" }, 3)).toBeNull();
+    expect(pdfPageUrl({ url: "https://x.test/a.pdf#nameddest=x", format: "pdf" }, 3)).toBeNull();
+    expect(pdfPageUrl({ url: null, format: "pdf" }, 3)).toBeNull();
+    // A mirror older than the field sends neither the address nor the format.
+    expect(pdfPageUrl({}, 3)).toBeNull();
   });
 });
 
