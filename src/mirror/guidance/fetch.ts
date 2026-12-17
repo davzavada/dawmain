@@ -35,7 +35,12 @@ export interface FetcherOptions {
   cacheDir?: string | null;
   /** Never ask the source: what the cache lacks is an error (loading another database from a finished run). */
   offline?: boolean;
+  /** Pause before reading a dropped file again, times the attempt (tests set 0). */
+  retryPauseMs?: number;
 }
+
+/** How many times a file whose connection broke is asked for. */
+const BODY_ATTEMPTS = 3;
 
 export function createFetcher(options: FetcherOptions): GuidanceContext["fetch"] {
   const dir = options.cacheDir ?? null;
@@ -47,16 +52,28 @@ export function createFetcher(options: FetcherOptions): GuidanceContext["fetch"]
       return { url, contentType: meta.contentType, bytes: new Uint8Array(readFileSync(`${name}.bin`)) };
     }
     if (options.offline) throw new Error(`not in the cache: ${url}`);
-    const response = await pacedFetch(options.label, options.pacer, url, {
-      headers: request.accept ? { accept: request.accept } : undefined,
-      maxBytes: request.maxBytes ?? MAX_FILE_BYTES,
-      timeoutMs: request.timeoutMs ?? 60_000,
-    });
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new GuidanceHttpError(response.status, url);
+    // A connection the source drops in the middle of a file ("terminated") is tried again, slowly:
+    // EDPB did it to one PDF in twenty-five. A refusal (4xx, 429/403) is never retried here.
+    let response: Response;
+    let bytes: Uint8Array;
+    for (let attempt = 1; ; attempt++) {
+      response = await pacedFetch(options.label, options.pacer, url, {
+        headers: request.accept ? { accept: request.accept } : undefined,
+        maxBytes: request.maxBytes ?? MAX_FILE_BYTES,
+        timeoutMs: request.timeoutMs ?? 60_000,
+      });
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new GuidanceHttpError(response.status, url);
+      }
+      try {
+        bytes = new Uint8Array(await response.arrayBuffer());
+        break;
+      } catch (error) {
+        if (attempt >= BODY_ATTEMPTS) throw error;
+        await new Promise((resolve) => setTimeout(resolve, (options.retryPauseMs ?? 3_000) * attempt));
+      }
     }
-    const bytes = new Uint8Array(await response.arrayBuffer());
     const contentType = response.headers.get("content-type");
     if (name) {
       // The body first, the note last: a run killed in between leaves no half entry behind.

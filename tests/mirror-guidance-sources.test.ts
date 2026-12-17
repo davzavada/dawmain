@@ -116,6 +116,26 @@ describe("createFetcher", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("reads again a file whose connection broke, three times at most", async () => {
+    let calls = 0;
+    const broken = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new TypeError("terminated"));
+          },
+        }),
+        { status: 200 },
+      );
+    vi.stubGlobal("fetch", async () => (++calls < 3 ? broken() : new Response("celé", { status: 200 })));
+    const fetcher = createFetcher({ label: "test – guidance", pacer: new Pacer(0), retryPauseMs: 0 });
+    expect(new TextDecoder().decode((await fetcher("https://x.test/a.pdf")).bytes)).toBe("celé");
+    expect(calls).toBe(3);
+    calls = -10;
+    await expect(fetcher("https://x.test/b.pdf")).rejects.toThrow("terminated");
+    expect(calls).toBe(-7);
+  });
 });
 
 describe("EDPB", () => {
