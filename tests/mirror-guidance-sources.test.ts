@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseDmd } from "@/src/files/dmd/parse";
 import { Pacer } from "@/src/mirror/http";
 import { convertFile } from "@/src/mirror/guidance/convert";
-import { createFetcher } from "@/src/mirror/guidance/fetch";
+import { GuidanceHttpError, createFetcher } from "@/src/mirror/guidance/fetch";
 import { htmlLine, htmlToDmd } from "@/src/mirror/guidance/html-dmd";
-import { edpbFileLang, edpbNumber, parseEdpbListing, parseEdpbPage } from "@/src/mirror/guidance/sources/edpb";
+import { edpbCrawler, edpbFileLang, edpbNumber, parseEdpbListing, parseEdpbPage } from "@/src/mirror/guidance/sources/edpb";
 import { euipoPageHtml, euipoTopicId, pickEuipoPublications, readEuipoToc, type EuipoPublication } from "@/src/mirror/guidance/sources/euipo";
 import { nbuAttachments, nbuLinkedPaths, nbuListedIds, nbuLocUrl, type NbuArticle } from "@/src/mirror/guidance/sources/nbu";
 import { nukibDoc, nukibFiles, nukibItemHtml, nukibLabel, NUKIB_COLLECTIONS } from "@/src/mirror/guidance/sources/nukib";
@@ -179,6 +179,30 @@ describe("EDPB", () => {
       },
     ]);
     expect(parseEdpbListing("<main><p>No results</p></main>")).toEqual([]);
+  });
+
+  it("reports a listed document whose page fails as unreadable and reads the rest", async () => {
+    const origin = "https://www.edpb.europa.eu";
+    const opinion = "/documents/opinion-of-the-board-art-64/opinion-382026-on-the-processing-of-personal-data-under";
+    const template = "/documents/other-guidance/template-for-cross-regulatory-cooperation-agreements-0";
+    const ctx = {
+      pacer: new Pacer(0),
+      log: () => undefined,
+      fetch: async (url: string) => {
+        if (url === `${origin}/documents_en?page=0`) return { url, contentType: "text/html", bytes: bytes(listing) };
+        if (url === `${origin}/documents_en?page=1`) return { url, contentType: "text/html", bytes: bytes("<html></html>") };
+        if (url === `${origin}${opinion}_en`) throw new GuidanceHttpError(500, url);
+        if (url === `${origin}${template}_en`) return { url, contentType: "text/html", bytes: bytes("<html><body><main><p>Text.</p></main></body></html>") };
+        throw new GuidanceHttpError(404, url);
+      },
+    } satisfies GuidanceContext;
+    const listed = [];
+    for await (const doc of edpbCrawler.discover(ctx)) listed.push(doc);
+    expect(listed).toHaveLength(2);
+    expect(listed[0]).toMatchObject({ source: "edpb", sourceId: opinion, unreadable: expect.stringContaining("500") });
+    expect(listed[1]).toMatchObject({ source: "edpb", sourceId: template, title: "Template for Cross-Regulatory Cooperation Agreements" });
+    expect("unreadable" in listed[1]).toBe(false);
+    expect(edpbCrawler.recheckFiles).toBe(true);
   });
 
   it("reads a document page: state, current files, the group of earlier ones, text beside them", () => {

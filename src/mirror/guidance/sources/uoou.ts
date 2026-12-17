@@ -1,6 +1,6 @@
 import { loadHtml } from "@/src/sources/shared/html";
 import { HTML_CONVERTER, htmlToDmd } from "../html-dmd";
-import { decodeUtf8, type GuidanceCrawler, type GuidanceDocInput, type GuidancePartInput } from "../types";
+import { decodeUtf8, unreadableDoc, type GuidanceCrawler, type GuidanceDocInput, type GuidancePartInput } from "../types";
 
 /**
  * ÚOOÚ (uoou.gov.cz): metodiky a doporučení pro správce and the Q&A pages
@@ -101,29 +101,36 @@ export const uoouCrawler: GuidanceCrawler = {
       if (ctx.limit !== undefined && listed >= ctx.limit) return;
       listed++;
       const url = `${UOOU_ORIGIN}${path}`;
-      const response = await ctx.fetch(url);
-      const page = parseUoouPage(decodeUtf8(response.bytes), url);
-      if (!page.title) throw new Error(`ÚOOÚ: ${url} has no heading — the page changed`);
-      const parts: GuidancePartInput[] = [];
-      const dmd = htmlToDmd(page.bodyHtml);
-      if (dmd) parts.push({ kind: "text", key: "body", title: page.title, url, lang: "cs", dmd, converter: HTML_CONVERTER, original: response });
-      for (const file of page.files) parts.push({ kind: "file", key: file.url, title: file.title, url: file.url, lang: null, fileUrl: file.url });
-      const doc: GuidanceDocInput = {
-        source: "uoou",
-        sourceId: path,
-        url,
-        title: page.title,
-        // The section the site files the page under, in its words.
-        docType: page.breadcrumbs.at(-1) ?? null,
-        number: null,
-        lang: "cs",
-        issuedOn: null,
-        version: null,
-        status: null,
-        topics: [],
-        meta: { breadcrumbs: page.breadcrumbs, ...(lastmod.get(path) ? { sitemapLastmod: lastmod.get(path) } : {}) },
-        parts: async () => parts,
-      };
+      let doc: GuidanceDocInput;
+      try {
+        const response = await ctx.fetch(url);
+        const page = parseUoouPage(decodeUtf8(response.bytes), url);
+        if (!page.title) throw new Error(`ÚOOÚ: ${url} has no heading — the page changed`);
+        const parts: GuidancePartInput[] = [];
+        const dmd = htmlToDmd(page.bodyHtml);
+        if (dmd) parts.push({ kind: "text", key: "body", title: page.title, url, lang: "cs", dmd, converter: HTML_CONVERTER, original: response });
+        for (const file of page.files) parts.push({ kind: "file", key: file.url, title: file.title, url: file.url, lang: null, fileUrl: file.url });
+        doc = {
+          source: "uoou",
+          sourceId: path,
+          url,
+          title: page.title,
+          // The section the site files the page under, in its words.
+          docType: page.breadcrumbs.at(-1) ?? null,
+          number: null,
+          lang: "cs",
+          issuedOn: null,
+          version: null,
+          status: null,
+          topics: [],
+          meta: { breadcrumbs: page.breadcrumbs, ...(lastmod.get(path) ? { sitemapLastmod: lastmod.get(path) } : {}) },
+          parts: async () => parts,
+        };
+      } catch (error) {
+        // One page failing is not the sitemap failing: the rest is still read.
+        yield unreadableDoc("uoou", path, error);
+        continue;
+      }
       yield doc;
     }
   },

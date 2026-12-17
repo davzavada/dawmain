@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { loadHtml } from "@/src/sources/shared/html";
 import { HTML_CONVERTER, htmlToDmd } from "../html-dmd";
-import { decodeUtf8, type GuidanceContext, type GuidanceCrawler, type GuidanceDocInput, type GuidancePartInput } from "../types";
+import { decodeUtf8, unreadableDoc, type GuidanceContext, type GuidanceCrawler, type GuidanceDocInput, type GuidancePartInput } from "../types";
 
 /**
  * NBÚ SR (nbu.gov.sk), read from the static JSON the site itself loads:
@@ -111,6 +111,8 @@ export const nbuCrawler: GuidanceCrawler = {
   source: "nbu_sk",
   label: "NBÚ SR – guidance",
   rps: 1,
+  // A file's marker is its address, the note beside the link and the article's date of change.
+  recheckFiles: true,
   async *discover(ctx) {
     const read = async (id: string) => {
       const url = `${NBU_ORIGIN}/data/stat/art/sk/${id}.json`;
@@ -134,8 +136,17 @@ export const nbuCrawler: GuidanceCrawler = {
     for (let i = 0; i < queue.length; i++) {
       if (ctx.limit !== undefined && listed >= ctx.limit) return;
       listed++;
-      const { article, response } = queue[i] === rootId ? root : await read(queue[i]);
-      if (!article.basic?.ID || !article.basic.name) throw new Error(`NBÚ: article ${queue[i]} has no name — the data changed`);
+      let loaded: Awaited<ReturnType<typeof read>>;
+      try {
+        loaded = queue[i] === rootId ? root : await read(queue[i]);
+        if (!loaded.article.basic?.ID || !loaded.article.basic.name) throw new Error(`NBÚ: article ${queue[i]} has no name — the data changed`);
+      } catch (error) {
+        // An article of the first level lists further documents: without it the listing is not whole.
+        if (i < firstLevel) throw error;
+        yield unreadableDoc("nbu_sk", queue[i], error);
+        continue;
+      }
+      const { article, response } = loaded;
       if (i > 0 && i < firstLevel) for (const id of nbuListedIds(article)) add(id);
       const url = article.basic.link ? `${NBU_ORIGIN}${article.basic.link}` : `${NBU_ORIGIN}/${article.basic.ID}-sk/`;
       const title = article.basic.name.replace(/\s+/g, " ").trim();

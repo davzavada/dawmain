@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pacedFetch, type Pacer } from "../http";
-import type { GuidanceBytes, GuidanceContext } from "./types";
+import type { GuidanceBytes, GuidanceContext, GuidanceFileHead } from "./types";
 
 /**
  * GET for the guidance crawlers: through the source's pacer, with the
@@ -49,7 +49,8 @@ export function createFetcher(options: FetcherOptions): GuidanceContext["fetch"]
     const name = dir ? path.join(dir, sha256Hex(url)) : null;
     if (name && existsSync(`${name}.json`)) {
       const meta = JSON.parse(readFileSync(`${name}.json`, "utf8")) as { url: string; contentType: string | null };
-      return { url, contentType: meta.contentType, bytes: new Uint8Array(readFileSync(`${name}.bin`)) };
+      // The bytes are as old as the cache entry: the check of files replaced in place counts from then.
+      return { url, contentType: meta.contentType, bytes: new Uint8Array(readFileSync(`${name}.bin`)), fetchedAt: statSync(`${name}.bin`).mtime };
     }
     if (options.offline) throw new Error(`not in the cache: ${url}`);
     // A connection the source drops in the middle of a file ("terminated") is tried again, slowly:
@@ -82,5 +83,32 @@ export function createFetcher(options: FetcherOptions): GuidanceContext["fetch"]
       writeFileSync(`${name}.json`, JSON.stringify({ url, contentType }));
     }
     return { url, contentType, bytes };
+  };
+}
+
+/** Content-Length and Last-Modified as a HEAD answer gives them. Pure — unit-tested. */
+export function parseFileHead(headers: Headers): GuidanceFileHead | null {
+  const modified = Date.parse(headers.get("last-modified") ?? "");
+  const encoding = (headers.get("content-encoding") ?? "identity").trim().toLowerCase();
+  const length = Number(headers.get("content-length") ?? "");
+  const head: GuidanceFileHead = {
+    lastModified: Number.isFinite(modified) ? new Date(modified) : null,
+    // EDPB answers a HEAD with "content-length: 0"; a compressed answer's length is not the file's.
+    contentLength: (encoding === "identity" || encoding === "") && Number.isInteger(length) && length > 0 ? length : null,
+  };
+  return head.lastModified || head.contentLength !== null ? head : null;
+}
+
+/**
+ * HEAD for the monthly check of kept files (sync.ts, replacedInPlace):
+ * through the same pacer as the downloads, never cached. An answer that is
+ * not 2xx, or says nothing usable, is null; a refusal stops the source like
+ * any other request.
+ */
+export function createHead(options: Pick<FetcherOptions, "label" | "pacer">): NonNullable<GuidanceContext["head"]> {
+  return async (url) => {
+    const response = await pacedFetch(options.label, options.pacer, url, { method: "HEAD", timeoutMs: 30_000, retry: false });
+    await response.body?.cancel().catch(() => undefined);
+    return response.ok ? parseFileHead(response.headers) : null;
   };
 }

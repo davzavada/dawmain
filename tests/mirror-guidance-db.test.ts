@@ -3,9 +3,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import type { Db } from "@/src/mirror/db/client";
 import { Pacer, SourceStopped } from "@/src/mirror/http";
-import { guidanceStatus } from "@/src/mirror/guidance/store";
-import { syncGuidance, type DocReport } from "@/src/mirror/guidance/sync";
-import type { GuidanceContext, GuidanceCrawler, GuidanceDocInput, GuidancePartInput } from "@/src/mirror/guidance/types";
+import { parseFileHead } from "@/src/mirror/guidance/fetch";
+import { finishGuidanceRun, guidanceRunStatus, guidanceStatus, startGuidanceRun } from "@/src/mirror/guidance/store";
+import { MAX_UNREADABLE_IN_A_ROW, RECHECK_WEEKS, headSaysChanged, recheckDue, syncGuidance, tooManyFailed, type DocReport, type SyncGuidanceOptions } from "@/src/mirror/guidance/sync";
+import type { GuidanceContext, GuidanceCrawler, GuidanceDocInput, GuidanceListed, GuidancePartInput } from "@/src/mirror/guidance/types";
 import { createMirrorTestDb } from "./helpers/mirror-db";
 
 /** `mirror guidance sync` over the real schema (migration 0028), with a crawler and files made up here. */
@@ -85,11 +86,12 @@ const file = (name: string, fingerprint: string | null = null): GuidancePartInpu
   fileUrl: `https://x.test/${name}`,
 });
 
-function crawler(docs: () => GuidanceDocInput[]): GuidanceCrawler {
+function crawler(docs: () => GuidanceListed[], recheckFiles = false): GuidanceCrawler {
   return {
     source: "nukib",
     label: "test – guidance",
     rps: 1,
+    recheckFiles,
     async *discover(ctx) {
       let n = 0;
       for (const d of docs()) {
@@ -100,13 +102,26 @@ function crawler(docs: () => GuidanceDocInput[]): GuidanceCrawler {
   };
 }
 
-async function run(docs: GuidanceDocInput[], options: { ctx?: Partial<GuidanceContext>; refetch?: boolean; db?: Db | null } = {}) {
+/** A listed document whose page could not be read, as a crawler reports it. */
+const unreadable = (sourceId: string): GuidanceListed => ({ source: "nukib", sourceId, unreadable: "HTTP 500" });
+
+async function run(
+  docs: GuidanceListed[],
+  options: { ctx?: Partial<GuidanceContext>; db?: Db | null; recheckFiles?: boolean } & Pick<SyncGuidanceOptions, "refetch" | "acceptGone" | "now"> = {},
+) {
   asked = [];
   const counts = { docs: 0, changed: 0, failed: 0 };
   const reports: DocReport[] = [];
   // Earlier than every statement of the run, as the run row's started_at is.
   const startedAt = new Date((await pg.query<{ now: Date }>("SELECT clock_timestamp() AS now")).rows[0].now);
-  const result = await syncGuidance(crawler(() => docs), context(options.ctx), options.db === undefined ? db : options.db, { refetch: options.refetch, report: (r) => reports.push(r) }, counts, startedAt);
+  const result = await syncGuidance(
+    crawler(() => docs, options.recheckFiles),
+    context(options.ctx),
+    options.db === undefined ? db : options.db,
+    { refetch: options.refetch, acceptGone: options.acceptGone, now: options.now, report: (r) => reports.push(r) },
+    counts,
+    startedAt,
+  );
   return { counts, reports, ...result };
 }
 
@@ -206,7 +221,7 @@ describe("syncGuidance", () => {
     expect((await pg.query<{ status: string }>(`SELECT status FROM mirror.guidance_doc`)).rows[0].status).toBe("Public consultation closed");
   });
 
-  it("marks documents the source no longer lists — only after a whole, clean run", async () => {
+  it("marks documents the source no longer lists — after a run that read the whole listing", async () => {
     files = { "https://x.test/a.html": "<p>A</p>" };
     await run([doc("d1", [text("Jedna.")]), doc("d2", [text("Dva.")]), doc("d3", [file("a.html")])]);
     const gone = async () => (await pg.query<{ source_id: string }>(`SELECT source_id FROM mirror.guidance_doc WHERE gone_at IS NOT NULL ORDER BY 1`)).rows.map((r) => r.source_id);
@@ -215,18 +230,14 @@ describe("syncGuidance", () => {
     expect((await run([doc("d1", [text("Jedna.")])], { ctx: { limit: 1 } })).complete).toBe(false);
     expect(await gone()).toEqual([]);
 
-    // A file that cannot be read: the run is not clean, the stored part stays the document's part.
+    // A file that cannot be read does not hide what the listing says: the document it belongs to is listed and stays,
+    // its stored part stays its part, and the document the source dropped is marked.
     delete files["https://x.test/a.html"];
     const failed = await run([doc("d1", [text("Jedna.")]), doc("d3", [file("a.html")])]);
     expect(failed.counts.failed).toBe(1);
-    expect(failed.complete).toBe(false);
-    expect(await gone()).toEqual([]);
-    expect((await partRows()).filter((p) => p.key === "a.html").map((p) => p.gone)).toEqual([false]);
-
-    files["https://x.test/a.html"] = "<p>A</p>";
-    const clean = await run([doc("d1", [text("Jedna.")]), doc("d3", [file("a.html")])]);
-    expect(clean).toMatchObject({ complete: true, gone: 1 });
+    expect(failed).toMatchObject({ complete: true, gone: 1, heldBack: null });
     expect(await gone()).toEqual(["d2"]);
+    expect((await partRows()).filter((p) => p.key === "a.html").map((p) => p.gone)).toEqual([false]);
     // Listed again: back among the current documents.
     await run([doc("d1", [text("Jedna.")]), doc("d2", [text("Dva.")]), doc("d3", [file("a.html")])]);
     expect(await gone()).toEqual([]);
@@ -246,6 +257,127 @@ describe("syncGuidance", () => {
     expect((await pg.query(`SELECT 1 FROM mirror.guidance_doc WHERE source_id IN ('d3','d4')`)).rows).toHaveLength(0);
   });
 
+  it("keeps a listed document whose page could not be read, and ends the run when it keeps happening", async () => {
+    files = {};
+    await run([doc("d1", [text("Jedna.")]), doc("d2", [text("Dva.")]), doc("d3", [text("Tři.")])]);
+    const seenBefore = (await pg.query<{ t: string }>(`SELECT last_seen_at::text AS t FROM mirror.guidance_doc WHERE source_id = 'd2'`)).rows[0].t;
+    // d2 is listed but its page answers 500; d3 is not listed any more.
+    const result = await run([doc("d1", [text("Jedna.")]), unreadable("d2")]);
+    expect(result.counts).toEqual({ docs: 2, changed: 0, failed: 1 });
+    expect(result).toMatchObject({ complete: true, gone: 1 });
+    const rows = (await pg.query<{ source_id: string; gone: boolean; t: string }>(`SELECT source_id, gone_at IS NOT NULL AS gone, last_seen_at::text AS t FROM mirror.guidance_doc ORDER BY 1`)).rows;
+    expect(rows.map((r) => [r.source_id, r.gone])).toEqual([
+      ["d1", false],
+      ["d2", false],
+      ["d3", true],
+    ]);
+    expect(rows[1].t > seenBefore).toBe(true);
+    // A document never stored and unreadable leaves no row.
+    await run([doc("d1", [text("Jedna.")]), unreadable("d2"), unreadable("d9")]);
+    expect((await pg.query(`SELECT 1 FROM mirror.guidance_doc WHERE source_id = 'd9'`)).rows).toHaveLength(0);
+
+    // The source is down: every page fails. The run ends as an error and nothing is marked gone.
+    const down = Array.from({ length: MAX_UNREADABLE_IN_A_ROW + 3 }, (_, i) => unreadable(`x${i}`));
+    await expect(run(down)).rejects.toThrow(/in a row could not be read/);
+    expect((await pg.query(`SELECT 1 FROM mirror.guidance_doc WHERE gone_at IS NOT NULL AND source_id IN ('d1','d2')`)).rows).toHaveLength(0);
+    // Failures scattered among documents that were read do not end it.
+    const scattered = Array.from({ length: 12 }, (_, i) => (i % 2 ? unreadable(`y${i}`) : doc(`y${i}`, [text(`Text ${i}.`)])));
+    expect((await run(scattered, { acceptGone: true })).counts.failed).toBe(6);
+  });
+
+  it("marks nothing gone when a large part of the source would go at once, until someone confirms it", async () => {
+    files = {};
+    const all = Array.from({ length: 10 }, (_, i) => doc(`d${i}`, [text(`Text ${i}.`)]));
+    await run(all);
+    const goneCount = async () => Number((await pg.query<{ n: number }>(`SELECT count(*)::int AS n FROM mirror.guidance_doc WHERE gone_at IS NOT NULL`)).rows[0].n);
+    // The listing page changed and the reader finds two documents of ten.
+    const held = await run(all.slice(0, 2));
+    expect(held).toMatchObject({ complete: true, gone: 0, heldBack: { unseen: 8, live: 10 } });
+    expect(await goneCount()).toBe(0);
+    // A few documents leaving is the ordinary case.
+    expect(await run(all.slice(0, 8))).toMatchObject({ gone: 2, heldBack: null });
+    // After a look at the source: --accept-gone.
+    expect(await run(all.slice(0, 1), { acceptGone: true })).toMatchObject({ gone: 7, heldBack: null });
+    expect(await goneCount()).toBe(9);
+  });
+
+  it("reads again a kept file that the server says was replaced under the same address", async () => {
+    const url = "https://x.test/a.html";
+    files = { [url]: "<p>První vydání.</p>" };
+    const docs = () => [doc("d1", [file("a.html", "a.html|120 kB")])];
+    await run(docs());
+    // The week in which this file has its turn, and one in which it has not.
+    const week = 7 * 86_400_000;
+    const base = Date.parse("2026-12-20T04:30:00Z");
+    const weeks = Array.from({ length: RECHECK_WEEKS }, (_, i) => new Date(base + i * week));
+    const due = weeks.filter((w) => recheckDue("a.html", w));
+    expect(due).toHaveLength(1);
+    const notDue = weeks.find((w) => !recheckDue("a.html", w))!;
+    const headAsked: string[] = [];
+    let head: { lastModified: Date | null; contentLength: number | null } | null = null;
+    const ctx = {
+      head: async (u: string) => {
+        headAsked.push(u);
+        return head;
+      },
+    };
+    const body = async () => (await partRows()).filter((p) => !p.superseded).map((p) => p.dmd);
+
+    // The same marker, not its week: neither asked nor downloaded.
+    files[url] = "<p>Druhé vydání.</p>";
+    await run(docs(), { ctx, recheckFiles: true, now: notDue });
+    expect([headAsked, asked]).toEqual([[], []]);
+    // Its week, and the headers match what is stored: kept.
+    await pg.exec(`UPDATE mirror.guidance_original SET fetched_at = now() - interval '30 days'`);
+    head = { lastModified: new Date(Date.now() - 60 * 86_400_000), contentLength: bytes("<p>První vydání.</p>").byteLength };
+    await run(docs(), { ctx, recheckFiles: true, now: due[0] });
+    expect([headAsked, asked]).toEqual([[url], []]);
+    expect(await body()).toEqual(["První vydání."]);
+    // A crawler that does not ask for the check is never asked.
+    head = { lastModified: new Date(Date.now() - 86_400_000), contentLength: null };
+    await run(docs(), { ctx, now: due[0] });
+    expect(headAsked).toHaveLength(1);
+    // Changed after it was last read: downloaded again and the new text is the document's.
+    const replaced = await run(docs(), { ctx, recheckFiles: true, now: due[0] });
+    expect(asked).toEqual([url]);
+    expect(replaced.counts.changed).toBe(1);
+    expect(await body()).toEqual(["Druhé vydání."]);
+    // Read a moment ago: the same header no longer says "changed".
+    await run(docs(), { ctx, recheckFiles: true, now: due[0] });
+    expect(asked).toEqual([]);
+    // Bytes that come from the response cache are as old as the cache entry: storing them again does not hide a later change.
+    const cachedAt = new Date(Date.now() - 10 * 86_400_000);
+    const fromCache = { fetch: async (u: string) => ({ url: u, contentType: "text/html", bytes: bytes(files[u]), fetchedAt: cachedAt }) };
+    await pg.exec(`UPDATE mirror.guidance_original SET fetched_at = now() - interval '30 days'`);
+    await run(docs(), { ctx: fromCache, refetch: true });
+    const fetchedAt = (await pg.query<{ t: Date }>(`SELECT o.fetched_at AS t FROM mirror.guidance_original o JOIN mirror.guidance_part p ON p.original_sha256 = o.sha256 WHERE p.superseded_at IS NULL`)).rows[0].t;
+    expect(Math.abs(new Date(fetchedAt).getTime() - cachedAt.getTime())).toBeLessThan(1_000);
+    await run(docs(), { ctx, refetch: true });
+    // A server that does not answer the question leaves the file as it is.
+    await run(docs(), { ctx: { head: async () => Promise.reject(new Error("timeout")) }, recheckFiles: true, now: due[0] });
+    expect(asked).toEqual([]);
+    await expect(run(docs(), { ctx: { head: async () => Promise.reject(new SourceStopped(429, url)) }, recheckFiles: true, now: due[0] })).rejects.toBeInstanceOf(SourceStopped);
+  });
+
+  it("reports each source's last finished run", async () => {
+    files = {};
+    await run([doc("d1", [text("Jedna.")]), doc("d2", [text("Dva.")])]);
+    const first = await startGuidanceRun(db, "nukib");
+    await finishGuidanceRun(db, first.id, { docs: 2, changed: 2, failed: 0 }, true, null);
+    const second = await startGuidanceRun(db, "nukib");
+    await finishGuidanceRun(db, second.id, { docs: 0, changed: 0, failed: 5 }, false, "5 documents in a row could not be read");
+    // A run still going is not the last finished one.
+    await startGuidanceRun(db, "nukib");
+    const status = await guidanceRunStatus(db, ["edpb", "nukib"]);
+    expect(status.map((s) => [s.source, s.docs])).toEqual([
+      ["edpb", 0],
+      ["nukib", 2],
+    ]);
+    expect(status[0].lastRun).toBeNull();
+    expect(status[1].lastRun).toMatchObject({ docs: 0, changed: 0, failed: 5, complete: false, error: "5 documents in a row could not be read" });
+    expect(Date.parse(status[1].lastRun!.finishedAt)).toBeGreaterThan(0);
+  });
+
   it("stores nothing in a dry run and still reports what it read", async () => {
     files = { "https://x.test/a.html": "<h2>Oddíl</h2><p>Text.</p>" };
     const dry = await run([doc("d1", [text(""), file("a.html")])], { db: null });
@@ -255,5 +387,48 @@ describe("syncGuidance", () => {
       ["a.html", "ok", 15],
     ]);
     expect((await pg.query(`SELECT 1 FROM mirror.guidance_doc`)).rows).toHaveLength(0);
+  });
+});
+
+describe("the checks of an update (pure)", () => {
+  it("gives each file one week in RECHECK_WEEKS, and not all files the same one", () => {
+    const week = 7 * 86_400_000;
+    const base = Date.parse("2026-12-20T04:30:00Z");
+    const turns = (key: string) => Array.from({ length: RECHECK_WEEKS * 2 }, (_, i) => recheckDue(key, new Date(base + i * week)));
+    const keys = Array.from({ length: 40 }, (_, i) => `file-${i}.pdf`);
+    for (const key of keys) {
+      const t = turns(key);
+      expect(t.filter(Boolean)).toHaveLength(2);
+      expect(t.slice(0, RECHECK_WEEKS)).toEqual(t.slice(RECHECK_WEEKS));
+    }
+    expect(new Set(keys.map((key) => turns(key).indexOf(true))).size).toBe(RECHECK_WEEKS);
+    // The timer's delay within the night does not move a file into another week.
+    expect(recheckDue("file-1.pdf", new Date(base))).toBe(recheckDue("file-1.pdf", new Date(base + 20 * 60_000)));
+  });
+
+  it("calls a file changed by a later Last-Modified or another length, and by nothing less", () => {
+    const stored = { originalBytes: 1_000, fetchedAt: new Date("2026-12-01T00:00:00Z") };
+    expect(headSaysChanged({ lastModified: new Date("2026-11-01T00:00:00Z"), contentLength: 1_000 }, stored)).toBe(false);
+    expect(headSaysChanged({ lastModified: new Date("2026-12-05T00:00:00Z"), contentLength: 1_000 }, stored)).toBe(true);
+    expect(headSaysChanged({ lastModified: new Date("2026-11-01T00:00:00Z"), contentLength: 1_200 }, stored)).toBe(true);
+    expect(headSaysChanged({ lastModified: null, contentLength: null }, stored)).toBe(false);
+    expect(headSaysChanged({ lastModified: new Date("2026-12-05T00:00:00Z"), contentLength: 1_200 }, { originalBytes: null, fetchedAt: null })).toBe(false);
+  });
+
+  it("reads a HEAD answer: no length from a compressed or an empty one", () => {
+    const head = (h: Record<string, string>) => parseFileHead(new Headers(h));
+    expect(head({ "last-modified": "Tue, 03 Nov 2026 10:00:00 GMT", "content-length": "2048" })).toEqual({ lastModified: new Date("2026-11-03T10:00:00Z"), contentLength: 2048 });
+    // EDPB: "content-length: 0" on a HEAD.
+    expect(head({ "last-modified": "Tue, 03 Nov 2026 10:00:00 GMT", "content-length": "0" })).toEqual({ lastModified: new Date("2026-11-03T10:00:00Z"), contentLength: null });
+    expect(head({ "content-length": "512", "content-encoding": "gzip" })).toBeNull();
+    expect(head({})).toBeNull();
+  });
+
+  it("counts a run as failed whole only when a large part of it failed", () => {
+    expect(tooManyFailed({ docs: 560, failed: 2 })).toBe(false);
+    expect(tooManyFailed({ docs: 560, failed: 100 })).toBe(false);
+    expect(tooManyFailed({ docs: 560, failed: 113 })).toBe(true);
+    expect(tooManyFailed({ docs: 9, failed: 5 })).toBe(false);
+    expect(tooManyFailed({ docs: 9, failed: 6 })).toBe(true);
   });
 });

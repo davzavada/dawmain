@@ -2,10 +2,10 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { mirrorPool, poolDb, type Db } from "../db/client";
 import { newPacer } from "../crawl/workers";
 import { SourceStopped } from "../http";
-import { createFetcher } from "./fetch";
+import { createFetcher, createHead } from "./fetch";
 import { reindexGuidance } from "./search-index";
 import { finishGuidanceRun, guidanceStatus, startGuidanceRun, type GuidanceCounts } from "./store";
-import { GUIDANCE_CRAWLERS, syncGuidance, type DocReport } from "./sync";
+import { GUIDANCE_CRAWLERS, syncGuidance, tooManyFailed, type DocReport } from "./sync";
 import { GUIDANCE_SOURCES, type GuidanceContext, type GuidanceSource } from "./types";
 
 /**
@@ -13,6 +13,7 @@ import { GUIDANCE_SOURCES, type GuidanceContext, type GuidanceSource } from "./t
  *
  *   guidance sync [--source edpb,uoou,…] [--limit N] [--refetch] [--dry-run]
  *                 [--cache DIR] [--offline] [--report FILE.jsonl] [--dump DIR]
+ *                 [--accept-gone]
  *   guidance status
  *
  * --dry-run stores nothing and needs no database: it reads and converts
@@ -64,6 +65,8 @@ async function runSource(source: GuidanceSource, args: string[], db: Db | null):
     limit,
     shouldStop: () => stop,
     fetch: createFetcher({ label: crawler.label, pacer, cacheDir: option(args, "--cache") ?? null, offline: args.includes("--offline") }),
+    // Offline nothing is asked, so no file is checked for a silent replacement either.
+    head: args.includes("--offline") ? undefined : createHead({ label: crawler.label, pacer }),
   };
   const counts: GuidanceCounts = { docs: 0, changed: 0, failed: 0 };
   const run = db ? await startGuidanceRun(db, source) : { id: 0, startedAt: new Date() };
@@ -85,10 +88,27 @@ async function runSource(source: GuidanceSource, args: string[], db: Db | null):
   let complete = false;
   let code = 0;
   try {
-    const result = await syncGuidance(crawler, ctx, db, { refetch: args.includes("--refetch"), report, dumpDir: option(args, "--dump") ?? null }, counts, run.startedAt);
+    const result = await syncGuidance(
+      crawler,
+      ctx,
+      db,
+      { refetch: args.includes("--refetch"), acceptGone: args.includes("--accept-gone"), report, dumpDir: option(args, "--dump") ?? null },
+      counts,
+      run.startedAt,
+    );
     complete = result.complete;
     if (result.gone > 0) log(`${source}: ${result.gone} dokumentů zdroj už neuvádí`);
     if (counts.failed > 0) code = 1;
+    if (tooManyFailed(counts)) {
+      error = `${counts.failed} z ${counts.docs} dokumentů se nepodařilo přečíst celé`;
+      log(`${source}: ${error}`);
+    }
+    if (result.heldBack) {
+      // Recorded as the run's error: the health check and the admin page show it until a human looked.
+      error = `zdroj už neuvádí ${result.heldBack.unseen} z ${result.heldBack.live} dokumentů; nic nebylo označeno, zkontrolujte výpis zdroje (potvrzení: guidance sync --source ${source} --accept-gone)`;
+      code = 1;
+      log(`${source}: ${error}`);
+    }
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
     code = e instanceof SourceStopped ? EXIT_SOURCE_STOPPED : 1;
@@ -131,6 +151,6 @@ export async function runGuidance(args: string[]): Promise<number> {
     log(`index: hotovo — dokumentů ${done.docs}, částí ${done.parts}`);
     return 0;
   }
-  console.error("usage: mirror guidance sync [--source edpb,uoou,euipo,upv_cz,upv_sk,nukib,nbu_sk] [--limit N] [--refetch] [--dry-run] [--cache DIR] [--offline] [--report FILE] [--dump DIR] | guidance reindex [--force] | guidance status");
+  console.error("usage: mirror guidance sync [--source edpb,uoou,euipo,upv_cz,upv_sk,nukib,nbu_sk] [--limit N] [--refetch] [--dry-run] [--cache DIR] [--offline] [--report FILE] [--dump DIR] [--accept-gone] | guidance reindex [--force] | guidance status");
   return 2;
 }

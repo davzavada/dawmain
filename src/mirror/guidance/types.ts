@@ -1,4 +1,4 @@
-import type { Pacer } from "../http";
+import { SourceStopped, type Pacer } from "../http";
 
 /**
  * Metodiky a stanoviska úřadů kept locally (migration 0028). A source lists
@@ -28,6 +28,8 @@ export interface GuidanceBytes {
   url: string;
   contentType: string | null;
   bytes: Uint8Array;
+  /** When the source gave these bytes, where that was not just now (an answer kept in the response cache). */
+  fetchedAt?: Date;
 }
 
 interface PartBase {
@@ -80,11 +82,40 @@ export interface GuidanceDocInput {
   parts(): Promise<GuidancePartInput[]>;
 }
 
+/**
+ * A document the listing names whose own page could not be read this time
+ * (a 404, a 500, a page without its heading). It is listed, so it is not
+ * gone; the run goes on with the next one.
+ */
+export interface GuidanceUnreadable {
+  source: GuidanceSource;
+  sourceId: string;
+  /** Why, for the log. */
+  unreadable: string;
+}
+
+export type GuidanceListed = GuidanceDocInput | GuidanceUnreadable;
+
+/** What a crawler yields for a listed document whose page failed. A refusal of the source is never one: it is thrown on. */
+export function unreadableDoc(source: GuidanceSource, sourceId: string, error: unknown): GuidanceUnreadable {
+  if (error instanceof SourceStopped) throw error;
+  return { source, sourceId, unreadable: error instanceof Error ? error.message : String(error) };
+}
+
+/** What a HEAD request says about a file; null fields = the server did not say. */
+export interface GuidanceFileHead {
+  lastModified: Date | null;
+  /** Bytes of the file itself; null when the answer is compressed or the header is missing or zero. */
+  contentLength: number | null;
+}
+
 export interface GuidanceContext {
   pacer: Pacer;
   log(line: string): void;
   /** GET through the pacer (and the disk cache, when one is set). */
   fetch(url: string, options?: { accept?: string; maxBytes?: number; timeoutMs?: number }): Promise<GuidanceBytes>;
+  /** HEAD through the pacer; null = the server gave no usable answer. Absent offline: nothing is asked. */
+  head?(url: string): Promise<GuidanceFileHead | null>;
   /** Pilot: stop listing after this many documents. */
   limit?: number;
   shouldStop?(): boolean;
@@ -97,11 +128,17 @@ export interface GuidanceCrawler {
   /** Requests per second. */
   rps: number;
   /**
-   * Every document the source lists now. `complete: false` on the last
-   * yielded batch is not expressed here: a crawler that could not read its
-   * whole listing throws.
+   * The files' change marker is text beside the link (a size, a date), which
+   * can stand while the file behind the same address is replaced: a kept
+   * file is asked for its headers once in RECHECK_WEEKS (sync.ts).
    */
-  discover(ctx: GuidanceContext): AsyncGenerator<GuidanceDocInput>;
+  recheckFiles?: boolean;
+  /**
+   * Every document the source lists now. A crawler that could not read its
+   * whole listing throws; a listed document whose own page cannot be read
+   * is yielded as GuidanceUnreadable.
+   */
+  discover(ctx: GuidanceContext): AsyncGenerator<GuidanceListed>;
 }
 
 export function decodeUtf8(bytes: Uint8Array): string {

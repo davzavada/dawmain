@@ -1,5 +1,5 @@
 import { HTML_CONVERTER, htmlToDmd } from "../html-dmd";
-import { decodeUtf8, type GuidanceContext, type GuidanceCrawler, type GuidanceDocInput, type GuidancePartInput } from "../types";
+import { decodeUtf8, unreadableDoc, type GuidanceContext, type GuidanceCrawler, type GuidanceDocInput, type GuidancePartInput } from "../types";
 
 /**
  * NÚKIB portal (portal.nukib.gov.cz), read through the content API of the
@@ -138,10 +138,18 @@ export const nukibCrawler: GuidanceCrawler = {
         if (ctx.limit !== undefined && listed >= ctx.limit) return;
         listed++;
         // The item's own answer: the list leaves the uploads folder out of file paths.
-        const response = await ctx.fetch(`${API}/content/${collection.name}/${id}`, { accept: "application/json" });
-        const item = (JSON.parse(decodeUtf8(response.bytes)) as { item?: NukibItem }).item;
-        if (!item?._id || !item.title) throw new Error(`NÚKIB: item ${id} of ${collection.name} has no title — the API changed`);
-        yield nukibDoc(item, collection, response);
+        let doc: GuidanceDocInput;
+        try {
+          const response = await ctx.fetch(`${API}/content/${collection.name}/${id}`, { accept: "application/json" });
+          const item = (JSON.parse(decodeUtf8(response.bytes)) as { item?: NukibItem }).item;
+          if (!item?._id || !item.title) throw new Error(`NÚKIB: item ${id} of ${collection.name} has no title — the API changed`);
+          doc = nukibDoc(item, collection, response);
+        } catch (error) {
+          // One item failing is not the collection's list failing: the rest is still read.
+          yield unreadableDoc("nukib", `${collection.name}:${id}`, error);
+          continue;
+        }
+        yield doc;
       }
     }
   },
