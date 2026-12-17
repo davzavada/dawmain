@@ -1,0 +1,23 @@
+# Weekly reading of the guidance sources (EDPB, ÚOOÚ, EUIPO Guidelines, ÚPV,
+# ÚPV SR, NÚKIB, NBÚ SR), started by mirror-guidance.timer: each source's
+# listing, then only the documents and files whose marker changed. A run a
+# source stops (429/403) is recorded in guidance_run and the next week tries
+# again.
+[Unit]
+Description=Dawmain mirror weekly guidance sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=mirror
+Group=mirror
+WorkingDirectory=/opt/dawmain
+EnvironmentFile=/etc/mirror/env
+Environment=NODE_ENV=production
+ExecStart=/opt/dawmain/node_modules/.bin/tsx scripts/mirror.ts guidance sync
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/tmp
