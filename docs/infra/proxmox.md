@@ -108,14 +108,13 @@ Návrat: `pct rollback 101 pre-<migrace>` (zahodí vše zapsané po snapshotu).
 
 ### Metodiky a stanoviska (`guidance_*`)
 
-Dokumenty úřadů, které nejsou rozhodnutí: EDPB, ÚOOÚ, EUIPO Guidelines
-(ochranné známky a průmyslové vzory, anglicky a česky), ÚPV, ÚPV SR, NÚKIB
-a NBÚ SR. Migrace `0028_guidance.sql`, kód `src/mirror/guidance`.
+Dokumenty úřadů, které nejsou rozhodnutí: EDPB, ÚOOÚ, ÚPV, ÚPV SR, NÚKIB
+a NBÚ SR. EUIPO Guidelines tu nejsou: právní doložka EUIPO si vyhrazuje zákaz
+strojového čtení (viz `docs/development.md`). Migrace `0028_guidance.sql`, kód `src/mirror/guidance`.
 
 - `guidance_doc` je dokument s údaji tak, jak je uvádí zdroj (název, typ,
   číslo, datum, stav, témata, jazyk). Nic se nedopočítává.
-- `guidance_part` je jeho část: text stránky, přiložený soubor nebo kapitola
-  (u EUIPO). Text je v `guidance_part_text` jako DMD (stejný formát jako
+- `guidance_part` je jeho část: text stránky, nebo přiložený soubor. Text je v `guidance_part_text` jako DMD (stejný formát jako
   Vlastní zdroje), původní soubor v `guidance_original`.
 - Nic se nemaže. Změněný soubor dostane nový řádek a starý `superseded_at`,
   část nebo dokument, které zdroj přestal uvádět, dostanou `gone_at`.
@@ -126,7 +125,7 @@ a NBÚ SR. Migrace `0028_guidance.sql`, kód `src/mirror/guidance`.
   [--report FILE] [--dump DIR]` a `guidance status`. `--cache DIR` ukládá
   stažené odpovědi na disk a příště je čte odtud, `--offline` nečte ze sítě
   vůbec. Každý běh je řádek `guidance_run`.
-- Tempo: 1 požadavek za sekundu na zdroj (EUIPO 2), jde změnit proměnnou
+- Tempo: 1 požadavek za sekundu na zdroj, jde změnit proměnnou
   `MIRROR_GUIDANCE_<ZDROJ>_RPS`.
 - `mirror-guidance.timer` → `mirror-guidance.service` v neděli ve 04:30.
 - Nástroje MCP nad těmito tabulkami zatím nejsou.

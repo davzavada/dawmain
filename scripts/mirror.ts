@@ -27,7 +27,7 @@
  *   npx tsx scripts/mirror.ts judges [--source us] [--limit N] [--pending]  the judges of new, changed or stale decisions (no network);
  *                                                      --pending: again those a fuller dictionary of names may read better
  *                                                   (no network; sync runs it after each source)
- *   npx tsx scripts/mirror.ts guidance sync [--source edpb,uoou,euipo,upv_cz,upv_sk,nukib,nbu_sk] [--limit N] [--refetch]
+ *   npx tsx scripts/mirror.ts guidance sync [--source edpb,uoou,upv_cz,upv_sk,nukib,nbu_sk] [--limit N] [--refetch]
  *                       [--dry-run] [--cache DIR] [--offline] [--report FILE] [--dump DIR]
  *                                                   metodiky a stanoviska úřadů (src/mirror/guidance): what each source lists now
  *   npx tsx scripts/mirror.ts guidance status       per-source documents, parts, text and originals

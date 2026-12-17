@@ -3,11 +3,11 @@ import type { Pacer } from "../http";
 /**
  * Metodiky a stanoviska úřadů kept locally (migration 0028). A source lists
  * its documents; each document has parts: a file to download, or a text the
- * source already read (a page body, one topic of the EUIPO Guidelines).
+ * source already read (a page body).
  * Every field holds what the source states — nothing is inferred.
  */
 
-export const GUIDANCE_SOURCES = ["edpb", "uoou", "euipo", "upv_cz", "upv_sk", "nukib", "nbu_sk"] as const;
+export const GUIDANCE_SOURCES = ["edpb", "uoou", "upv_cz", "upv_sk", "nukib", "nbu_sk"] as const;
 export type GuidanceSource = (typeof GUIDANCE_SOURCES)[number];
 
 export type GuidanceArea = "osobni-udaje" | "dusevni-vlastnictvi" | "kyberneticka-bezpecnost";
@@ -16,7 +16,6 @@ export type GuidanceLang = "cs" | "sk" | "en";
 export const GUIDANCE_AREA: Record<GuidanceSource, GuidanceArea> = {
   edpb: "osobni-udaje",
   uoou: "osobni-udaje",
-  euipo: "dusevni-vlastnictvi",
   upv_cz: "dusevni-vlastnictvi",
   upv_sk: "dusevni-vlastnictvi",
   nukib: "kyberneticka-bezpecnost",

@@ -5,7 +5,6 @@ import { SourceStopped } from "../http";
 import { convertFile, type Converted } from "./convert";
 import { sha256Hex } from "./fetch";
 import { edpbCrawler } from "./sources/edpb";
-import { euipoCrawler } from "./sources/euipo";
 import { nbuCrawler } from "./sources/nbu";
 import { nukibCrawler } from "./sources/nukib";
 import { uoouCrawler } from "./sources/uoou";
@@ -31,7 +30,6 @@ import type { GuidanceContext, GuidanceCrawler, GuidanceDocInput, GuidancePartIn
 export const GUIDANCE_CRAWLERS: Record<GuidanceSource, GuidanceCrawler> = {
   edpb: edpbCrawler,
   uoou: uoouCrawler,
-  euipo: euipoCrawler,
   upv_cz: upvCzCrawler,
   upv_sk: upvSkCrawler,
   nukib: nukibCrawler,
