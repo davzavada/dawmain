@@ -5,9 +5,11 @@ import {
   getMirrorGuidanceDoc,
   markedExcerpt,
   mirrorConfigured,
+  mirrorGuidanceContents,
   mirrorGuidanceSources,
   readMirrorGuidancePart,
   searchMirrorGuidance,
+  type GuidanceContents,
   type GuidanceDoc,
   type GuidancePartRead,
   type GuidanceSearchResult,
@@ -17,8 +19,8 @@ import { citeLink, isoDate, lenientBool, lenientInt, READ_ONLY, toolFailure } fr
 
 /**
  * guidance_search / guidance_get_document — the authorities' own guidance
- * (metodiky, stanoviska, doporučení, odpovědi na dotazy): EDPB, ÚOOÚ, ÚPV,
- * ÚPV SR, NÚKIB and NBÚ SR, kept in the home mirror (src/mirror/guidance,
+ * (metodiky, stanoviska, doporučení, odpovědi na dotazy): EDPB, ÚOOÚ, the
+ * EUIPO Guidelines, ÚPV, ÚPV SR, NÚKIB and NBÚ SR, kept in the home mirror (src/mirror/guidance,
  * read from the sources once a week) and searched there. Mirror only: the
  * sources have no search of their own worth calling live, so without the
  * mirror the tools say so.
@@ -27,6 +29,11 @@ import { citeLink, isoDate, lenientBool, lenientInt, READ_ONLY, toolFailure } fr
  * guideline in English and in Czech — and a part has sections (its
  * headings). A search hit names the part and the section its passage lies
  * in, so the reader opens that section, not the whole document.
+ *
+ * The EUIPO Guidelines are a publication of about 2 000 topics, each a part
+ * of one document. Such a document is not listed part by part: it is browsed
+ * through its contents (a chapter short enough comes as its whole text), and
+ * a topic read names the topics before and after it.
  */
 
 export const GUIDANCE_LABEL = "Metodiky a stanoviska úřadů";
@@ -36,6 +43,7 @@ export const GUIDANCE_NOTE = "[Dawmain: the authorities' own guidance documents,
 export const GUIDANCE_SOURCE_NAMES = {
   edpb: "EDPB",
   uoou: "ÚOOÚ",
+  euipo: "EUIPO",
   upv_cz: "ÚPV",
   upv_sk: "ÚPV SR",
   nukib: "NÚKIB",
@@ -89,6 +97,16 @@ export function formatSources(sources: GuidanceSourceSummary[]): string[] {
   });
 }
 
+/** Where a passage lies: in a publication of topics the chapter and the topic, elsewhere the headings of the part. Pure. */
+function placeLabel(p: { partTitle: string | null; partPath: string[]; heading: string | null; path: string[] }): string | null {
+  if (p.partPath.length) {
+    const topic = [...p.partPath.slice(-2), p.partTitle ?? ""].filter(Boolean);
+    if (p.heading && p.heading !== p.partTitle) topic.push(p.heading);
+    return `"${topic.join(" › ")}"`;
+  }
+  return p.heading ? `"${[...p.path.slice(-1), p.heading].join(" › ")}"` : null;
+}
+
 export interface SearchView {
   query?: string;
   limit: number;
@@ -131,7 +149,7 @@ export function formatGuidanceSearch(result: GuidanceSearchResult, view: SearchV
     }
     if (hit.matches > hit.passages.length) lines.push(`   ${hit.matches} passages match; the best ${hit.passages.length}:`);
     for (const p of hit.passages) {
-      const where = [p.lang, p.heading ? `"${[...p.path.slice(-1), p.heading].join(" › ")}"` : null, pagesLabel(p.pageFrom, p.pageTo)].filter(Boolean).join(", ");
+      const where = [p.lang, placeLabel(p), pagesLabel(p.pageFrom, p.pageTo)].filter(Boolean).join(", ");
       lines.push(`   – ${where ? `${where}: ` : ""}${markedExcerpt(p)}`);
       lines.push(`     → guidance_get_document id: ${hit.id}, part: ${p.part}${p.section !== null ? `, section: ${p.section}` : ""}`);
     }
@@ -157,7 +175,21 @@ function outlineLines(read: GuidancePartRead): string[] {
   return lines;
 }
 
+/** A topic's neighbours in its publication, each with the call that reads it. Pure. */
+function placeLines(read: GuidancePartRead): string[] {
+  const place = read.place;
+  if (!place) return [];
+  const call = (p: { id: string; title: string | null }) => `guidance_get_document id: ${read.doc.id}, part: ${p.id}${p.title ? ` ("${p.title}")` : ""}`;
+  return [
+    "",
+    ...(place.prev ? [`Previous topic: ${call(place.prev)}`] : []),
+    ...(place.next ? [`Next topic: ${call(place.next)}`] : []),
+    `The chapter around it: guidance_get_document id: ${read.doc.id}${place.path.length ? `, section: "${place.path.slice(-2).join(" › ")}"` : ""}`,
+  ];
+}
+
 function otherPartsLines(read: GuidancePartRead): string[] {
+  if (read.place) return placeLines(read);
   if (!read.otherParts.length) return [];
   return ["", "Other parts of the document:", ...read.otherParts.map((p) => `– ${partLabel(p)}${p.url ? `, ${p.url}` : ""}`)];
 }
@@ -165,6 +197,7 @@ function otherPartsLines(read: GuidancePartRead): string[] {
 /** The answer of reading one part. Pure — unit-tested. */
 export function formatGuidanceRead(read: GuidancePartRead, call: { id: string; section?: string; pages?: string }): string {
   const lines: string[] = [GUIDANCE_NOTE, docLine(read.doc), citeLink(read.part.url ?? read.doc.url), partLabel(read.part)];
+  if (read.place) lines.push(`Topic ${num(read.place.index)} of ${num(read.place.total)}${read.place.path.length ? `, under: ${read.place.path.join(" › ")}` : ""}.`);
   const again = `guidance_get_document id: ${call.id}, part: ${read.part.id}`;
   if (read.part.textStatus !== "ok" || (read.text === undefined && !read.outline && !read.notFound)) {
     lines.push("", `This part has no readable text (${read.part.textStatus}): open it at the Odkaz.`, ...otherPartsLines(read));
@@ -215,6 +248,30 @@ export function formatGuidanceDoc(doc: GuidanceDoc): string {
   return lines.join("\n");
 }
 
+/** The contents of a publication of topics, or one chapter of it (with its text when it fits). Pure — unit-tested. */
+export function formatGuidanceContents(contents: GuidanceContents, call: { section?: string }): string {
+  const id = contents.doc.id;
+  const lines = [GUIDANCE_NOTE, docLine(contents.doc), citeLink(contents.doc.url), ""];
+  if (contents.notFound) lines.push(`No heading of the publication matches "${call.section ?? ""}". Its contents from the top:`, "");
+  const size = `${num(contents.topics)} topic${contents.topics === 1 ? "" : "s"}, ${num(contents.chars)} chars`;
+  if (contents.text !== undefined) {
+    lines.push(`${contents.at.join(" › ")} — ${size}, the whole chapter. "===" lines name each topic and its part; "#" lines are headings.`, "", "---", contents.text, "---");
+  } else {
+    lines.push(contents.at.length ? `${contents.at.join(" › ")} — ${size}. Under it:` : `The publication has ${size}. Its contents:`);
+    for (const e of contents.entries) {
+      const indent = "  ".repeat(e.depth - 1);
+      const own = e.part !== null ? `part ${e.part}` : null;
+      const facts = e.topics > 1 || e.part === null ? [`${num(e.topics)} topics`, `${num(e.chars)} chars`, own ? `its own text: ${own}` : null, e.folded ? "more headings inside" : null] : [own, `${num(e.chars)} chars`];
+      lines.push(`${indent}– ${e.title} (${facts.filter(Boolean).join(", ")})`);
+    }
+  }
+  lines.push(
+    "",
+    `Open a heading: guidance_get_document id: ${id}, section: "<its heading>" — a chapter up to ${num(WHOLE_PART_CHARS)} chars comes as its whole text, a longer one as its contents. Where a heading repeats (General remarks), lead with the one above it: section: "Chapter 3 › 1 General remarks". One topic: guidance_get_document id: ${id}, part: <part>.`,
+  );
+  return lines.join("\n");
+}
+
 /** A part holding at least this share of the document's text is the document; the rest is listed under it. */
 const MAIN_PART_SHARE = 0.8;
 
@@ -233,7 +290,7 @@ function needMirror(): void {
     GUIDANCE_LABEL,
     "UPSTREAM_UNREACHABLE",
     "The guidance library lives in the Dawmain mirror, which this deployment does not have.",
-    "Point the user to the authority's own site (edpb.europa.eu, uoou.gov.cz, upv.gov.cz, indprop.gov.sk, portal.nukib.gov.cz, nbu.gov.sk).",
+    "Point the user to the authority's own site (edpb.europa.eu, uoou.gov.cz, guidelines.euipo.europa.eu, upv.gov.cz, indprop.gov.sk, portal.nukib.gov.cz, nbu.gov.sk).",
   );
 }
 
@@ -243,17 +300,17 @@ export function registerGuidance(server: McpServer): void {
   server.registerTool(
     "guidance_search",
     {
-      title: "Guidance of the authorities: search (EDPB, ÚOOÚ, ÚPV, NÚKIB, NBÚ SR)",
+      title: "Guidance of the authorities: search (EDPB, ÚOOÚ, EUIPO Guidelines, ÚPV, NÚKIB, NBÚ SR)",
       description:
-        "Search the authorities' own guidance — metodiky, stanoviska, doporučení, guidelines, odpovědi na časté dotazy — of EDPB and ÚOOÚ (personal data, GDPR), ÚPV and ÚPV SR (trade marks, patents, designs: how the office examines and decides) and NÚKIB and NBÚ SR (cybersecurity, NIS2). Use it when the question is how an authority reads or applies a rule: 'co na to EDPB / ÚOOÚ', 'guidelines k souhlasu', 'metodika ÚPV k zaměnitelnosti', 'co NÚKIB požaduje po poskytovateli'. Full text with Czech and English word forms folded; a hit is a document with its best passages and the call that opens each. Without query it lists the documents of the filters, newest first, and names each source's document types. Not law and not case law: statutes are in esbirka_* / eurlex_*, courts in caselaw_search. EUIPO Guidelines are not held.",
+        "Search the authorities' own guidance — metodiky, stanoviska, doporučení, guidelines, odpovědi na časté dotazy — of EDPB and ÚOOÚ (personal data, GDPR), EUIPO (the Trade mark and Design Guidelines, English and Czech), ÚPV and ÚPV SR (trade marks, patents, designs: how the office examines and decides) and NÚKIB and NBÚ SR (cybersecurity, NIS2). Use it when the question is how an authority reads or applies a rule: 'co na to EDPB / ÚOOÚ', 'guidelines k souhlasu', 'co říkají EUIPO Guidelines k popisnosti', 'metodika ÚPV k zaměnitelnosti', 'co NÚKIB požaduje po poskytovateli'. Full text with Czech and English word forms folded; a hit is a document with its best passages and the call that opens each. Without query it lists the documents of the filters, newest first, and names each source's document types. Not law and not case law: statutes are in esbirka_* / eurlex_*, courts in caselaw_search. Decisions of EUIPO and ÚPV are not held.",
       inputSchema: z.object({
         query: z
           .string()
           .max(300)
           .optional()
-          .describe("Words to find, in the language of the documents you want: Czech for ÚOOÚ, ÚPV, NÚKIB; Slovak for ÚPV SR, NBÚ SR; English (or Czech, for the translated part) for EDPB. All words must occur; a phrase goes in quotes. Omit to list documents by the filters."),
-        source: z.array(z.enum(SOURCE_KEYS)).max(6).optional().describe("Only these authorities: edpb, uoou, upv_cz, upv_sk, nukib, nbu_sk. Default: all."),
-        area: z.enum(AREAS).optional().describe("Only one field: osobni-udaje (EDPB, ÚOOÚ), dusevni-vlastnictvi (ÚPV, ÚPV SR), kyberneticka-bezpecnost (NÚKIB, NBÚ SR)."),
+          .describe("Words to find, in the language of the documents you want: Czech for ÚOOÚ, ÚPV, NÚKIB; Slovak for ÚPV SR, NBÚ SR; English (or Czech, for the translated part) for EDPB; English or Czech for EUIPO. All words must occur; a phrase goes in quotes. Omit to list documents by the filters."),
+        source: z.array(z.enum(SOURCE_KEYS)).max(SOURCE_KEYS.length).optional().describe("Only these authorities: edpb, uoou, euipo, upv_cz, upv_sk, nukib, nbu_sk. Default: all."),
+        area: z.enum(AREAS).optional().describe("Only one field: osobni-udaje (EDPB, ÚOOÚ), dusevni-vlastnictvi (EUIPO, ÚPV, ÚPV SR), kyberneticka-bezpecnost (NÚKIB, NBÚ SR)."),
         doc_type: z.string().max(80).optional().describe("Only documents whose type, as the source names it, contains this text — e.g. Guidelines, Opinion, Recommendations (EDPB), Metodiky (NÚKIB). The listing without query names the types."),
         lang: z.enum(["cs", "sk", "en"]).optional().describe("Only texts in this language."),
         date_from: isoDate.optional().describe("Issued on or after (YYYY-MM-DD)."),
@@ -292,11 +349,11 @@ export function registerGuidance(server: McpServer): void {
     {
       title: "Guidance of the authorities: read a document",
       description:
-        "Read a guidance document found by guidance_search: one section, a range of pages, or the whole text. A document has parts (the text of its page, its files, language versions) and a part has numbered sections (its headings). Pass id, part and section exactly as the search hit's call gives them to read the passage in its context. With id alone: the document's main part is read (a short one whole, a long one as its outline of sections); where no part is the main one (language versions), the parts are listed. Long texts come in ~45k-character pages.",
+        "Read a guidance document found by guidance_search: one section, a range of pages, or the whole text. A document has parts (the text of its page, its files, language versions) and a part has numbered sections (its headings). Pass id, part and section exactly as the search hit's call gives them to read the passage in its context. With id alone: the document's main part is read (a short one whole, a long one as its outline of sections); where no part is the main one (language versions), the parts are listed. The EUIPO Guidelines are one document of about 2 000 topics: id alone gives its contents, id with section (words of a chapter's heading) that chapter — whole when short — and a topic is read by its part. Long texts come in ~45k-character pages.",
       inputSchema: z.object({
         id: z.string().regex(/^\d{1,18}$/, "The document's id is a number, as guidance_search gives it").describe("The document's id from guidance_search."),
         part: z.string().regex(/^\d{1,18}$/, "The part is a number, as guidance_search gives it").optional().describe("Which part (file, language version) — from a hit's call or from the list of parts."),
-        section: z.string().max(300).optional().describe("The number of a section in the part's outline (as a hit gives it), or words of its heading. A section includes its subsections."),
+        section: z.string().max(300).optional().describe("The number of a section in the part's outline (as a hit gives it), or words of its heading. A section includes its subsections. Without part, in the EUIPO Guidelines: words of a chapter's heading in the contents."),
         pages: z.string().regex(/^\d{1,5}(-\d{1,5})?$/, 'A page or a range, e.g. "12" or "12-18"').optional().describe('Pages of the file (PDF parts only), e.g. "12-18" — instead of section.'),
         outline: lenientBool(false).describe("true = the part's headings with their sizes instead of text."),
         page: z.number().int().min(1).max(500).optional().describe("Which ~45k-character page of the section, the pages or the whole part (continuation)."),
@@ -308,21 +365,33 @@ export function registerGuidance(server: McpServer): void {
         needMirror();
         if (section && pages) throw new SourceError(GUIDANCE_LABEL, "INPUT_INVALID", "Both section and pages were given.", "Pass one of them.");
         let partId = part;
+        // The section within the part read; a section that named a topic of a publication is used up by finding it.
+        let inPart = section;
         if (!partId) {
           const doc = await getMirrorGuidanceDoc(id);
           if (!doc) return text(`${GUIDANCE_NOTE}\nThe library holds no document ${id} (the id comes from guidance_search; a document the authority withdrew is no longer served).`);
-          const main = mainPart(doc);
-          if (!main) return text(formatGuidanceDoc(doc));
-          partId = main;
+          if (doc.partCount > doc.parts.length) {
+            // A publication of topics: its contents, a chapter, or the one topic the words name.
+            if (pages) throw new SourceError(GUIDANCE_LABEL, "INPUT_INVALID", "This publication has no pages: it is read by topic.", `Pass part (from a search hit or the contents) or section (a chapter's heading): guidance_get_document id: ${id}.`);
+            const contents = await mirrorGuidanceContents(id, outline ? undefined : section);
+            if (!contents) return text(`${GUIDANCE_NOTE}\nThe library holds no document ${id}.`);
+            if (!contents.topic) return text(formatGuidanceContents(contents, { section }));
+            partId = contents.topic;
+            inPart = undefined;
+          } else {
+            const main = mainPart(doc);
+            if (!main) return text(formatGuidanceDoc(doc));
+            partId = main;
+          }
         }
-        const located = Boolean(section || pages || page !== undefined);
-        let read = await readMirrorGuidancePart(partId, { section, pages, page: page ?? 1, outline });
+        const located = Boolean(inPart || pages || page !== undefined);
+        let read = await readMirrorGuidancePart(partId, { section: inPart, pages, page: page ?? 1, outline });
         if (!read) return text(`${GUIDANCE_NOTE}\nThe library holds no part ${partId} (it may have been replaced by a newer version of the file): call guidance_get_document id: ${id} for the document's current parts.`);
         // A long part asked for without a place: its outline, not its first 45k characters.
         if (!located && !outline && read.range && read.range.chars > WHOLE_PART_CHARS && read.sections > 1) {
           read = (await readMirrorGuidancePart(partId, { outline: true })) ?? read;
         }
-        return text(formatGuidanceRead(read, { id: read.doc.id, section, pages }));
+        return text(formatGuidanceRead(read, { id: read.doc.id, section: inPart, pages }));
       } catch (error) {
         return toolFailure(GUIDANCE_LABEL)(error);
       }

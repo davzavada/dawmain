@@ -27,7 +27,7 @@ import { CITED_BY_MAX_LIMIT, citedBySummary, decisionsByCaseNumber, factsOfDecis
 import { withoutDuplicates } from "./duplicates";
 import { instancesOf } from "./instances";
 import { originalOf } from "./original";
-import { getGuidanceDoc, guidanceSources, readGuidancePart, searchGuidance } from "./guidance";
+import { getGuidanceDoc, guidanceContents, guidanceSources, readGuidancePart, searchGuidance } from "./guidance";
 import { GUIDANCE_AREA, GUIDANCE_SOURCES, type GuidanceArea, type GuidanceLang, type GuidanceSource } from "../guidance/types";
 import {
   ACT_GROUPS,
@@ -683,6 +683,14 @@ export function createMirrorApi(options: {
   app.get("/v1/guidance/docs/:id", async (c) => {
     const doc = await getGuidanceDoc(db, c.req.param("id"));
     return doc ? c.json(doc) : c.json({ error: "not found" }, 404);
+  });
+
+  // The contents of a publication of topics (EUIPO Guidelines), or one chapter of it — with its text when short.
+  app.get("/v1/guidance/docs/:id/contents", async (c) => {
+    const under = c.req.query("under")?.trim() || undefined;
+    if (under && under.length > 300) throw new BadRequest("under must be at most 300 characters");
+    const contents = await guidanceContents(db, c.req.param("id"), under);
+    return contents ? c.json(contents) : c.json({ error: "not found" }, 404);
   });
 
   app.get("/v1/guidance/parts/:id", async (c) => {

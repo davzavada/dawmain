@@ -228,7 +228,7 @@ describe("GET /v1/guidance/*", () => {
     expect((await hitsOf("q=cookie&lang=cs"))[0].passages.map((p) => p.lang)).toEqual(["cs"]);
     expect((await hitsOf("q=cookie&lang=en"))[0].passages.map((p) => p.lang)).toEqual(["en"]);
     expect(await hitsOf("q=cookie&lang=sk")).toEqual([]);
-    expect((await get("/v1/guidance/search?source=euipo")).status).toBe(400);
+    expect((await get("/v1/guidance/search?source=wipo")).status).toBe(400);
     expect((await get("/v1/guidance/search?from=2025-13-01")).status).toBe(400);
     expect((await get("/v1/guidance/search?limit=500")).status).toBe(400);
   });
@@ -381,7 +381,7 @@ describe("guidance_search and guidance_get_document", () => {
 });
 
 describe("mainPart, formatGuidanceDoc", () => {
-  const p = (id: string, chars: number, textStatus = "ok") => ({ id, title: null, lang: null, format: "pdf", textStatus, pages: null, chars, url: null });
+  const p = (id: string, chars: number, textStatus = "ok") => ({ id, title: null, lang: null, format: "pdf", textStatus, pages: null, chars, url: null, path: [] });
   it("the only readable part, or the one holding nearly all the text", () => {
     expect(mainPart({ parts: [p("1", 100), p("2", 0, "scan")] })).toBe("1");
     expect(mainPart({ parts: [p("1", 240), p("2", 38_000)] })).toBe("2");
@@ -389,7 +389,7 @@ describe("mainPart, formatGuidanceDoc", () => {
     expect(mainPart({ parts: [p("1", 0, "scan")] })).toBeNull();
   });
   it("a document without text points at the source", () => {
-    expect(formatGuidanceDoc({ id: "1", source: "nukib", area: "kyberneticka-bezpecnost", title: "T", docType: null, number: null, lang: "cs", issuedOn: null, version: null, status: null, topics: [], url: "https://x.test/t", firstSeen: "2026-12-17", lastChanged: "2026-12-17", parts: [] })).toContain(
+    expect(formatGuidanceDoc({ id: "1", source: "nukib", area: "kyberneticka-bezpecnost", title: "T", docType: null, number: null, lang: "cs", issuedOn: null, version: null, status: null, topics: [], url: "https://x.test/t", firstSeen: "2026-12-17", lastChanged: "2026-12-17", partCount: 0, parts: [] })).toContain(
       "holds no text of this document",
     );
   });

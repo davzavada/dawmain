@@ -135,7 +135,9 @@ a NBÚ SR. Migrace `0028_guidance.sql`, kód `src/mirror/guidance`.
   dokument sám; `npx tsx scripts/mirror.ts guidance reindex [--force]` doplní
   části, jejichž `indexed_as` neodpovídá verzi indexu nebo otisku textu
   (po změně `INDEX_VERSION` v `src/mirror/guidance/search-index.ts`).
-- API zrcadla: `/v1/guidance/search`, `/sources`, `/docs/:id`, `/parts/:id`.
+- API zrcadla: `/v1/guidance/search`, `/sources`, `/docs/:id`, `/docs/:id/contents`, `/parts/:id`.
+  Dokument s více než 40 částmi (EUIPO Guidelines, asi 2 000 témat na publikaci)
+  se nevypisuje po částech: `/contents` vrací jeho obsah a krátkou kapitolu rovnou s textem.
   Nad nimi nástroje MCP `guidance_search` a `guidance_get_document`.
 
 ### Databáze `files` (Vlastní zdroje)

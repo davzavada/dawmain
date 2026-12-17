@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Structure } from "@/src/mirror/structure";
-import type { GuidanceDoc, GuidancePartRead, GuidanceSearchResult, GuidanceSourceSummary } from "@/src/mirror/api/guidance";
+import type { GuidanceContents, GuidanceDoc, GuidancePartRead, GuidanceSearchResult, GuidanceSourceSummary } from "@/src/mirror/api/guidance";
 import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 
@@ -611,7 +611,7 @@ export async function mirrorProvisions(
 
 // ── Guidance documents (metodiky a stanoviska úřadů) — /v1/guidance/* ─────────────────────
 
-export type { GuidanceDoc, GuidancePartRead, GuidanceSearchResult, GuidanceSourceSummary };
+export type { GuidanceContents, GuidanceDoc, GuidancePartRead, GuidanceSearchResult, GuidanceSourceSummary };
 
 export interface GuidanceSearchParams {
   query?: string;
@@ -647,6 +647,12 @@ export async function mirrorGuidanceSources(): Promise<GuidanceSourceSummary[]> 
 /** A document with its parts; null = the library does not hold it. */
 export async function getMirrorGuidanceDoc(id: string): Promise<GuidanceDoc | null> {
   return getJson<GuidanceDoc>(`/v1/guidance/docs/${encodeURIComponent(id)}`, MIRROR_READ_TIMEOUT_MS);
+}
+
+/** The contents of a publication of topics, or of the chapter `under` names; null = the library does not hold the document. */
+export async function mirrorGuidanceContents(id: string, under?: string): Promise<GuidanceContents | null> {
+  const query = under ? `?${new URLSearchParams({ under }).toString()}` : "";
+  return getJson<GuidanceContents>(`/v1/guidance/docs/${encodeURIComponent(id)}/contents${query}`, MIRROR_READ_TIMEOUT_MS);
 }
 
 /** One part: its outline, or text by section, by pages or from the start; null = no such part. */

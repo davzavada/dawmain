@@ -18,8 +18,14 @@ import type { GuidanceArea, GuidanceLang, GuidanceSource } from "../guidance/typ
 const WEIGHTS = "{0.05, 0.12, 0.2, 1.0}";
 /** Passages shown under one document. */
 export const PASSAGES_PER_DOC = 2;
+/** …and under a publication of topics (the EUIPO Guidelines): one document there is a whole library. */
+export const PASSAGES_PER_PUBLICATION = 5;
 /** Best chunks read per document to find passages of different sections. */
-const PASSAGE_CANDIDATES = 8;
+const PASSAGE_CANDIDATES = 12;
+/** A document with more current parts than this is a publication of topics (the EUIPO Guidelines hold about 2 000): its parts are browsed by its contents, not listed. */
+export const MANY_PARTS = 40;
+/** Lines of one answer about a publication's contents; a level that would pass it stays folded. */
+export const CONTENTS_MAX = 150;
 export const EXCERPT_CHARS = 320;
 /** Characters of a part served in one answer; a longer range is read page by page. */
 export const READ_CHARS = 45_000;
@@ -56,6 +62,8 @@ export interface GuidanceDocBrief {
 export interface GuidancePassage {
   part: string;
   partTitle: string | null;
+  /** The headings above the part in its publication (EUIPO Guidelines); empty elsewhere. */
+  partPath: string[];
   lang: GuidanceLang | null;
   section: number | null;
   heading: string | null;
@@ -223,6 +231,7 @@ async function ranked(db: Queryable, input: GuidanceSearchInput, tsquery: string
     doc_id: string;
     part_id: string;
     part_title: string | null;
+    part_path: string[] | null;
     lang: GuidanceLang | null;
     section: number | null;
     heading: string | null;
@@ -233,7 +242,7 @@ async function ranked(db: Queryable, input: GuidanceSearchInput, tsquery: string
   }>(
     `WITH q AS (SELECT to_tsquery('simple', $1) AS tsq),
      hits AS (
-       SELECT p.doc_id::text, c.part_id::text, p.title AS part_title, COALESCE(p.lang, d.lang) AS lang, c.section, c.heading, c.path, c.page_from, c.page_to, c.body,
+       SELECT p.doc_id::text, c.part_id::text, p.title AS part_title, p.path AS part_path, COALESCE(p.lang, d.lang) AS lang, c.section, c.heading, c.path, c.page_from, c.page_to, c.body,
               row_number() OVER (PARTITION BY p.doc_id ORDER BY ts_rank_cd('${WEIGHTS}', c.tsv, q.tsq) DESC, c.part_id, c.ord) AS rn
        FROM q, mirror.guidance_chunk c
        JOIN mirror.guidance_part p ON p.id = c.part_id AND p.superseded_at IS NULL AND p.gone_at IS NULL
@@ -247,10 +256,12 @@ async function ranked(db: Queryable, input: GuidanceSearchInput, tsquery: string
   for (const row of passages.rows) {
     const list = byDoc.get(row.doc_id) ?? [];
     // One passage per section: two chunks of the same section say where to read only once.
-    if (list.length >= PASSAGES_PER_DOC || list.some((p) => p.part === row.part_id && p.section === row.section)) continue;
+    const most = row.part_path?.length ? PASSAGES_PER_PUBLICATION : PASSAGES_PER_DOC;
+    if (list.length >= most || list.some((p) => p.part === row.part_id && p.section === row.section)) continue;
     list.push({
       part: row.part_id,
       partTitle: row.part_title,
+      partPath: row.part_path ?? [],
       lang: row.lang,
       section: row.section,
       heading: row.heading,
@@ -333,15 +344,20 @@ export interface GuidancePartBrief {
   pages: number | null;
   chars: number;
   url: string | null;
+  /** The headings above the part in its publication's contents (EUIPO Guidelines); empty elsewhere. */
+  path: string[];
 }
 
 export interface GuidanceDoc extends GuidanceDocBrief {
   firstSeen: string;
   lastChanged: string;
+  /** Current parts of the document. */
+  partCount: number;
+  /** The parts — left empty past MANY_PARTS: such a publication is browsed through its contents (guidanceContents). */
   parts: GuidancePartBrief[];
 }
 
-const PART_COLUMNS = `p.id::text, p.title, p.lang, p.format, p.text_status, p.pages, p.char_count, p.url`;
+const PART_COLUMNS = `p.id::text, p.title, p.lang, p.format, p.text_status, p.pages, p.char_count, p.url, p.path`;
 
 type PartRow = {
   id: string;
@@ -352,6 +368,7 @@ type PartRow = {
   pages: number | null;
   char_count: number;
   url: string | null;
+  path: string[] | null;
 };
 
 const partBrief = (row: PartRow): GuidancePartBrief => ({
@@ -363,6 +380,7 @@ const partBrief = (row: PartRow): GuidancePartBrief => ({
   pages: row.pages,
   chars: row.char_count,
   url: row.url,
+  path: row.path ?? [],
 });
 
 async function partsOf(db: Queryable, docId: string): Promise<GuidancePartBrief[]> {
@@ -373,8 +391,7 @@ async function partsOf(db: Queryable, docId: string): Promise<GuidancePartBrief[
   return parts.rows.map(partBrief);
 }
 
-/** A document with its current parts; null when the library does not hold it (or the source withdrew it). */
-export async function getGuidanceDoc(db: Queryable, id: string): Promise<GuidanceDoc | null> {
+async function docWithParts(db: Queryable, id: string): Promise<(GuidanceDoc & { allParts: GuidancePartBrief[] }) | null> {
   if (!/^\d{1,18}$/.test(id)) return null;
   const doc = await db.query<DocRow & { first_seen: string; last_changed: string }>(
     `SELECT ${DOC_COLUMNS}, d.first_seen_at::date::text AS first_seen, d.last_changed_at::date::text AS last_changed
@@ -383,7 +400,187 @@ export async function getGuidanceDoc(db: Queryable, id: string): Promise<Guidanc
   );
   if (!doc.rows.length) return null;
   const row = doc.rows[0];
-  return { ...brief(row), firstSeen: row.first_seen, lastChanged: row.last_changed, parts: await partsOf(db, id) };
+  const allParts = await partsOf(db, id);
+  return { ...brief(row), firstSeen: row.first_seen, lastChanged: row.last_changed, partCount: allParts.length, parts: allParts.length > MANY_PARTS ? [] : allParts, allParts };
+}
+
+/** A document with its current parts; null when the library does not hold it (or the source withdrew it). */
+export async function getGuidanceDoc(db: Queryable, id: string): Promise<GuidanceDoc | null> {
+  const found = await docWithParts(db, id);
+  if (!found) return null;
+  const { allParts: _allParts, ...doc } = found;
+  return doc;
+}
+
+// ─────────────────────────────────────────── the contents of a publication
+
+/** One heading of a publication's contents: a chapter, a topic (a part with text), or both. */
+export interface ContentsNode {
+  title: string;
+  /** The headings from the top down to this one. */
+  path: string[];
+  /** The part holding this heading's own text, if it has one. */
+  part: string | null;
+  /** Characters of that part alone. */
+  ownChars: number;
+  /** Topics and characters under the heading, its own included. */
+  topics: number;
+  chars: number;
+  children: ContentsNode[];
+}
+
+/** The contents tree of a publication from its parts' paths, in the parts' order. Pure — unit-tested. */
+export function contentsTree(parts: Array<Pick<GuidancePartBrief, "id" | "title" | "path" | "chars">>): ContentsNode {
+  const root: ContentsNode = { title: "", path: [], part: null, ownChars: 0, topics: 0, chars: 0, children: [] };
+  const byPath = new Map<string, ContentsNode>([["", root]]);
+  const key = (path: string[]) => path.join("\u0001");
+  const nodeAt = (path: string[]): ContentsNode => {
+    const known = byPath.get(key(path));
+    if (known) return known;
+    const node: ContentsNode = { title: path[path.length - 1], path, part: null, ownChars: 0, topics: 0, chars: 0, children: [] };
+    nodeAt(path.slice(0, -1)).children.push(node);
+    byPath.set(key(path), node);
+    return node;
+  };
+  for (const part of parts) {
+    const path = [...part.path, part.title ?? part.id];
+    let node = nodeAt(path);
+    if (node.part !== null) {
+      // Two topics of one name under one heading: the second stands beside the first.
+      node = { title: node.title, path, part: null, ownChars: 0, topics: 0, chars: 0, children: [] };
+      nodeAt(path.slice(0, -1)).children.push(node);
+    }
+    node.part = part.id;
+    node.ownChars = part.chars;
+  }
+  const sum = (node: ContentsNode): void => {
+    node.topics = node.part !== null ? 1 : 0;
+    node.chars = node.ownChars;
+    for (const child of node.children) {
+      sum(child);
+      node.topics += child.topics;
+      node.chars += child.chars;
+    }
+  };
+  sum(root);
+  return root;
+}
+
+const foldedWords = (text: string): string[] => foldWord(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/**
+ * The heading a locator names. Words of the heading; the headings above it
+ * may lead, separated by "›" or ">" ("Chapter 3 › 1 General remarks"), since
+ * a publication repeats "General remarks" in every chapter. A heading equal
+ * to the words wins over one that only holds them; among equals the first in
+ * the publication. Pure — unit-tested.
+ */
+export function findContentsNode(root: ContentsNode, locator: string): ContentsNode | null {
+  const segments = locator.split(/\s*[›>»]\s*/).map(foldedWords).filter((words) => words.length > 0);
+  if (!segments.length) return null;
+  const grade = (title: string, wanted: string[]): number => {
+    const words = foldedWords(title);
+    if (words.length === wanted.length && words.every((w, i) => w === wanted[i])) return 2;
+    return wanted.every((w) => words.includes(w)) ? 1 : 0;
+  };
+  let best: { node: ContentsNode; grade: number } | null = null;
+  const visit = (node: ContentsNode): void => {
+    for (const child of node.children) {
+      const own = grade(child.title, segments[segments.length - 1]);
+      if (own > (best?.grade ?? 0)) {
+        // The leading segments name headings above, in order, not necessarily every one.
+        let at = segments.length - 2;
+        for (let i = child.path.length - 2; i >= 0 && at >= 0; i--) if (grade(child.path[i], segments[at]) > 0) at--;
+        if (at < 0) best = { node: child, grade: own };
+      }
+      visit(child);
+    }
+  };
+  visit(root);
+  return (best as { node: ContentsNode; grade: number } | null)?.node ?? null;
+}
+
+export interface ContentsEntry {
+  /** 1 = directly under the heading shown. */
+  depth: number;
+  title: string;
+  part: string | null;
+  topics: number;
+  chars: number;
+  /** True when headings under it were left out of this answer. */
+  folded: boolean;
+}
+
+/** The headings under `node`, as deep as fits `max` lines. Pure — unit-tested. */
+export function contentsEntries(node: ContentsNode, max = CONTENTS_MAX): ContentsEntry[] {
+  const list = (depthLimit: number): ContentsEntry[] => {
+    const out: ContentsEntry[] = [];
+    const walk = (at: ContentsNode, depth: number): void => {
+      for (const child of at.children) {
+        const open = depth < depthLimit;
+        out.push({ depth, title: child.title, part: child.part, topics: child.topics, chars: child.chars, folded: !open && child.children.length > 0 });
+        if (open) walk(child, depth + 1);
+      }
+    };
+    walk(node, 1);
+    return out;
+  };
+  let entries = list(1);
+  for (let depth = 2; depth <= 12 && entries.some((e) => e.folded); depth++) {
+    const deeper = list(depth);
+    if (deeper.length > max) break;
+    entries = deeper;
+  }
+  return entries.slice(0, max);
+}
+
+export interface GuidanceContents {
+  doc: GuidanceDocBrief;
+  /** Topics of the whole publication. */
+  total: number;
+  /** The headings down to the one shown; empty = the top of the publication. */
+  at: string[];
+  topics: number;
+  chars: number;
+  entries: ContentsEntry[];
+  /** The locator names a single topic: read this part. */
+  topic?: string;
+  /** The text of every topic under the heading, in order, when it fits one answer. */
+  text?: string;
+  /** The locator names no heading: `entries` is the top of the publication. */
+  notFound?: boolean;
+}
+
+/**
+ * The contents of a publication of topics, or of one of its chapters. A
+ * chapter of at most READ_CHARS comes with the text of its topics, so a
+ * chapter of twenty short topics costs one call, not twenty.
+ */
+export async function guidanceContents(db: Queryable, docId: string, under?: string): Promise<GuidanceContents | null> {
+  const found = await docWithParts(db, docId);
+  if (!found) return null;
+  const { allParts, parts: _parts, partCount, firstSeen: _firstSeen, lastChanged: _lastChanged, ...doc } = found;
+  const root = contentsTree(allParts);
+  const base = { doc, total: partCount };
+  const top = (): GuidanceContents => ({ ...base, at: [], topics: root.topics, chars: root.chars, entries: contentsEntries(root) });
+  if (!under?.trim()) return top();
+  const node = findContentsNode(root, under);
+  if (!node) return { ...top(), notFound: true };
+  if (node.part !== null && !node.children.length) return { ...base, at: node.path, topics: 1, chars: node.chars, entries: [], topic: node.part };
+  const shown: GuidanceContents = { ...base, at: node.path, topics: node.topics, chars: node.chars, entries: contentsEntries(node) };
+  if (node.chars > READ_CHARS) return shown;
+  const ids: Array<{ id: string; path: string[] }> = [];
+  const collect = (at: ContentsNode): void => {
+    if (at.part !== null) ids.push({ id: at.part, path: at.path });
+    at.children.forEach(collect);
+  };
+  collect(node);
+  const texts = await db.query<{ id: string; dmd: string }>(`SELECT part_id::text AS id, dmd FROM mirror.guidance_part_text WHERE part_id = ANY($1::bigint[])`, [ids.map((x) => x.id)]);
+  const dmdOf = new Map(texts.rows.map((row) => [row.id, row.dmd]));
+  const text = ids
+    .map(({ id, path }) => `=== ${path.slice(node.path.length - 1).join(" › ")} (part ${id}) ===\n\n${dmdOf.has(id) ? parseDmd(dmdOf.get(id) as string).text.trim() : "(no text)"}`)
+    .join("\n\n");
+  return { ...shown, text };
 }
 
 // ────────────────────────────────────────────────────────── reading a part
@@ -469,8 +666,10 @@ export interface GuidancePartRequest {
 export interface GuidancePartRead {
   doc: GuidanceDocBrief;
   part: GuidancePartBrief;
-  /** The other current parts of the document (translations, annexes). */
+  /** The other current parts of the document (translations, annexes); empty for a topic of a publication (see `place`). */
   otherParts: GuidancePartBrief[];
+  /** Where a topic stands in its publication: its number, the headings above it, and its neighbours. */
+  place?: { index: number; total: number; path: string[]; prev: { id: string; title: string | null } | null; next: { id: string; title: string | null } | null };
   sections: number;
   outline?: { entries: OutlineEntry[]; levels: number | null };
   /** What was read: the whole part, a section (with the headings above it) or pages. */
@@ -493,10 +692,15 @@ export async function readGuidancePart(db: Queryable, partId: string, request: G
   );
   if (!found.rows.length) return null;
   const row = found.rows[0];
-  const doc = await getGuidanceDoc(db, row.doc_id);
+  const doc = await docWithParts(db, row.doc_id);
   if (!doc) return null;
-  const { parts, firstSeen: _firstSeen, lastChanged: _lastChanged, ...docBrief } = doc;
-  const base = { doc: docBrief, part: partBrief(row), otherParts: parts.filter((p) => p.id !== row.id) };
+  const { allParts, parts: _parts, partCount: _partCount, firstSeen: _firstSeen, lastChanged: _lastChanged, ...docBrief } = doc;
+  const at = allParts.findIndex((p) => p.id === row.id);
+  const neighbour = (p: GuidancePartBrief | undefined) => (p ? { id: p.id, title: p.title } : null);
+  const base =
+    allParts.length > MANY_PARTS
+      ? { doc: docBrief, part: partBrief(row), otherParts: [], place: { index: at + 1, total: allParts.length, path: row.path ?? [], prev: neighbour(allParts[at - 1]), next: neighbour(allParts[at + 1]) } }
+      : { doc: docBrief, part: partBrief(row), otherParts: allParts.filter((p) => p.id !== row.id) };
   if (row.dmd === null) return { ...base, sections: 0 };
 
   const parsed = parseDmd(row.dmd);

@@ -1,24 +1,25 @@
 ---
 name: dawmain-metodiky
-description: What an authority's own guidance says — EDPB guidelines, opinions and recommendations, ÚOOÚ metodiky, doporučení and Q&A (GDPR, personal data), ÚPV and ÚPV SR on how the office examines and decides trade marks, patents and designs (Praktická pomůcka, Metodika konania), NÚKIB and NBÚ SR on cybersecurity (NIS2, zákon o kybernetické bezpečnosti). Use when the user asks "co na to EDPB / ÚOOÚ", "stanovisko ÚOOÚ k", "guidelines k souhlasu", "metodika ÚPV", "co požaduje NÚKIB", "podle metodiky", or wants a guidance document found, read or cited. Needs the Dawmain connector (guidance_search, guidance_get_document).
+description: What an authority's own guidance says — EDPB guidelines, opinions and recommendations, ÚOOÚ metodiky, doporučení and Q&A (GDPR, personal data), the EUIPO Trade mark and Design Guidelines, ÚPV and ÚPV SR on how the office examines and decides trade marks, patents and designs (Praktická pomůcka, Metodika konania), NÚKIB and NBÚ SR on cybersecurity (NIS2, zákon o kybernetické bezpečnosti). Use when the user asks "co na to EDPB / ÚOOÚ", "stanovisko ÚOOÚ k", "guidelines k souhlasu", "EUIPO Guidelines k popisnosti", "metodika ÚPV", "co požaduje NÚKIB", "podle metodiky", or wants a guidance document found, read or cited. Needs the Dawmain connector (guidance_search, guidance_get_document).
 ---
 
 # Guidance of the authorities — guidance_search, guidance_get_document
 
-Metodiky, stanoviska, doporučení, guidelines and Q&A that six authorities publish, kept in
+Metodiky, stanoviska, doporučení, guidelines and Q&A that seven authorities publish, kept in
 Dawmain as weekly copies of the authorities' own sites and searched in full text.
 
 | Authority | `source` | `area` | What it holds | Language |
 |---|---|---|---|---|
 | EDPB | `edpb` | `osobni-udaje` | Guidelines, Recommendations, Opinions of the Board (Art. 64), Binding Decisions, Statements, reports | English; part of the documents also in Czech |
 | ÚOOÚ | `uoou` | `osobni-udaje` | Metodiky a doporučení pro správce, Q&A (otázky a odpovědi) | Czech |
+| EUIPO | `euipo` | `dusevni-vlastnictvi` | Trade mark Guidelines and Design Guidelines, the edition in force — each one document of about 2 000 topics | English and Czech |
 | ÚPV | `upv_cz` | `dusevni-vlastnictvi` | Praktická pomůcka pro řízení před Úřadem — one part per kind of right and procedure | Czech |
 | ÚPV SR | `upv_sk` | `dusevni-vlastnictvi` | Metodika konania — one per kind of right | Slovak |
 | NÚKIB | `nukib` | `kyberneticka-bezpecnost` | Podpůrné materiály and FAQ to the cybersecurity act, NIS2, CRA, EU certification | Czech |
 | NBÚ SR | `nbu_sk` | `kyberneticka-bezpecnost` | Metodiky a výklady to the Slovak cybersecurity act | Slovak |
 
-Not held: EUIPO Guidelines and EUIPO decisions (EUIPO forbids automated reading — point the
-user to guidelines.euipo.europa.eu), decisions of ÚPV, fines and inspections of ÚOOÚ.
+Not held: decisions of EUIPO (eSearch Case Law) and of ÚPV, fines and inspections of ÚOOÚ.
+Point the user to the authority's site.
 
 ## What guidance is worth
 
@@ -48,8 +49,8 @@ than a judgment on the same point yields to the judgment.
 - A document by its number: put the number in the query (`05/2020`, `01/2025`).
 
 A hit is one document: its title, type, number, date and status as the source states them,
-its link (`Odkaz`), and up to two passages from different sections, each with the heading
-path, the page and the call that opens that section.
+its link (`Odkaz`), and up to two passages from different sections (five in the EUIPO
+Guidelines), each with the heading path, the page and the call that opens that section.
 
 ## Reading
 
@@ -64,6 +65,12 @@ subsections.
 - `section` takes a number from the outline or words of the heading. `pages: "12-18"` reads
   pages of a PDF instead. `outline: true` gives the headings of any part.
 - Long ranges come in pages of about 45 000 characters: follow `page: 2` as the answer says.
+- The EUIPO Guidelines are one document of topics, a part each. `id` alone gives the
+  contents; `id` with `section: "Chapter 3 Non-distinctive trade marks"` gives that chapter,
+  whole when it is short, its contents otherwise. Where a heading repeats, lead with the one
+  above it: `section: "Chapter 3 › 1 General remarks"`. A topic read by its `part` names the
+  topics before and after it. Trade marks and designs, English and Czech, are four
+  documents: pick by `lang`.
 - In the text `[s. N]` marks where page N begins, `#` lines are headings and `[^n]` are the
   document's footnotes.
 
