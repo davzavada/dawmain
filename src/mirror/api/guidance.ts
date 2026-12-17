@@ -78,10 +78,20 @@ export interface GuidancePassage {
   highlights: Array<[number, number]>;
 }
 
+/** A PDF that is the document in one language: the file a reader is sent to instead of the authority's page about it. */
+export interface GuidanceFile {
+  part: string;
+  lang: GuidanceLang | null;
+  url: string;
+  pages: number | null;
+}
+
 export interface GuidanceHit extends GuidanceDocBrief {
   /** Chunks of the document that match (0 = the title alone matched). */
   matches: number;
   passages: GuidancePassage[];
+  /** The document's PDF per language, where one file holds it; empty for a document that is a web page or several files. */
+  files: GuidanceFile[];
 }
 
 export interface GuidanceSearchResult {
@@ -161,6 +171,42 @@ export function excerptOf(body: string, terms: string[]): { excerpt: string; hig
   return { excerpt: window.excerpt, highlights };
 }
 
+/** A PDF holding at least this share of the text is the document; what else there is (the page that introduces it) stands beside it. The share mainPart() of the guidance tools reads by. */
+export const MAIN_FILE_SHARE = 0.8;
+
+/**
+ * The PDF that is the document, per document and language: among the current
+ * readable parts outside any folder of the document (earlier versions, a
+ * publication's topics), the largest one when it is a PDF holding at least
+ * MAIN_FILE_SHARE of that language's text.
+ */
+async function mainFiles(db: Queryable, ids: string[]): Promise<Map<string, GuidanceFile[]>> {
+  const byDoc = new Map<string, GuidanceFile[]>();
+  if (!ids.length) return byDoc;
+  const rows = await db.query<{ doc_id: string; part: string; lang: GuidanceLang | null; url: string; pages: number | null }>(
+    `WITH live AS (
+       SELECT p.doc_id, p.id, p.url, p.format, p.pages, p.char_count, COALESCE(p.lang, d.lang) AS lang, (COALESCE(p.lang, d.lang) IS NOT DISTINCT FROM d.lang) AS own
+       FROM mirror.guidance_part p JOIN mirror.guidance_doc d ON d.id = p.doc_id
+       WHERE p.doc_id = ANY($1::bigint[]) AND p.superseded_at IS NULL AND p.gone_at IS NULL AND p.text_status = 'ok' AND COALESCE(cardinality(p.path), 0) = 0
+     ),
+     sized AS (
+       SELECT *, sum(char_count) OVER (PARTITION BY doc_id, lang) AS total,
+              row_number() OVER (PARTITION BY doc_id, lang ORDER BY char_count DESC, id) AS rn
+       FROM live
+     )
+     SELECT doc_id::text, id::text AS part, lang, url, pages FROM sized
+     WHERE rn = 1 AND format = 'pdf' AND url IS NOT NULL AND char_count >= total * ${MAIN_FILE_SHARE}
+     ORDER BY doc_id, own DESC, lang`,
+    [ids],
+  );
+  for (const row of rows.rows) {
+    const list = byDoc.get(row.doc_id) ?? [];
+    list.push({ part: row.part, lang: row.lang, url: row.url, pages: row.pages });
+    byDoc.set(row.doc_id, list);
+  }
+  return byDoc;
+}
+
 async function listDocs(db: Queryable, input: GuidanceSearchInput): Promise<GuidanceSearchResult> {
   const params: unknown[] = [];
   let where = docFilters(input, params);
@@ -180,7 +226,8 @@ async function listDocs(db: Queryable, input: GuidanceSearchInput): Promise<Guid
     const counted = await db.query<{ n: string }>(`SELECT count(*)::text AS n FROM mirror.guidance_doc d WHERE ${where}`, params.slice(0, -2));
     total = Number(counted.rows[0].n);
   }
-  return { total, relaxed: false, hits: rows.rows.map((row) => ({ ...brief(row), matches: 0, passages: [] })) };
+  const files = await mainFiles(db, rows.rows.map((row) => row.id));
+  return { total, relaxed: false, hits: rows.rows.map((row) => ({ ...brief(row), matches: 0, passages: [], files: files.get(row.id) ?? [] })) };
 }
 
 async function ranked(db: Queryable, input: GuidanceSearchInput, tsquery: string, terms: string[]): Promise<{ total: number; hits: GuidanceHit[] }> {
@@ -279,9 +326,10 @@ async function ranked(db: Queryable, input: GuidanceSearchInput, tsquery: string
     });
     byDoc.set(row.doc_id, list);
   }
+  const files = await mainFiles(db, ids);
   return {
     total: Number(page.rows[0].total),
-    hits: page.rows.map((row) => ({ ...brief(row), matches: Number(row.n), passages: byDoc.get(row.id) ?? [] })),
+    hits: page.rows.map((row) => ({ ...brief(row), matches: Number(row.n), passages: byDoc.get(row.id) ?? [], files: files.get(row.id) ?? [] })),
   };
 }
 
@@ -688,6 +736,31 @@ export interface GuidancePartRead {
   notFound?: "section" | "pages";
 }
 
+/** A page mark of the stored text: "[s. label]" on its own line or inside a paragraph (an escaped "\\[s. " is text). */
+const PAGE_MARK = /(?<!\\)\[s\. ([^\]\n]{1,12})\]/g;
+
+/**
+ * text[from, to) with its page marks counted as everything else here counts
+ * pages — from the file's first page: "[s. 21]", and "[s. 21, printed 20]"
+ * where the page carries another number. The stored mark holds the printed
+ * label alone, while the hits, `pages` and a link's #page count the file's
+ * pages; a reader given both had to work out one from the other. Left as
+ * stored when the marks do not match the pages one to one. Pure — unit-tested.
+ */
+export function withFilePages(text: string, pages: ReadonlyArray<{ ord: number; label: string }>, from: number, to: number): string {
+  const marks = [...text.matchAll(PAGE_MARK)];
+  if (marks.length !== pages.length) return text.slice(from, to);
+  let out = "";
+  let at = from;
+  marks.forEach((mark, k) => {
+    if (mark.index < from || mark.index >= to) return;
+    const page = pages[k];
+    out += text.slice(at, mark.index) + (page.label === String(page.ord) ? `[s. ${page.ord}]` : `[s. ${page.ord}, printed ${page.label}]`);
+    at = mark.index + mark[0].length;
+  });
+  return out + text.slice(at, to);
+}
+
 /** One part: its outline, or the text of a section, of pages or of the whole, one window at a time. */
 export async function readGuidancePart(db: Queryable, partId: string, request: GuidancePartRequest): Promise<GuidancePartRead | null> {
   if (!/^\d{1,18}$/.test(partId)) return null;
@@ -740,5 +813,5 @@ export async function readGuidancePart(db: Queryable, partId: string, request: G
   const windows = windowsOf(text, from, to);
   const index = Math.min(Math.max(1, request.page), windows.length);
   const window = windows[index - 1];
-  return { ...base, sections: parsed.sections.length, range, page: index, pageCount: windows.length, text: text.slice(window.from, window.to).trim() };
+  return { ...base, sections: parsed.sections.length, range, page: index, pageCount: windows.length, text: withFilePages(text, parsed.pages, window.from, window.to).trim() };
 }

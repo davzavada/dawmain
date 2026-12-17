@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import type { PGlite } from "@electric-sql/pglite";
 import { parseDmd } from "@/src/files/dmd/parse";
 import { buildTsQuery } from "@/src/files/text/analyze";
-import { excerptOf, findSection, outlineOf, windowsOf } from "@/src/mirror/api/guidance";
+import { excerptOf, findSection, outlineOf, windowsOf, withFilePages } from "@/src/mirror/api/guidance";
 import { createMirrorApi } from "@/src/mirror/api/server";
 import type { Db } from "@/src/mirror/db/client";
 import { chunksOf, indexBodyUnderContents, indexGuidanceDoc, reindexGuidance } from "@/src/mirror/guidance/search-index";
@@ -191,6 +191,38 @@ describe("pure helpers of the API", () => {
   });
 });
 
+describe("withFilePages", () => {
+  // A guideline with a cover page: the file's second page is printed as page 1.
+  const COVER = ["[s. i]", "", "# Guidelines 1/2024", "", "[s. 1]", "", "## Introduction", "", "The first paragraph runs [s. 2] over a page break.", "", "A literal \\[s. 9] is text.", "", "[s. 3]", "", "## Balancing"].join("\n");
+
+  it("counts every page mark from the file's first page and keeps the printed number beside it", () => {
+    const parsed = parseDmd(COVER);
+    expect(parsed.pages.map((p) => [p.ord, p.label])).toEqual([
+      [1, "i"],
+      [2, "1"],
+      [3, "2"],
+      [4, "3"],
+    ]);
+    const whole = withFilePages(parsed.text, parsed.pages, 0, parsed.text.length);
+    expect(whole).toContain("[s. 1, printed i]\n");
+    expect(whole).toContain("[s. 2, printed 1]\n");
+    expect(whole).toContain("runs [s. 3, printed 2] over");
+    expect(whole).toContain("[s. 4, printed 3]\n");
+    // The escaped mark is not a page.
+    expect(whole).toContain("\\[s. 9] is text");
+    // A window in the middle: only its own marks, numbered as in the whole.
+    const from = parsed.text.indexOf("## Introduction");
+    const to = parsed.text.indexOf("A literal");
+    expect(withFilePages(parsed.text, parsed.pages, from, to)).toBe("## Introduction\n\nThe first paragraph runs [s. 3, printed 2] over a page break.\n\n");
+  });
+
+  it("leaves a file whose pages are printed as they are counted, and a text whose marks it cannot match", () => {
+    const parsed = parseDmd(KAMERY);
+    expect(withFilePages(parsed.text, parsed.pages, 0, parsed.text.length)).toBe(parsed.text);
+    expect(withFilePages("[s. 5]\n\nText.", [], 0, 14)).toBe("[s. 5]\n\nText.");
+  });
+});
+
 describe("GET /v1/guidance/*", () => {
   it("search: every word in one passage; the document once, with the passage's section and its call", async () => {
     const { status, body } = await get("/v1/guidance/search?q=opr%C3%A1vn%C4%9Bn%C3%BD+z%C3%A1jem+toalety");
@@ -231,6 +263,44 @@ describe("GET /v1/guidance/*", () => {
     expect((await get("/v1/guidance/search?source=wipo")).status).toBe(400);
     expect((await get("/v1/guidance/search?from=2025-13-01")).status).toBe(400);
     expect((await get("/v1/guidance/search?limit=500")).status).toBe(400);
+  });
+
+  it("search: a document that is one PDF names the file, per language; a web page or a split text names none", async () => {
+    type Files = Array<{ lang: string | null; url: string; pages: number | null }>;
+    const filesOf = async (): Promise<Record<string, Files>> => {
+      const hits = ((await get("/v1/guidance/search")).body as never as { hits: Array<{ id: string; files: Files }> }).hits;
+      return Object.fromEntries(hits.map((h) => [h.id, h.files.map(({ lang, url, pages }) => ({ lang, url, pages }))]));
+    };
+    const files = await filesOf();
+    // The page that only introduces the PDF does not stand in its way.
+    expect(files[ids.kamery]).toEqual([{ lang: "cs", url: "https://x.test/kamery.pdf", pages: 2 }]);
+    // The document's own language first.
+    expect(files[ids.consent]).toEqual([
+      { lang: "en", url: "https://x.test/en.pdf", pages: 1 },
+      { lang: "cs", url: "https://x.test/cs.pdf", pages: 1 },
+    ]);
+    expect(files[ids.nis2]).toEqual([]);
+    // Found by words, the hit carries the same files.
+    const found = ((await get("/v1/guidance/search?q=kamery+toalety")).body as never as { hits: Array<{ files: Files }> }).hits[0];
+    expect(found.files.map((f) => f.url)).toEqual(["https://x.test/kamery.pdf"]);
+
+    // An earlier version kept in a folder of the document is not its file; neither is one the source dropped.
+    await pg.query(`UPDATE mirror.guidance_part SET path = '{"Previous versions"}' WHERE key = 'cs.pdf'`);
+    await pg.query(`UPDATE mirror.guidance_part SET gone_at = now() WHERE key = 'kamery.pdf'`);
+    // A page with a quarter of the text beside the PDF: neither is the document.
+    const intro = (await pg.query<{ char_count: number }>(`SELECT char_count FROM mirror.guidance_part WHERE key = 'stranka'`)).rows[0].char_count;
+    await pg.query(`UPDATE mirror.guidance_part SET char_count = (SELECT char_count / 3 FROM mirror.guidance_part WHERE key = 'kamery.pdf') WHERE key = 'stranka'`);
+    try {
+      const changed = await filesOf();
+      expect(changed[ids.consent].map((f) => f.lang)).toEqual(["en"]);
+      expect(changed[ids.kamery]).toEqual([]);
+      await pg.query(`UPDATE mirror.guidance_part SET gone_at = NULL WHERE key = 'kamery.pdf'`);
+      expect((await filesOf())[ids.kamery]).toEqual([]);
+    } finally {
+      await pg.query(`UPDATE mirror.guidance_part SET path = '{}' WHERE key = 'cs.pdf'`);
+      await pg.query(`UPDATE mirror.guidance_part SET gone_at = NULL WHERE key = 'kamery.pdf'`);
+      await pg.query(`UPDATE mirror.guidance_part SET char_count = $1 WHERE key = 'stranka'`, [intro]);
+    }
   });
 
   it("search: a part the source replaced or dropped is not found", async () => {
@@ -331,7 +401,8 @@ describe("guidance_search and guidance_get_document", () => {
     const text = await call("guidance_search", { query: "oprávněný zájem" });
     expect(text).toContain('"oprávněný zájem": 1 document — 1–1, best match first:');
     expect(text).toContain("1. [ÚOOÚ] Doporučení ke kamerovým systémům ve školách — Metodiky a doporučení pro správce, No 01/2025, 2025-03-10");
-    expect(text).toContain("Topics: Kamery. Odkaz: https://x.test/doc/kamery");
+    // The document is cited by its PDF; the authority's page about it stands under it.
+    expect(text).toContain("Topics: Kamery. Odkaz: https://x.test/kamery.pdf (the document's PDF, cs)\n   The authority's page about it: https://x.test/doc/kamery\n");
     expect(text).toContain('"Doporučení ke kamerovým systémům › Balanční test", p. 2: Správce porovná svůj «oprávněný» «zájem»');
     const pdf = (await pg.query<{ id: string }>(`SELECT id::text FROM mirror.guidance_part WHERE key = 'kamery.pdf'`)).rows[0].id;
     expect(text).toContain(`→ guidance_get_document id: ${ids.kamery}, part: ${pdf}, section: 2`);
@@ -339,10 +410,19 @@ describe("guidance_search and guidance_get_document", () => {
     expect(text).toContain("     Odkaz: https://x.test/kamery.pdf#page=2 (the PDF, opened at p. 2)\n     → guidance_get_document");
     expect(text).toContain("A passage of a PDF has an Odkaz of its own");
     expect(text).not.toContain("·");
-    // A passage of a web page has the document's Odkaz only.
+    // A passage of a web page has the document's Odkaz only, and that is the authority's page.
     const html = await call("guidance_search", { query: "incidenty", source: ["nukib"] });
-    expect(html).toContain("Odkaz: https://x.test/doc/nis2");
+    expect(html).toContain("Odkaz: https://x.test/doc/nis2\n");
     expect(html).not.toContain("#page=");
+    expect(html).not.toContain("The authority's page about it");
+  });
+
+  it("a document in two languages is cited by the PDF in the language of what was found", async () => {
+    const both = await call("guidance_search", { query: "cookie" });
+    expect(both).toContain("Odkaz: https://x.test/en.pdf (the document's PDF, en)\n   Its PDF in cs: https://x.test/cs.pdf\n   The authority's page about it: https://x.test/doc/consent\n");
+    const czech = await call("guidance_search", { query: "cookie", lang: "cs" });
+    expect(czech).toContain("Odkaz: https://x.test/cs.pdf (the document's PDF, cs)\n   Its PDF in en: https://x.test/en.pdf\n");
+    expect(czech).toContain("A document's Odkaz is the PDF itself where one file is the document");
   });
 
   it("a listing opens with the library and its document types", async () => {
