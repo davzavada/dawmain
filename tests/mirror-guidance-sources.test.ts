@@ -325,6 +325,28 @@ describe("EUIPO Guidelines", () => {
       euipoPageHtml({ Regions: [{ Entities: [{ topicBody: { Fragments: [{ Html: "<h1>1 Introduction</h1>" }, { Html: "<p>Text</p>" }] } }, {}] }, {}] }),
     ).toBe("<h1>1 Introduction</h1>\n<p>Text</p>");
     expect(euipoPageHtml({})).toBe("");
+    // Text the edition removed (class "deleted") is dropped, its replacement ("inserted") stays.
+    expect(
+      euipoPageHtml({
+        Regions: [
+          {
+            Entities: [
+              {
+                topicBody: {
+                  Fragments: [
+                    {
+                      Html: '<h1 class="title topictitle1"><span class="keyword deleted">5.13 </span><span class="keyword inserted">5.12 </span>Důvody neplatnosti</h1> <div class="body conbody"><p class="p"><span class="keyword deleted">The application must be <strong>signed</strong>.</span> <span class="keyword inserted">For signatures, see 3.4.</span></p></div>',
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    ).toBe(
+      '<h1 class="title topictitle1"><span class="keyword inserted">5.12 </span>Důvody neplatnosti</h1> <div class="body conbody"><p class="p"> <span class="keyword inserted">For signatures, see 3.4.</span></p></div>',
+    );
     // The navigation under a topic (its subtopics, its parent) is not its text.
     expect(
       euipoPageHtml({
