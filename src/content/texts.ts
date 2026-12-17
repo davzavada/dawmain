@@ -116,7 +116,7 @@ export const TEXT_FIELDS = [
     hint: "Datum pod nadpisem obou právních stránek. Při změně jejich textu ho změň taky.",
     kind: "plain",
     maxChars: 40,
-    default: "16. 12. 2026",
+    default: "17. 12. 2026",
   },
   {
     key: "legal.terms",
@@ -204,9 +204,11 @@ Podmínky můžu přiměřeně změnit, když se změní fungování služby neb
 
 Údaje o účtu jsou pro poskytování služby nezbytné; bez nich účet nelze vytvořit.
 
+U řádků 2, 3 a 6 a v oddílu 3 jsem posoudil, že můj oprávněný zájem nepřevažují vaše zájmy ani práva. Na požádání vám to posouzení pošlu.
+
 ## 3. Rozhodnutí soudů
 
-Server si kopíruje rozhodnutí českých soudů z jejich veřejných databází, aby v nich mohl hledat váš asistent. Soudy je zveřejňují už anonymizovaná; zůstávají v nich jména soudců a případně dalších osob, která soud neanonymizoval. Kopíruji je tak, jak jsou zveřejněná, z oprávněného zájmu zpřístupnit judikaturu ([čl. 6 odst. 1 písm. f) GDPR](${GDPR})), a držím je po dobu provozu služby.
+Server si kopíruje rozhodnutí českých soudů z jejich veřejných databází (Nejvyšší soud, Nejvyšší správní soud, Ústavní soud a databáze rozhodnutí Ministerstva spravedlnosti), aby v nich mohl hledat váš asistent. Soudy je zveřejňují už anonymizovaná; zůstávají v nich jména soudců a případně dalších osob, která soud neanonymizoval. Kopíruji je tak, jak jsou zveřejněná, z oprávněného zájmu zpřístupnit judikaturu ([čl. 6 odst. 1 písm. f) GDPR](${GDPR})), a držím je po dobu provozu služby. Rozhodnutí dostávají uživatelé Dawmainu a přes jejich asistenty i poskytovatelé těchto asistentů.
 
 ## 4. Komu údaje předávám
 
@@ -225,7 +227,7 @@ Jen HTTPS a šifrovaný tunel k serveru, knihovny oddělené v databázi, klíč
 
 ## 6. Vaše práva
 
-**Proti zpracování z oprávněného zájmu (řádky 2, 3 a 6 a oddíl 3) můžete kdykoli vznést námitku.** Vyhovím jí, ledaže prokážu závažné důvody, které převažují nad vašimi zájmy, nebo jde o uplatnění či obhajobu právních nároků.
+**Proti zpracování z oprávněného zájmu (řádky 2, 3 a 6 a oddíl 3) můžete kdykoli vznést námitku z důvodů, které se týkají vaší konkrétní situace.** Vyhovím jí, ledaže prokážu závažné důvody, které převažují nad vašimi zájmy, nebo jde o uplatnění či obhajobu právních nároků.
 
 Dále máte právo:
 
@@ -234,13 +236,13 @@ Dále máte právo:
 - na výmaz: dokumenty smažete sami, účet zrušíte e-mailem; doklad o výmazu (řádek 6) smažu po uplynutí lhůty,
 - na omezení zpracování,
 - na přenositelnost údajů, které zpracovávám na základě smlouvy (řádky 1, 4 a 5),
-- podat stížnost u Úřadu pro ochranu osobních údajů ([uoou.gov.cz](https://uoou.gov.cz)).
+- podat stížnost u Úřadu pro ochranu osobních údajů ([uoou.gov.cz](https://uoou.gov.cz)) nebo u dozorového úřadu státu, kde žijete nebo pracujete.
 
 Napište mi na ${MAIL}. Žádost ověřím podle e-mailu vašeho účtu. Odpovím do měsíce; ve složitých případech můžu lhůtu prodloužit nejvýš o dva měsíce a dám vám o tom vědět.
 
 ## 7. Změny
 
-O podstatné změně těchto zásad napíšu uživatelům e-mailem předem.`,
+O podstatné změně těchto zásad napíšu uživatelům e-mailem předem a vysvětlím, co pro ně znamená.`,
   },
 ] as const satisfies readonly TextField[];
 

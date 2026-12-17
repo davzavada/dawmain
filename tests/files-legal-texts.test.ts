@@ -91,12 +91,25 @@ describe("privacy policy (/soukromi)", () => {
     expect(privacy).toContain("k marketingu ho nepoužívám");
   });
 
+  it("offers the legitimate-interest assessment on request (WP260, příloha k čl. 13 odst. 1 písm. d))", () => {
+    expect(privacy).toContain("Na požádání vám to posouzení pošlu.");
+  });
+
+  it("names the sources and recipients of the court decisions (čl. 14 odst. 1 písm. e) a odst. 2 písm. f))", () => {
+    expect(privacy).toContain("databáze rozhodnutí Ministerstva spravedlnosti");
+    expect(privacy).toContain("Rozhodnutí dostávají uživatelé Dawmainu");
+  });
+
+  it("allows a complaint where the user lives or works (čl. 77)", () => {
+    expect(privacy).toContain("dozorového úřadu státu, kde žijete nebo pracujete");
+  });
+
   it("states which data are required (čl. 13 odst. 2 písm. e))", () => {
     expect(privacy).toContain("bez nich účet nelze vytvořit");
   });
 
   it("brings the right to object to attention on its own (čl. 21 odst. 4), naming every row on a legitimate interest", () => {
-    expect(privacy).toContain("Proti zpracování z oprávněného zájmu (řádky 2, 3 a 6 a oddíl 3) můžete kdykoli vznést námitku.");
+    expect(privacy).toContain("Proti zpracování z oprávněného zájmu (řádky 2, 3 a 6 a oddíl 3) můžete kdykoli vznést námitku z důvodů, které se týkají vaší konkrétní situace.");
     const rows = [...DEFAULT_TEXTS["legal.privacy"].matchAll(/\| (\d) \|[^|]+\|[^|]+\| oprávněný zájem/g)].map((m) => m[1]);
     expect(rows).toEqual(["2", "3", "6"]);
     expect(privacy).toContain("přenositelnost údajů, které zpracovávám na základě smlouvy (řádky 1, 4 a 5)");
