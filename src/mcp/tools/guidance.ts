@@ -121,6 +121,23 @@ function placeLabel(p: { partTitle: string | null; partPath: string[]; heading: 
   return p.heading ? `"${[...p.path.slice(-1), p.heading].join(" › ")}"` : null;
 }
 
+/**
+ * Where a found document is cited from: its PDF where one file is the document (in the language of the found
+ * passages when they share one, else the document's own), with the other language and the authority's page about
+ * it named beside; the authority's page alone for a document that is a web page or several files. Pure.
+ */
+function docLinks(hit: GuidanceSearchResult["hits"][number]): string[] {
+  // A mirror older than the field sends none: the document then has the authority's page only.
+  const files = hit.files ?? [];
+  if (!files.length) return [citeLink(hit.url)];
+  const langs = [...new Set(hit.passages.map((p) => p.lang))];
+  const main = (langs.length === 1 && files.find((f) => f.lang === langs[0])) || files[0];
+  const lines = [`${citeLink(main.url)} (the document's PDF${main.lang ? `, ${main.lang}` : ""})`];
+  for (const f of files) if (f !== main) lines.push(`Its PDF in ${f.lang ?? "another language"}: ${f.url}`);
+  if (hit.url !== main.url) lines.push(`The authority's page about it: ${hit.url}`);
+  return lines;
+}
+
 export interface SearchView {
   query?: string;
   limit: number;
@@ -156,7 +173,8 @@ export function formatGuidanceSearch(result: GuidanceSearchResult, view: SearchV
   result.hits.forEach((hit, i) => {
     lines.push("", `${view.offset + i + 1}. ${docLine(hit)}`);
     const topics = hit.topics.length ? `Topics: ${hit.topics.slice(0, 6).join(", ")}. ` : "";
-    lines.push(`   ${topics}${citeLink(hit.url)}`);
+    const [odkaz, ...beside] = docLinks(hit);
+    lines.push(`   ${topics}${odkaz}`, ...beside.map((line) => `   ${line}`));
     if (!hit.passages.length) {
       lines.push(`   → guidance_get_document id: ${hit.id}`);
       return;
@@ -174,7 +192,7 @@ export function formatGuidanceSearch(result: GuidanceSearchResult, view: SearchV
   if (last < result.total) lines.push("", `More: offset: ${last} (same arguments).`);
   lines.push(
     "",
-    "«…» marks the matched words. An excerpt is for choosing what to open: before you rely on a passage, read its section with the call under it. A passage of a PDF has an Odkaz of its own, which opens the file at that page: cite the passage with it. Guidance is the authority's reading of the law, not the law — cite it as such, with the document's title, number, date and the Odkaz.",
+    "«…» marks the matched words. An excerpt is for choosing what to open: before you rely on a passage, read its section with the call under it. A document's Odkaz is the PDF itself where one file is the document: link the document to it, not to the authority's page named under it. A passage of a PDF has an Odkaz of its own, which opens the file at that page: cite the passage with it. Page numbers (p.) count the file's pages, as that Odkaz and the pages argument do. Guidance is the authority's reading of the law, not the law — cite it as such, with the document's title, number, date and the Odkaz.",
   );
   return lines.join("\n");
 }
@@ -243,7 +261,7 @@ export function formatGuidanceRead(read: GuidancePartRead, call: { id: string; s
         : range.kind === "pages"
           ? `Pages ${range.pageFrom}${range.pageTo !== range.pageFrom ? `–${range.pageTo}` : ""}`
           : "The whole part";
-    lines.push(`${what}, ${num(range.chars)} chars${(read.pageCount ?? 1) > 1 ? ` — page ${read.page} of ${read.pageCount}` : ""}. "[s. N]" in the text marks where page N of the file begins; "#" lines are headings.`);
+    lines.push(`${what}, ${num(range.chars)} chars${(read.pageCount ?? 1) > 1 ? ` — page ${read.page} of ${read.pageCount}` : ""}. "[s. N]" in the text marks where page N of the file begins — the count that "pp.", \`pages\` and the Odkaz's #page use, so nothing needs converting; "printed M" in a mark is the number printed on that page where it differs, the one to give in a citation. "#" lines are headings.`);
   }
   lines.push("", "---", read.text ?? "", "---");
   if (read.page !== undefined && read.pageCount !== undefined && read.page < read.pageCount) {
@@ -374,7 +392,7 @@ export function registerGuidance(server: McpServer): void {
         id: z.string().regex(/^\d{1,18}$/, "The document's id is a number, as guidance_search gives it").describe("The document's id from guidance_search."),
         part: z.string().regex(/^\d{1,18}$/, "The part is a number, as guidance_search gives it").optional().describe("Which part (file, language version) — from a hit's call or from the list of parts."),
         section: z.string().max(300).optional().describe("The number of a section in the part's outline (as a hit gives it), or words of its heading. A section includes its subsections. Without part, in the EUIPO Guidelines: words of a chapter's heading in the contents."),
-        pages: z.string().regex(/^\d{1,5}(-\d{1,5})?$/, 'A page or a range, e.g. "12" or "12-18"').optional().describe('Pages of the file (PDF parts only), e.g. "12-18" — instead of section.'),
+        pages: z.string().regex(/^\d{1,5}(-\d{1,5})?$/, 'A page or a range, e.g. "12" or "12-18"').optional().describe('Pages of the file (PDF parts only), counted from its first page as "p." in the hits and "[s. N]" in the text count them, e.g. "12-18" — instead of section.'),
         outline: lenientBool(false).describe("true = the part's headings with their sizes instead of text."),
         page: z.number().int().min(1).max(500).optional().describe("Which ~45k-character page of the section, the pages or the whole part (continuation)."),
       }),
