@@ -10,6 +10,7 @@ import { registerNss } from "./nss";
 import { registerCzCaselaw } from "./cz-caselaw";
 import { registerCaselawGet } from "./caselaw-get";
 import { registerCitations } from "./citations";
+import { registerGuidance } from "./guidance";
 import { registerCuria } from "./curia";
 import { registerEurlex } from "./eurlex";
 import { registerPsp } from "./psp";
@@ -74,6 +75,8 @@ const registrars: Array<(server: McpServer) => void> = [
   registerSkLp,
   registerSkJudikatura,
   registerDoctrine,
+  // Metodiky a stanoviska úřadů (EDPB, ÚOOÚ, ÚPV, ÚPV SR, NÚKIB, NBÚ SR) — kept in the mirror, src/mirror/guidance.
+  registerGuidance,
   // Vlastní zdroje — the user's own uploads; gated per call (registration does no I/O).
   registerFiles,
 ];

@@ -27,6 +27,8 @@ import { CITED_BY_MAX_LIMIT, citedBySummary, decisionsByCaseNumber, factsOfDecis
 import { withoutDuplicates } from "./duplicates";
 import { instancesOf } from "./instances";
 import { originalOf } from "./original";
+import { getGuidanceDoc, guidanceContents, guidanceSources, readGuidancePart, searchGuidance } from "./guidance";
+import { GUIDANCE_AREA, GUIDANCE_SOURCES, type GuidanceArea, type GuidanceLang, type GuidanceSource } from "../guidance/types";
 import {
   ACT_GROUPS,
   ACTS_MAX_LIMIT,
@@ -157,6 +159,9 @@ const SEARCH_WORK_MEM = "64MB";
 export const SEARCH_DEADLINE_MS = 14_000;
 export const READ_DEADLINE_MS = 8_000;
 /** pg-pool's error when no connection came free within connectionTimeoutMillis. */
+/** Documents on one page of a guidance search. */
+const GUIDANCE_MAX_LIMIT = 30;
+
 const POOL_WAIT = "timeout exceeded when trying to connect";
 /** No connection handed out or taken back for this long while requests wait for one: Postgres may be stuck. */
 export const STUCK_MS = 15_000;
@@ -276,6 +281,9 @@ export function createMirrorApi(options: {
   app.use("/v1/provisions", timeout(SEARCH_DEADLINE_MS, late));
   app.use("/v1/decisions/*", timeout(READ_DEADLINE_MS, late));
   app.use("/v1/by-case", timeout(READ_DEADLINE_MS, late));
+  app.use("/v1/guidance/search", timeout(SEARCH_DEADLINE_MS, late));
+  app.use("/v1/guidance/docs/*", timeout(READ_DEADLINE_MS, late));
+  app.use("/v1/guidance/parts/*", timeout(READ_DEADLINE_MS, late));
 
   app.onError(async (error, c) => {
     if (error instanceof BadRequest || error instanceof UnsupportedSearch)
@@ -639,6 +647,67 @@ export function createMirrorApi(options: {
         cited,
       }),
     });
+  });
+
+  // ── Guidance documents (metodiky a stanoviska úřadů — ./guidance.ts) ──────────────────────
+  app.get("/v1/guidance/search", async (c) => {
+    const q = c.req.query();
+    const sources = (c.req.queries("source") ?? []).flatMap((v) => v.split(",")).map((v) => v.trim()).filter(Boolean);
+    if (!sources.every((v) => (GUIDANCE_SOURCES as readonly string[]).includes(v))) throw new BadRequest(`source must be one of ${GUIDANCE_SOURCES.join(", ")}`);
+    const areas = new Set<string>(Object.values(GUIDANCE_AREA));
+    if (q.area && !areas.has(q.area)) throw new BadRequest(`area must be one of ${[...areas].join(", ")}`);
+    if (q.lang && !["cs", "sk", "en"].includes(q.lang)) throw new BadRequest("lang must be cs, sk or en");
+    const limit = q.limit ? Number(q.limit) : 10;
+    if (!(Number.isInteger(limit) && limit >= 1 && limit <= GUIDANCE_MAX_LIMIT)) throw new BadRequest(`limit must be 1–${GUIDANCE_MAX_LIMIT}`);
+    const offset = q.offset ? Number(q.offset) : 0;
+    if (!(Number.isInteger(offset) && offset >= 0 && offset <= 5_000)) throw new BadRequest("offset must be 0–5000");
+    if ((q.q ?? "").length > 1_000) throw new BadRequest("q must be at most 1000 characters");
+    const input = {
+      q: q.q,
+      sources: sources.length ? (sources as GuidanceSource[]) : undefined,
+      area: q.area as GuidanceArea | undefined,
+      docType: q.type?.trim() || undefined,
+      lang: q.lang as GuidanceLang | undefined,
+      from: date(q.from, "from"),
+      to: date(q.to, "to"),
+      limit,
+      offset,
+    };
+    return c.json(await slow(db, (conn) => searchGuidance(conn, input), SEARCH_TIMEOUT_MS, SEARCH_WORK_MEM));
+  });
+
+  // What the library holds changes with the weekly sync: served from the last count.
+  const guidanceLibrary = stale(() => guidanceSources(db), STATUS_TTL_MS, "guidance sources");
+  app.get("/v1/guidance/sources", async (c) => c.json({ sources: (await guidanceLibrary.get()).data }));
+
+  app.get("/v1/guidance/docs/:id", async (c) => {
+    const doc = await getGuidanceDoc(db, c.req.param("id"));
+    return doc ? c.json(doc) : c.json({ error: "not found" }, 404);
+  });
+
+  // The contents of a publication of topics (EUIPO Guidelines), or one chapter of it — with its text when short.
+  app.get("/v1/guidance/docs/:id/contents", async (c) => {
+    const under = c.req.query("under")?.trim() || undefined;
+    if (under && under.length > 300) throw new BadRequest("under must be at most 300 characters");
+    const contents = await guidanceContents(db, c.req.param("id"), under);
+    return contents ? c.json(contents) : c.json({ error: "not found" }, 404);
+  });
+
+  app.get("/v1/guidance/parts/:id", async (c) => {
+    const q = c.req.query();
+    const page = q.page ? Number(q.page) : 1;
+    if (!(Number.isInteger(page) && page >= 1)) throw new BadRequest("page must be a positive integer");
+    let pages: [number, number] | undefined;
+    if (q.pages) {
+      const m = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(q.pages.trim());
+      if (!m || Number(m[1]) < 1 || (m[2] !== undefined && Number(m[2]) < Number(m[1]))) throw new BadRequest("pages must be a page or a range such as 12-18");
+      pages = [Number(m[1]), Number(m[2] ?? m[1])];
+    }
+    const section = q.section?.trim() || undefined;
+    if (section && pages) throw new BadRequest("give section or pages, not both");
+    if (section && section.length > 300) throw new BadRequest("section must be at most 300 characters");
+    const read = await readGuidancePart(db, c.req.param("id"), { section, pages, page, outline: q.outline === "1" });
+    return read ? c.json(read) : c.json({ error: "not found" }, 404);
   });
 
   // The counts scan every decision (seconds on the full mirror): served from the last count.

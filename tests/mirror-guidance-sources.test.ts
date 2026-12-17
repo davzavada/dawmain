@@ -301,6 +301,26 @@ describe("EUIPO Guidelines", () => {
       euipoPageHtml({ Regions: [{ Entities: [{ topicBody: { Fragments: [{ Html: "<h1>1 Introduction</h1>" }, { Html: "<p>Text</p>" }] } }, {}] }, {}] }),
     ).toBe("<h1>1 Introduction</h1>\n<p>Text</p>");
     expect(euipoPageHtml({})).toBe("");
+    // The navigation under a topic (its subtopics, its parent) is not its text.
+    expect(
+      euipoPageHtml({
+        Regions: [
+          {
+            Entities: [
+              {
+                topicBody: {
+                  Fragments: [
+                    {
+                      Html: '<h1 class="title topictitle1">Section 1 Means of communication</h1> <div class="body conbody"><p class="p">Text.</p></div> <div class="related-links"> <ul class="ullinks"><li class="link ulchildlink"><strong><a href="/7/1/x">1 Introduction</a></strong><br/></li></ul> <div class="familylinks"><div class="parentlink"><strong>Parent topic:</strong> <a href="/7/0/y">Part A</a></div></div> </div>',
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    ).toBe('<h1 class="title topictitle1">Section 1 Means of communication</h1> <div class="body conbody"><p class="p">Text.</p></div>');
   });
 
   it("walks the table of contents in reading order, with the headings above each topic", async () => {

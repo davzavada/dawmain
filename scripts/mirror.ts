@@ -31,6 +31,7 @@
  *                       [--dry-run] [--cache DIR] [--offline] [--report FILE] [--dump DIR]
  *                                                   metodiky a stanoviska úřadů (src/mirror/guidance): what each source lists now
  *   npx tsx scripts/mirror.ts guidance status       per-source documents, parts, text and originals
+ *   npx tsx scripts/mirror.ts guidance reindex [--force]  search passages of parts whose index is missing or stale (no network)
  *   npx tsx scripts/mirror.ts status                per-source counts, last run, queue
  *   npx tsx scripts/mirror.ts api                   HTTP API on MIRROR_API_HOST:MIRROR_API_PORT (MIRROR_API_WORKERS processes, default 1)
  *                                                   (default 127.0.0.1:8080), token MIRROR_API_TOKEN

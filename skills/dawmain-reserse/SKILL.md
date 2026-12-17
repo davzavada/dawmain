@@ -163,9 +163,10 @@ Names follow one pattern: `<zdroj>_search` finds, `<zdroj>_get_*` reads.
 | The user's own books, commentaries, articles and templates (Vlastní soubory — Pro, personal sign-in) | `files_search` → `files_get_document` (the outline first, then `section` / `mn` / `footnote`); `files_list` lists the documents |
 | The user's own Zotero library — references, notes, annotations, PDFs (Pro, personal sign-in, Zotero connected; only where the deployment offers the tools) | `zotero_search` → `zotero_get_item {key}` → `zotero_get_text {key}`; `zotero_cite` formats citations; `zotero_list` names the libraries, collections, tags and saved searches; `zotero_save` adds one new item when the user asks (connected with „Číst a ukládat“) |
 | Slovak law — Zbierka zákonov SR, eLegislatíva, súdne rozhodnutia (only when the question is about Slovak law or a CZ/SK comparison) | `sk_predpis_search` → `sk_predpis_get_text`; `sk_lp_search` → `sk_lp_get_process`; `sk_judikatura_search` → `sk_judikatura_get_decision` — see Slovensko below |
+| Authorities' guidance — metodiky, stanoviska (EDPB, ÚOOÚ, EUIPO, ÚPV, ÚPV SR, NÚKIB, NBÚ SR) | `guidance_search` → `guidance_get_document`; own manual: „metodiky“ |
 | A source misbehaves | `dawmain_probe_sources` |
 
-Not covered: EUIPO, ÚPV, the Peace Palace Library, and EUR-Lex's list of national
+Not covered: decisions of EUIPO and ÚPV, the Peace Palace Library, and EUR-Lex's list of national
 transposition measures (the official per-country list of acts transposing a
 directive). If the question needs them, say so and point at euipo.europa.eu /
 isdv.upv.gov.cz / peacepalace.on.worldcat.org / the directive's page on eur-lex.europa.eu

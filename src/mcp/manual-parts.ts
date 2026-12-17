@@ -42,3 +42,20 @@ export const TOPICS = {
   sk: { heading: "## Slovensko", label: "Slovak law (slov-lex.sk) — only when the user names Slovakia" },
 } as const;
 export type Topic = keyof typeof TOPICS;
+
+/**
+ * Manuals of their own: a job that is not a legal research (what an
+ * authority's guidance says; later a trade mark lookup) gets a short text of
+ * its own in skills/<skill>/SKILL.md, apart from the research manual — that
+ * one is at its size cap, and a question about a guideline should not cost
+ * its ten thousand tokens. One text, two carriers, like the research manual:
+ * `dawmain_guide {topics: ["metodiky"]}` serves it alone, and the ChatGPT
+ * plugin ships it as a skill of that name (scripts/build-openai-plugin.sh).
+ */
+export const STANDALONE = {
+  metodiky: {
+    skill: "dawmain-metodiky",
+    label: "guidance of the authorities (guidance_*) — its own manual, enough alone for a question only about guidance",
+  },
+} as const;
+export type StandaloneTopic = keyof typeof STANDALONE;
