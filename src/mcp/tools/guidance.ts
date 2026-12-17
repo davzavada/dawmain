@@ -82,6 +82,20 @@ function pagesLabel(from: number | null, to: number | null): string {
   return to !== null && to !== from ? `pp. ${from}–${to}` : `p. ${from}`;
 }
 
+/**
+ * A PDF's address that opens at a page ("#page=N", read by the PDF viewers of desktop browsers; a phone's viewer may
+ * open the file from its start). null for anything but a PDF with a known page. Pure — unit-tested.
+ */
+export function pdfPageUrl(part: { url?: string | null; format?: string | null }, page: number | null): string | null {
+  if (!part.url || part.format !== "pdf" || page === null || page < 1 || part.url.includes("#")) return null;
+  return `${part.url}#page=${page}`;
+}
+
+/** The Odkaz of a place in a PDF, saying that it opens there. Pure. */
+function pageCiteLink(url: string, page: number): string {
+  return `${citeLink(url)} (the PDF, opened at p. ${page})`;
+}
+
 function partLabel(part: { id: string; title: string | null; lang: string | null; format: string; pages: number | null; chars: number; textStatus: string }): string {
   const facts = [part.lang, part.format.toUpperCase(), part.pages ? `${part.pages} pages` : null, part.textStatus === "ok" ? `${num(part.chars)} chars` : `no text (${part.textStatus})`].filter(Boolean).join(", ");
   return `part ${part.id}${part.title ? ` "${part.title}"` : ""} — ${facts}`;
@@ -151,13 +165,16 @@ export function formatGuidanceSearch(result: GuidanceSearchResult, view: SearchV
     for (const p of hit.passages) {
       const where = [p.lang, placeLabel(p), pagesLabel(p.pageFrom, p.pageTo)].filter(Boolean).join(", ");
       lines.push(`   – ${where ? `${where}: ` : ""}${markedExcerpt(p)}`);
+      // A mirror older than the field sends neither: the passage then has the document's Odkaz only.
+      const atPage = pdfPageUrl({ url: p.partUrl, format: p.partFormat }, p.pageFrom);
+      if (atPage && p.pageFrom !== null) lines.push(`     ${pageCiteLink(atPage, p.pageFrom)}`);
       lines.push(`     → guidance_get_document id: ${hit.id}, part: ${p.part}${p.section !== null ? `, section: ${p.section}` : ""}`);
     }
   });
   if (last < result.total) lines.push("", `More: offset: ${last} (same arguments).`);
   lines.push(
     "",
-    "«…» marks the matched words. An excerpt is for choosing what to open: before you rely on a passage, read its section with the call under it. Guidance is the authority's reading of the law, not the law — cite it as such, with the document's title, number, date and the Odkaz.",
+    "«…» marks the matched words. An excerpt is for choosing what to open: before you rely on a passage, read its section with the call under it. A passage of a PDF has an Odkaz of its own, which opens the file at that page: cite the passage with it. Guidance is the authority's reading of the law, not the law — cite it as such, with the document's title, number, date and the Odkaz.",
   );
   return lines.join("\n");
 }
@@ -196,7 +213,10 @@ function otherPartsLines(read: GuidancePartRead): string[] {
 
 /** The answer of reading one part. Pure — unit-tested. */
 export function formatGuidanceRead(read: GuidancePartRead, call: { id: string; section?: string; pages?: string }): string {
-  const lines: string[] = [GUIDANCE_NOTE, docLine(read.doc), citeLink(read.part.url ?? read.doc.url), partLabel(read.part)];
+  // A section or a range of pages of a PDF is cited where it begins; anything else by the part's (or the document's) address.
+  const firstPage = read.range && read.range.kind !== "whole" ? read.range.pageFrom : null;
+  const atPage = pdfPageUrl(read.part, firstPage);
+  const lines: string[] = [GUIDANCE_NOTE, docLine(read.doc), atPage && firstPage !== null ? pageCiteLink(atPage, firstPage) : citeLink(read.part.url ?? read.doc.url), partLabel(read.part)];
   if (read.place) lines.push(`Topic ${num(read.place.index)} of ${num(read.place.total)}${read.place.path.length ? `, under: ${read.place.path.join(" › ")}` : ""}.`);
   const again = `guidance_get_document id: ${call.id}, part: ${read.part.id}`;
   if (read.part.textStatus !== "ok" || (read.text === undefined && !read.outline && !read.notFound)) {
