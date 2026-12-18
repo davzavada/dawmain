@@ -259,51 +259,14 @@ export interface VersionRecord {
   announcedAt: string | null;
 }
 
-/** The word an act's kind takes in "Vyhláška č. 503/2020 Sb." — from the title's own first words. */
-function kindWord(title: string): string | null {
-  const m = /^(Ústavní zákon|Zákonné opatření předsednictva Federálního shromáždění|Zákonné opatření|Zákon|Vyhláška|Nařízení vlády|Nařízení|Sdělení|Nález Ústavního soudu|Usnesení|Rozhodnutí|Opatření|Dekret|Úplné znění)\b/u.exec(title);
-  return m ? m[1] : null;
-}
-
-/** The genitive of each kind, for "ve znění vyhlášky č. 286/2025 Sb.". A kind not listed here is not written out. */
-const GENITIVE: Record<string, string> = {
-  ZAKON: "zákona",
-  USTAVNI_ZAKON: "ústavního zákona",
-  VYHLASKA: "vyhlášky",
-  NARIZENI_VLADY: "nařízení vlády",
-  NALEZ: "nálezu Ústavního soudu",
-  ZAKONNE_OPATRENI: "zákonného opatření",
-};
-
-/** "Vyhláška č. 503/2020 Sb., o výkonu znalecké činnosti" — null when the kind or the cited title is not known. Pure. */
-export function fullCitation(act: ActRecord): string | null {
-  const kind = kindWord(act.title);
-  if (!kind || !act.titleCitation) return null;
-  return `${kind} č. ${act.citation}, ${act.titleCitation}`;
-}
-
 /**
- * The citation with the amendments that made this version: "… ve znění
- * vyhlášky č. 286/2025 Sb.". `amendments` are the acts linked as having made
- * one of the act's versions up to this one (NOVELA_ZNENI), oldest first; one
- * of a kind without a known genitive leaves the whole list out rather than
- * name it wrongly. Pure.
+ * The detail of a version as GET /dokumenty-sbirky/{staleUrl} answers it (the fields src/sources/esbirka.ts reads),
+ * without the citations: e-Sbírka writes the issuer into them from a register the open data do not carry
+ * ("Zákon České národní rady č. 25/1993 Sb.", "Sdělení Ministerstva vnitra č. …"), so they are read live. Pure.
  */
-export function citationWithAmendments(act: ActRecord, amendments: Array<{ citation: string; subtype: string | null }>): string | null {
-  const base = fullCitation(act);
-  if (!base) return null;
-  if (!amendments.length) return base;
-  const named = amendments.map((a) => (a.subtype && GENITIVE[a.subtype] ? `${GENITIVE[a.subtype]} č. ${a.citation}` : null));
-  if (named.some((n) => n === null)) return base;
-  const list = named.length === 1 ? named[0]! : `${named.slice(0, -1).join(", ")} a ${named.at(-1)}`;
-  return `${base} ve znění ${list}`;
-}
-
-/** The detail of a version as GET /dokumenty-sbirky/{staleUrl} answers it (the fields src/sources/esbirka.ts reads). Pure. */
 export function detailJson(
   act: ActRecord,
   version: VersionRecord,
-  amendments: Array<{ citation: string; subtype: string | null }>,
   today: string,
 ): Record<string, unknown> {
   const staleUrl = staleUrlOf(act.id, version.key);
@@ -313,10 +276,6 @@ export function detailJson(
     eli: `/eli/cz${staleUrl}`,
     typZneni: versionType(version, act.effectiveFrom, today),
   };
-  const full = fullCitation(act);
-  if (full) out.uplnaCitace = full;
-  const withAmendments = citationWithAmendments(act, amendments);
-  if (withAmendments) out.uplnaCitaceSNovelami = withAmendments;
   if (version.announcedAt) out.datumCasVyhlaseni = version.announcedAt;
   if (act.effectiveFrom) out.datumUcinnostiOd = act.effectiveFrom;
   if (version.from) out.datumUcinnostiZneniOd = version.from;

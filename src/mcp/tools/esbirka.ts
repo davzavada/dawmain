@@ -411,7 +411,7 @@ export function registerEsbirka(server: McpServer): void {
       try {
         const staleUrl = buildStaleUrl(collection, year, number, date);
         const [detail, history] = await Promise.all([
-          getAct(staleUrl),
+          getAct(staleUrl, true),
           getHistory(buildStaleUrl(collection, year, number)).catch(() => []),
         ]);
         const versions = history.map(({ staleUrl: _ignored, ...rest }) => rest);
