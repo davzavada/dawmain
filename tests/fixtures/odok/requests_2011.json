@@ -1,0 +1,189 @@
+{
+ "requests": [
+  {
+   "_index": "odok-request",
+   "_id": "RACK8CMJSJ3I",
+   "_score": 1.0,
+   "_source": {
+    "title": "Nový občanský zákoník",
+    "pid": "RACK8CMJSJ3I",
+    "identifier": {
+     "id_no": "342/11",
+     "id_no_ext": "245/2002-LO-SP/737",
+     "pid": "RACK8CMJSJ3I",
+     "parent_pid": "RACK8CMJSJ3I"
+    },
+    "metadata": {
+     "date_created": "2010-12-30T14:18:25Z",
+     "date_modified": "2011-05-26T14:31:31Z"
+    },
+    "date_authorized": "2010-12-31T07:31:03Z",
+    "author": {
+     "organization": {
+      "id": "MSP",
+      "name": "Ministerstvo spravedlnosti"
+     }
+    },
+    "review_process": {
+     "date_finish": "2011-01-25T19:20:25Z",
+     "email_for_reviews": "",
+     "reviewers": [
+      {
+       "id": "ČNB",
+       "name": "Česká národní banka"
+      },
+      {
+       "id": "HKČR",
+       "name": "Hospodářská komora"
+      },
+      {
+       "id": "MD",
+       "name": "Ministerstvo dopravy"
+      }
+     ]
+    },
+    "status": {
+     "id": "C",
+     "name": "C - přijato PSP"
+    },
+    "type": {
+     "id": "NZ",
+     "name": "Návrh zákona"
+    },
+    "government_program": {
+     "id": "",
+     "date": "2011-05-18T10:00:00Z"
+    },
+    "psp": {
+     "id": "362",
+     "period": "6"
+    },
+    "law_process_continuation": "PSP",
+    "description": "Návrh zákona - občanský zákoník",
+    "reason": "Programové prohlášení vlády ze dne 4. srpna 2010",
+    "notes": "",
+    "attachments": [
+     {
+      "pid": "RACK8FUAWAVW",
+      "name": "ob_rack8fuabpxx.doc",
+      "size": 29696,
+      "old_name": "košilka.doc",
+      "type": {
+       "id": "ob",
+       "name": "Obálka"
+      },
+      "date_modified": "2011-04-12T07:19:52Z",
+      "order": 1,
+      "size_str": "29 kB"
+     },
+     {
+      "pid": "RACK8GKJDHUT",
+      "name": "pz_rack8gkeccfi.doc",
+      "size": 25088,
+      "old_name": "dopis změny.doc",
+      "type": {
+       "id": "pdz",
+       "name": "Průvodní dopis změny"
+      },
+      "date_modified": "2011-05-05T13:51:35Z",
+      "order": 2,
+      "size_str": "24 kB"
+     }
+    ],
+    "message_type": "REQUEST",
+    "keywords": [
+     "občanské právo"
+    ],
+    "law_areas": []
+   }
+  },
+  {
+   "title": "Návrh poslanců Mariana Jurečky, Moniky Brzeskové, Toma Philippa, Marka Výborného a dalších na vydání zákona, kterým se mění zákon č. 155/1995 Sb., o důchodovém pojištění, ve znění pozdějších předpisů, a zákon č. 417/2024 Sb., kterým se mění zákon č. 155/1995 Sb., o důchodovém pojištění, ve znění pozdějších předpisů, a další související zákony (sněmovní tisk č. 50) ",
+   "pid": "ALBSDQK9WKJD",
+   "identifier": {
+    "id_no": "105/26",
+    "id_no_ext": "5000/26",
+    "pid": "ALBSDQK9WKJD"
+   },
+   "metadata": {
+    "date_created": "2026-01-22T06:44:04Z",
+    "date_modified": "2025-12-01T10:00:00Z"
+   },
+   "date_authorized": "2026-01-22T06:46:33Z",
+   "author": {
+    "organization": {
+     "id": "KML",
+     "name": "Úřad vlády ČR - Ministr a předseda Legislativní rady vlády"
+    }
+   },
+   "review_process": {
+    "date_finish": "2026-02-04T22:59:59Z",
+    "email_for_reviews": "",
+    "reviewers": [
+     {
+      "name": "Ministerstvo financí",
+      "id": "MF"
+     },
+     {
+      "name": "Ministerstvo kultury",
+      "id": "MK"
+     },
+     {
+      "name": "Ministerstvo obrany",
+      "id": "MO"
+     }
+    ]
+   },
+   "status": {
+    "id": "2",
+    "name": "2 - v připomínkovém řízení"
+   },
+   "type": {
+    "id": "PNZ",
+    "name": "Návrh zákona předložený PS"
+   },
+   "psp": {
+    "id": "50",
+    "period": "10"
+   },
+   "description": "Cílem návrhu zákona je výrazná parametrická úprava systému důchodového pojištění týkající se doby pojištění potřebné k získání nároku na starobní důchod (zkrácení této doby z 35 na 25 let) a zrušení pravidla o vynětí tzv. výchovného z valorizace.",
+   "reason": "Žádost o stanovisko k návrhu zákona, jehož předkladatelem není vláda",
+   "notes": "",
+   "attachments": [
+    {
+     "size_str": "30 kB",
+     "size": 31232,
+     "date_modified": "2026-02-16T12:36:47Z",
+     "old_name": "5000_26_obálka_PSP.doc",
+     "name": "ob_ALBSDRCGSQGU.doc",
+     "pid": "ALBSDRCGSZJY",
+     "type": {
+      "name": "Obálka",
+      "id": "ob"
+     },
+     "order": 1
+    },
+    {
+     "size_str": "31 kB",
+     "size": 32230,
+     "date_modified": "2026-02-16T12:36:47Z",
+     "old_name": "5000_26_sta_PSP.docx",
+     "name": "up_ALBSDRCGSQGU.docx",
+     "pid": "ALBSDRCGT3K2",
+     "type": {
+      "name": "Příloha návrhu usnesení",
+      "id": "up"
+     },
+     "order": 2
+    }
+   ],
+   "keywords": [],
+   "law_areas": [],
+   "uuid": "0f6fdbb1-b874-4e69-a8ec-b1e30b74f0ce",
+   "government_program": {
+    "date": "2026-02-16T11:00:00Z",
+    "id": ""
+   }
+  }
+ ]
+}

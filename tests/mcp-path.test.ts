@@ -18,6 +18,7 @@ import { registerInfosoud } from "@/src/mcp/tools/infosoud";
 import { registerCuria } from "@/src/mcp/tools/curia";
 import { registerEurlex } from "@/src/mcp/tools/eurlex";
 import { registerPsp } from "@/src/mcp/tools/psp";
+import { registerOdok } from "@/src/mcp/tools/odok";
 import { registerDoctrine } from "@/src/mcp/tools/doctrine";
 import { registerGuidance } from "@/src/mcp/tools/guidance";
 import { registerFiles } from "@/src/mcp/tools/files";
@@ -69,6 +70,7 @@ function registerTheOldWay(server: McpServer, zotero: boolean): void {
     registerCuria,
     registerEurlex,
     registerPsp,
+    registerOdok,
     registerSkPredpisy,
     registerSkLp,
     registerSkJudikatura,

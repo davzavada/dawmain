@@ -15,6 +15,7 @@ import {
   finishRun,
   markCrawled,
   missingDocs,
+  replaceEklep,
   replaceParts,
   saveDoc,
   savePage,
@@ -123,6 +124,7 @@ export async function syncPsp(db: Db, options: PspSyncOptions): Promise<PspRunCo
       );
     }
     await deleteTisky(db, gone);
+    await db.transaction((tx) => replaceEklep(tx, catalogue.eklep));
     if (changed.length || gone.length) log(`psp: ${changed.length} tisků nových nebo změněných, ${gone.length} smazáno`);
 
     const due = await dueTisky(db, options.only ? null : (options.limit ?? null), options.only);

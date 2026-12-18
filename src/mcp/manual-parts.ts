@@ -32,7 +32,7 @@ export type GatedSource = keyof typeof GATED_SECTIONS;
  */
 export const TOPICS = {
   esbirka: { heading: "## e-Sbírka", label: "e-Sbírka — finding an act, its versions and wording" },
-  psp: { heading: "## Poslanecká sněmovna", label: "sněmovní tisky, důvodová zpráva, the legislative process" },
+  psp: { heading: "## Poslanecká sněmovna", label: "sněmovní tisky, důvodová zpráva, the legislative process, the government's stage before it (ODok / eKLEP)" },
   ns: { heading: "## Nejvyšší soud", label: "Nejvyšší soud — fields, categories and search operators" },
   nss: { heading: "## NSS: pole", label: "NSS — fields, the applied-provision citator, rozšířený senát, krajské soudy" },
   us: { heading: "## ÚS (NALUS)", label: "Ústavní soud — fields, nálezy, abstract review" },

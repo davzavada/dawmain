@@ -71,6 +71,19 @@ export async function replaceParts(db: Queryable, tiskIds: number[], rows: PartR
   );
 }
 
+/** The tisk_eklep links, replaced whole (some 1 900 rows). */
+export async function replaceEklep(db: Queryable, rows: Array<{ pid: string; tiskId: number }>): Promise<void> {
+  await db.query("DELETE FROM mirror.psp_eklep");
+  if (!rows.length) return;
+  await db.query(
+    `INSERT INTO mirror.psp_eklep (pid, tisk_id)
+     SELECT e.pid, e.tisk_id FROM jsonb_to_recordset($1::jsonb) AS e(pid text, tisk_id int)
+     WHERE EXISTS (SELECT 1 FROM mirror.psp_tisk t WHERE t.id = e.tisk_id)
+     ON CONFLICT (pid) DO NOTHING`,
+    [JSON.stringify(rows.map((e) => ({ pid: e.pid, tisk_id: e.tiskId })))],
+  );
+}
+
 /** Stored tisk id → its mark. */
 export async function storedMarks(db: Queryable): Promise<Map<number, string>> {
   const { rows } = await db.query<{ id: number; mark: string }>("SELECT id, mark FROM mirror.psp_tisk");

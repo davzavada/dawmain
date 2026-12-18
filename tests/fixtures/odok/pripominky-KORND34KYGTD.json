@@ -1,0 +1,288 @@
+{
+ "identifier": {
+  "id_no": "518/24"
+ },
+ "review_process": {
+  "date_finish": "2024-04-05T21:59:59Z",
+  "email_for_reviews": "",
+  "reviewers": [
+   {
+    "name": "Ministerstvo dopravy",
+    "id": "MD"
+   },
+   {
+    "name": "Ministerstvo financí",
+    "id": "MF"
+   },
+   {
+    "name": "Ministerstvo kultury",
+    "id": "MK"
+   }
+  ]
+ },
+ "title": "Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony",
+ "reviews_list": [
+  {
+   "title": "Zásadní připomínka od Úřad vlády ČR - Vedoucí Úřadu vlády k 'Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony'",
+   "pid": "ALBSD47K2FQ6",
+   "identifier": {
+    "id_no": "",
+    "id_no_ext": "9997/2024-POU",
+    "pid": "ALBSD47K2FQ6",
+    "parent_pid": "KORND34KYGTD"
+   },
+   "metadata": {
+    "date_created": "2024-04-10T14:31:03Z",
+    "date_modified": "2024-04-10T14:31:06Z"
+   },
+   "date_authorized": "2024-04-10T14:31:06Z",
+   "author": {
+    "organization": {
+     "id": "VÚV",
+     "name": "Úřad vlády ČR - Vedoucí Úřadu vlády"
+    }
+   },
+   "review_type": {
+    "id": "Z",
+    "name": "Zásadní připomínka"
+   },
+   "description": "Připomínka od Úřad vlády ČR - Vedoucí Úřadu vlády k Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony",
+   "reason": "",
+   "notes": "",
+   "attachments": [
+    {
+     "pid": "ALBSD47K2G28",
+     "name": "pd_ALBSD47K2FQ6.docx",
+     "size": 72017,
+     "old_name": "9997_2024 průvodní dopis ministrovi.docx",
+     "type": {
+      "id": "pd",
+      "name": "Průvodní dopis"
+     },
+     "date_modified": "2024-04-10T14:31:06Z",
+     "order": 1,
+     "size_str": "70 kB",
+     "uri": "https://www.odok.cz/portal/services/download/attachment/ALBSD47K2G28/"
+    },
+    {
+     "pid": "ALBSD47K2HHT",
+     "name": "pr_ALBSD47K2FQ6.docx",
+     "size": 28121,
+     "old_name": "9997_2024 připomínky.docx",
+     "type": {
+      "id": "pr",
+      "name": "Připomínka"
+     },
+     "date_modified": "2024-04-10T14:31:06Z",
+     "order": 2,
+     "size_str": "27 kB",
+     "uri": "https://www.odok.cz/portal/services/download/attachment/ALBSD47K2HHT/"
+    }
+   ]
+  },
+  {
+   "title": "Bez připomínek od Ministerstvo práce a sociálních věcí k 'Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony'",
+   "pid": "KORND3YC57QL",
+   "identifier": {
+    "id_no": "",
+    "id_no_ext": " MPSV-2024/61079",
+    "pid": "KORND3YC57QL",
+    "parent_pid": "KORND34KYGTD"
+   },
+   "metadata": {
+    "date_created": "2024-04-03T08:37:05Z",
+    "date_modified": "2024-04-08T18:23:54Z"
+   },
+   "date_authorized": "2024-04-08T18:23:54Z",
+   "author": {
+    "organization": {
+     "id": "MPSV",
+     "name": "Ministerstvo práce a sociálních věcí"
+    }
+   },
+   "review_type": {
+    "id": "BP",
+    "name": "Bez připomínek"
+   },
+   "description": "Připomínka od Ministerstvo práce a sociálních věcí k Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony",
+   "reason": "",
+   "notes": "",
+   "attachments": []
+  },
+  {
+   "title": "Zásadní připomínka od Úřad vlády ČR - zmocněnec vlády pro lidská práva k 'Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony'",
+   "pid": "ALBSD42LTW7C",
+   "identifier": {
+    "id_no": "",
+    "id_no_ext": "14274/2024-UVCR",
+    "pid": "ALBSD42LTW7C",
+    "parent_pid": "KORND34KYGTD"
+   },
+   "metadata": {
+    "date_created": "2024-04-05T16:03:02Z",
+    "date_modified": "2024-04-05T23:48:13Z"
+   },
+   "date_authorized": "2024-04-05T23:48:13Z",
+   "author": {
+    "organization": {
+     "id": "KLP",
+     "name": "Úřad vlády ČR - zmocněnec vlády pro lidská práva"
+    }
+   },
+   "review_type": {
+    "id": "Z",
+    "name": "Zásadní připomínka"
+   },
+   "description": "Připomínka od Úřad vlády ČR - zmocněnec vlády pro lidská práva k Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony",
+   "reason": "",
+   "notes": "",
+   "attachments": [
+    {
+     "pid": "KORND42VWNIP",
+     "name": "pr_ALBSD42LTW7C.docx",
+     "size": 32063,
+     "old_name": "MPŘ Policie ČR - biometrika v2.docx",
+     "type": {
+      "id": "pr",
+      "name": "Připomínka"
+     },
+     "date_modified": "2024-04-05T23:48:13Z",
+     "order": 1,
+     "size_str": "31 kB",
+     "uri": "https://www.odok.cz/portal/services/download/attachment/KORND42VWNIP/"
+    }
+   ]
+  },
+  {
+   "title": "Bez připomínek od Úřad vlády ČR - Ministr pro evropské záležitosti k 'Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony'",
+   "pid": "ALBSD42M7RIQ",
+   "identifier": {
+    "id_no": "",
+    "id_no_ext": "9996/2024-UVCR",
+    "pid": "ALBSD42M7RIQ",
+    "parent_pid": "KORND34KYGTD"
+   },
+   "metadata": {
+    "date_created": "2024-04-05T16:21:57Z",
+    "date_modified": "2024-04-05T16:21:58Z"
+   },
+   "date_authorized": "2024-04-05T16:21:58Z",
+   "author": {
+    "organization": {
+     "id": "SEZ",
+     "name": "Úřad vlády ČR - Ministr pro evropské záležitosti"
+    }
+   },
+   "review_type": {
+    "id": "BP",
+    "name": "Bez připomínek"
+   },
+   "description": "Připomínka od Úřad vlády ČR - Ministr pro evropské záležitosti k Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony",
+   "reason": "",
+   "notes": "",
+   "attachments": []
+  },
+  {
+   "title": "Zásadní připomínka od Úřad pro ochranu osobních údajů k 'Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony'",
+   "pid": "KORND42L8G1V",
+   "identifier": {
+    "id_no": "",
+    "id_no_ext": "UOOU-01156/24-6",
+    "pid": "KORND42L8G1V",
+    "parent_pid": "KORND34KYGTD"
+   },
+   "metadata": {
+    "date_created": "2024-04-05T15:31:54Z",
+    "date_modified": "2024-04-05T15:36:55Z"
+   },
+   "date_authorized": "2024-04-05T15:36:55Z",
+   "author": {
+    "organization": {
+     "id": "ÚOOÚ",
+     "name": "Úřad pro ochranu osobních údajů"
+    }
+   },
+   "review_type": {
+    "id": "Z",
+    "name": "Zásadní připomínka"
+   },
+   "description": "Připomínka od Úřad pro ochranu osobních údajů k Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony",
+   "reason": "",
+   "notes": "",
+   "attachments": [
+    {
+     "pid": "KORND42LBL82",
+     "name": "pr_KORND42L8G1V.docx",
+     "size": 73316,
+     "old_name": "UOOU-01156-24-6 připomínky ÚOOÚ.docx",
+     "type": {
+      "id": "pr",
+      "name": "Připomínka"
+     },
+     "date_modified": "2024-04-05T15:36:55Z",
+     "order": 1,
+     "size_str": "71 kB",
+     "uri": "https://www.odok.cz/portal/services/download/attachment/KORND42LBL82/"
+    }
+   ]
+  },
+  {
+   "title": "Zásadní připomínka od Generální inspekce bezpečnostních sborů k 'Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony'",
+   "pid": "ALBSD42H5E6N",
+   "identifier": {
+    "id_no": "",
+    "id_no_ext": "GI-1725-1/ČJ-2024-840113-A",
+    "pid": "ALBSD42H5E6N",
+    "parent_pid": "KORND34KYGTD"
+   },
+   "metadata": {
+    "date_created": "2024-04-05T12:53:26Z",
+    "date_modified": "2024-04-05T12:53:58Z"
+   },
+   "date_authorized": "2024-04-05T12:53:58Z",
+   "author": {
+    "organization": {
+     "id": "GIBS",
+     "name": "Generální inspekce bezpečnostních sborů"
+    }
+   },
+   "review_type": {
+    "id": "Z",
+    "name": "Zásadní připomínka"
+   },
+   "description": "Připomínka od Generální inspekce bezpečnostních sborů k Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony",
+   "reason": "",
+   "notes": "",
+   "attachments": [
+    {
+     "pid": "ALBSD42H5ROB",
+     "name": "pd_ALBSD42H5E6N.pdf",
+     "size": 325277,
+     "old_name": "PD_připomínky GIBS k návrhu zákona_sig.pdf",
+     "type": {
+      "id": "pd",
+      "name": "Průvodní dopis"
+     },
+     "date_modified": "2024-04-05T12:53:58Z",
+     "order": 1,
+     "size_str": "317 kB",
+     "uri": "https://www.odok.cz/portal/services/download/attachment/ALBSD42H5ROB/"
+    },
+    {
+     "pid": "ALBSD42H5SET",
+     "name": "pr_ALBSD42H5E6N.docx",
+     "size": 24617,
+     "old_name": "připomínky_GIBS_final.docx",
+     "type": {
+      "id": "pr",
+      "name": "Připomínka"
+     },
+     "date_modified": "2024-04-05T12:53:58Z",
+     "order": 2,
+     "size_str": "24 kB",
+     "uri": "https://www.odok.cz/portal/services/download/attachment/ALBSD42H5SET/"
+    }
+   ]
+  }
+ ]
+}

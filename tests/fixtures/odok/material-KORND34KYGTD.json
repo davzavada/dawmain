@@ -1,0 +1,263 @@
+{
+ "title": "Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony",
+ "pid": "KORND34KYGTD",
+ "identifier": {
+  "id_no": "518/24",
+  "id_no_ext": "MV- 32819/OBP-2024 ",
+  "pid": "KORND34KYGTD",
+  "parent_pid": "KORND34KYGTD"
+ },
+ "metadata": {
+  "date_created": "2024-03-06T15:19:08Z",
+  "date_modified": "2025-02-20T13:30:05Z"
+ },
+ "date_authorized": "2024-03-06T15:25:29Z",
+ "author": {
+  "organization": {
+   "id": "MV",
+   "name": "Ministerstvo vnitra"
+  }
+ },
+ "review_process": {
+  "date_finish": "2024-04-05T21:59:59Z",
+  "email_for_reviews": "",
+  "reviewers": [
+   {
+    "name": "Ministerstvo dopravy",
+    "id": "MD"
+   },
+   {
+    "name": "Ministerstvo financí",
+    "id": "MF"
+   },
+   {
+    "name": "Ministerstvo kultury",
+    "id": "MK"
+   }
+  ]
+ },
+ "status": {
+  "id": "CE",
+  "name": "CE – zaevidováno v PSP"
+ },
+ "type": {
+  "id": "NZ",
+  "name": "Návrh zákona"
+ },
+ "description": "Navrhovaná právní úprava je výlučně transpoziční a transponuje požadavky směrnice 2023/977 o výměně informací mezi donucovacími orgány a za tím účelem mění zákony o Policii ČR, Celní správě, Generální inspekci bezpečnostních sborů, Vojenské policii a Vězeňské službě. Obsahem návrhu zákona je rovněž novela zákona o zpracování osobních údajů, jejímž účelem je adaptace právního řádu na pravidla nařízení Evropského parlamentu a Rady (EU) 2024/… ze dne … 2024, kterým se stanoví harmonizovaná pravidla pro umělou inteligenci (nařízení ještě nebylo oficiálně vyhlášeno ve Věstníku EU). Cílem je stanovit vnitrostátní pravidla nezbytná k tomu, aby bylo možné využívat výjimku ze zákazu vzdálené neodkladné biometrické identifikace fyzických osob ve veřejném prostoru.",
+ "reason": "Transpozice Směrnice Evropského parlamentu a Rady (EU) 2023/977 ze dne 10. května 2023 o výměně informací mezi donucovacími orgány členských států a o zrušení rámcového rozhodnutí Rady 2006/960/SVV.",
+ "notes": "",
+ "attachments": [
+  {
+   "size_str": "40 kB",
+   "size": 41930,
+   "date_modified": "2024-09-25T14:37:07Z",
+   "old_name": "Průvodní dopis.docx",
+   "name": "pd_KORND9FJCDTR.docx",
+   "pid": "KORND9FK686N",
+   "type": {
+    "name": "Průvodní dopis",
+    "id": "pd"
+   },
+   "order": 1,
+   "uri": "https://www.odok.cz/portal/services/download/attachment/KORND9FK686N/"
+  },
+  {
+   "size_str": "12 kB",
+   "size": 12756,
+   "date_modified": "2024-09-25T14:37:07Z",
+   "old_name": "obálka.docx",
+   "name": "ob_KORND9FJCDTR.docx",
+   "pid": "KORND9FK6APE",
+   "type": {
+    "name": "Obálka",
+    "id": "ob"
+   },
+   "order": 2,
+   "uri": "https://www.odok.cz/portal/services/download/attachment/KORND9FK6APE/"
+  },
+  {
+   "size_str": "151 kB",
+   "size": 155310,
+   "date_modified": "2024-09-25T14:37:07Z",
+   "old_name": "vládní návrh zákona_001.docx",
+   "name": "ma_KORND9FJCDTR.docx",
+   "pid": "KORND9FK6CBV",
+   "type": {
+    "name": "Materiál",
+    "id": "ma"
+   },
+   "order": 3,
+   "uri": "https://www.odok.cz/portal/services/download/attachment/KORND9FK6CBV/"
+  },
+  {
+   "size_str": "134 kB",
+   "size": 137573,
+   "date_modified": "2024-09-25T14:37:07Z",
+   "old_name": "rozdilova tabulka.docx",
+   "name": "rt_KORND9FJCDTR.docx",
+   "pid": "KORND9FK6EW7",
+   "type": {
+    "name": "Rozdílová tabulka",
+    "id": "rt"
+   },
+   "order": 4,
+   "uri": "https://www.odok.cz/portal/services/download/attachment/KORND9FK6EW7/"
+  },
+  {
+   "size_str": "297 kB",
+   "size": 304640,
+   "date_modified": "2024-09-27T11:57:19Z",
+   "old_name": "pz_KORND9FJCDTR (2).doc",
+   "name": "pz_KORND9HFWC46.doc",
+   "pid": "KORND9HG2CBE",
+   "type": {
+    "name": "Platné znění s vyznačením navrhovaných změn a doplnění",
+    "id": "pz"
+   },
+   "order": 5,
+   "uri": "https://www.odok.cz/portal/services/download/attachment/KORND9HG2CBE/"
+  }
+ ],
+ "keywords": [
+  "bezpečnostní politika",
+  "členství České republiky v Evropské unii",
+  "Evropská unie",
+  "informace a zpracování informací",
+  "kriminalita",
+  "mezinárodní spolupráce",
+  "osobní údaje",
+  "policie"
+ ],
+ "law_areas": [
+  "Správní právo/Bezpečnostní a záchranné sbory",
+  "Správní právo/Informace, osobní údaje, utajované skutečnosti"
+ ],
+ "government_program": {
+  "date": "2024-09-18T10:00:00Z",
+  "id": ""
+ },
+ "law_process_continuation": "PSP",
+ "psp": {
+  "period": "9",
+  "id": "807"
+ },
+ "statements_list": [
+  {
+   "title": "Stanovisko LRV od Úřad vlády ČR - Ministr a předseda Legislativní rady vlády (KML) k 'Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony'",
+   "pid": "ALBSD8Z7R2XN",
+   "identifier": {
+    "id_no": "",
+    "id_no_ext": "518/24",
+    "pid": "ALBSD8Z7R2XN",
+    "parent_pid": "KORND34KYGTD"
+   },
+   "metadata": {
+    "date_created": "2024-09-11T04:52:49Z",
+    "date_modified": "2024-09-11T04:55:17Z"
+   },
+   "date_authorized": "2024-09-11T04:55:17Z",
+   "author": {
+    "organization": {
+     "id": "KML",
+     "name": "Úřad vlády ČR - Ministr a předseda Legislativní rady vlády"
+    }
+   },
+   "statement_type": {
+    "id": "",
+    "name": "Iveta Hladikova"
+   },
+   "description": "Stanovisko od Úřad vlády ČR - Ministr a předseda Legislativní rady vlády (KML) k Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony",
+   "notes": "",
+   "attachments": [
+    {
+     "pid": "ALBSD8Z7SK71",
+     "name": "st_ALBSD8Z7R2XN_01.pdf",
+     "size": 482817,
+     "old_name": "518_24_ELP_sta_pLRV_FINAL.pdf",
+     "type": {
+      "id": "st",
+      "name": "Stanovisko"
+     },
+     "date_modified": "2024-09-11T04:55:17Z",
+     "order": 1,
+     "size_str": "471 kB",
+     "uri": "https://www.odok.cz/portal/services/download/attachment/ALBSD8Z7SK71/"
+    },
+    {
+     "pid": "ALBSD8Z7SLXW",
+     "name": "st_ALBSD8Z7R2XN_02.docx",
+     "size": 34962,
+     "old_name": "518_24_sta_pLRV_FINAL.docx",
+     "type": {
+      "id": "st",
+      "name": "Stanovisko"
+     },
+     "date_modified": "2024-09-11T04:55:17Z",
+     "order": 2,
+     "size_str": "34 kB",
+     "uri": "https://www.odok.cz/portal/services/download/attachment/ALBSD8Z7SLXW/"
+    },
+    {
+     "pid": "ALBSD8Z7SMOL",
+     "name": "stp_ALBSD8Z7R2XN.docx",
+     "size": 91300,
+     "old_name": "518_24_pril_FINAL.docx",
+     "type": {
+      "id": "stp",
+      "name": "Příloha stanoviska LRV"
+     },
+     "date_modified": "2024-09-11T04:55:17Z",
+     "order": 3,
+     "size_str": "89 kB",
+     "uri": "https://www.odok.cz/portal/services/download/attachment/ALBSD8Z7SMOL/"
+    }
+   ]
+  }
+ ],
+ "resolutions_list": [
+  {
+   "identifier": {
+    "id_no": "628",
+    "pid": "UVLNAKXBL1T5",
+    "agenda_pid": "IHOAD92CC7QT",
+    "resolution_no": "628",
+    "meeting_date_year": 2024
+   },
+   "request": {
+    "title": "Návrh zákona, kterým se mění zákon č. 273/2008 Sb., o Policii České republiky, ve znění pozdějších předpisů, a některé další zákony",
+    "id_no": "518/24",
+    "pid": "KORND34KYGTD",
+    "leg_request": true
+   },
+   "attachments": [
+    {
+     "pid": "NANAD9AC9M4D",
+     "name": "uv240918.0628.doc",
+     "size": 191488,
+     "type": {
+      "id": "uv"
+     },
+     "date_modified": "2024-09-19T00:00:00Z",
+     "order": 1,
+     "size_str": "187 kB",
+     "uri": "https://www.odok.cz/portal/services/download/attachment/NANAD9AC9M4D/"
+    },
+    {
+     "pid": "NANAD9AC9LKR",
+     "name": "uv240918.0628.pdf",
+     "size": 120835,
+     "type": {
+      "id": "uv"
+     },
+     "date_modified": "2024-09-20T00:00:00Z",
+     "order": 1,
+     "size_str": "118 kB",
+     "uri": "https://www.odok.cz/portal/services/download/attachment/NANAD9AC9LKR/"
+    }
+   ],
+   "date_meeting": "2024-09-18",
+   "meeting_date_year": 2024
+  }
+ ]
+}

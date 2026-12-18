@@ -11,6 +11,7 @@ import { inflateRawSync } from "node:zlib";
  *                pozměňovací návrhy, zákon ze Senátu …)
  *   hist         every step of every tisk's process; zaver_sb_cislo is the
  *                Sbírka number it was published under
+ *   tisk_eklep   the government material (eKLEP / ODok pid) a tisk came from
  *   druh_tisku, stavy, typ_stavu, typ_zakon, vysledek   their code lists
  *
  * The tables also list the tisky of the Federal Assembly and the Czech
@@ -143,6 +144,8 @@ export interface PartRow {
 export interface PspCatalogue {
   tisky: TiskRow[];
   parts: PartRow[];
+  /** tisk_eklep: the ODok material (pid) of a tisk — the government's bills, treaties and reports. */
+  eklep: Array<{ pid: string; tiskId: number }>;
 }
 
 /** The proposer of a bill the way the listing names its kind ("Poslanecký návrh zákona"). Pure. */
@@ -250,7 +253,14 @@ export function readCatalogue(files: Map<string, Uint8Array>): PspCatalogue {
       });
     }
   }
-  return onePerNumber(tisky, parts);
+  // tisk_eklep: pid | č. j. | year | ? | id_tisk | ? (no documentation; the pid and id_tisk agree with ODok's own psp field, 12/2026).
+  const eklepRows = files.has("tisk_eklep.unl") ? table("tisk_eklep") : [];
+  const eklep = eklepRows.flatMap((r) => {
+    const pid = str(r[0]);
+    const tiskId = int(r[4]);
+    return pid && tiskId !== null ? [{ pid, tiskId }] : [];
+  });
+  return onePerNumber(tisky, parts, eklep);
 }
 
 /**
@@ -260,7 +270,7 @@ export function readCatalogue(files: Map<string, Uint8Array>): PspCatalogue {
  * (historie.sqw?o=&t=). The row entered last stands for the number; the
  * Sbírka numbers and the following tisky of the others are kept with it. Pure.
  */
-function onePerNumber(tisky: TiskRow[], parts: PartRow[]): PspCatalogue {
+function onePerNumber(tisky: TiskRow[], parts: PartRow[], eklep: PspCatalogue["eklep"]): PspCatalogue {
   const byNumber = new Map<string, TiskRow[]>();
   for (const t of tisky) {
     const key = `${t.period}/${t.number}`;
@@ -296,5 +306,12 @@ function onePerNumber(tisky: TiskRow[], parts: PartRow[]): PspCatalogue {
     seen.add(key);
     keptParts.push({ ...p, tiskId });
   }
-  return { tisky: kept, parts: keptParts };
+  // A material's link to a tisk kept (or to the one standing for it); one link a pid.
+  const keptIds = new Set(kept.map((t) => t.id));
+  const links = new Map<string, number>();
+  for (const e of eklep) {
+    const tiskId = standsFor.get(e.tiskId) ?? e.tiskId;
+    if (keptIds.has(tiskId) && !links.has(e.pid)) links.set(e.pid, tiskId);
+  }
+  return { tisky: kept, parts: keptParts, eklep: [...links].map(([pid, tiskId]) => ({ pid, tiskId })) };
 }

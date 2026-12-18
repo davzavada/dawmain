@@ -240,6 +240,36 @@ Migrace `0031_psp.sql`, kód `src/mirror/psp`.
   dat, ne z výpisu webu. Stav tisku je k poslední noci.
 - Stav: `/v1/status` vrací `psp` (počty a poslední běh).
 
+### Vládní materiály z ODok / eKLEP (`odok_*`)
+
+Katalog legislativních materiálů vlády od roku 2007: návrhy zákonů,
+nařízení vlády, vyhlášek a věcných záměrů z ministerstev a stanoviska vlády
+k poslaneckým a senátním návrhům. Zdroj jsou otevřená data Úřadu vlády
+(https://odok.gov.cz/portal/katalog/stranky/opendata/, jeden JSON za rok
+`requests_YYYY.json`, rok poslední změny záznamu). Migrace `0032_odok.sql`,
+kód `src/mirror/odok`.
+
+- Ukládá se jen katalog (`odok_material`, `odok_run`): typ, stav,
+  předkladatel, č. j., připomínkové řízení, důvod, klíčová slova, přílohy
+  poslední verze a předpisy, které název mění (`amends`). Verze, připomínky a
+  soubory se neukládají. Nástroj `odok_get_material` je čte z portálu živě,
+  po jednom materiálu, na dotaz uživatele. Portál má v robots.txt
+  `Disallow: /`, a proto se neprochází.
+- Materiál, změněný později, zůstává ve starším ročním souboru i se starým
+  stavem (171 z 8 763, 12/2026). Platí záznam s nejnovějším
+  `date_modified`. Soubor 2018 má záznamy obalené jako `_source`.
+- Vazba na sněmovní tisk: pole `psp` záznamu (číslo a období), nebo tabulka
+  Sněmovny `tisk_eklep` z `tisky.zip` (`psp_eklep`, plní `psp sync`). Kde jsou
+  obě, shodují se (978 z 978). `tisk_eklep` doplňuje i vládní návrhy, kterým
+  ODok číslo tisku ještě nedal. Podle názvu se nepáruje.
+- Ručně: `npx tsx scripts/mirror.ts odok sync [--all]`, `odok status`. První
+  běh (prázdná tabulka) čte všechny roky, další jen letošní a loňský soubor.
+- `mirror-odok.timer` → `mirror-odok.service` denně v 0:50, dva požadavky.
+- API zrcadla: `/v1/odok/search?q=&type=&author=&status=&act=&open=&from=&to=`,
+  `/v1/odok/materials/:pid`, `/v1/odok/tisk?period=&number=` (vládní fáze
+  tisku pro `psp_get_tisk`).
+- Stav: `/v1/status` vrací `odok` (počty, napojené na tisk, poslední běh).
+
 ### Databáze `files` (Vlastní zdroje)
 
 Od přepnutí 16. 11. 2026 produkční databáze Vlastních souborů (dřív Neon;
