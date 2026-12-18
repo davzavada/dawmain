@@ -1,0 +1,12 @@
+# Daily 00:50 local time (the container runs Europe/Prague), before the psp.cz
+# sync at 01:10; the run takes a minute.
+[Unit]
+Description=Dawmain mirror nightly ODok catalogue sync, 00:50
+
+[Timer]
+OnCalendar=*-*-* 00:50:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

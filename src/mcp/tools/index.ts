@@ -14,6 +14,7 @@ import { registerGuidance } from "./guidance";
 import { registerCuria } from "./curia";
 import { registerEurlex } from "./eurlex";
 import { registerPsp } from "./psp";
+import { registerOdok } from "./odok";
 import { registerSkPredpisy } from "./sk-predpisy";
 import { registerSkLp } from "./sk-lp";
 import { registerSkJudikatura } from "./sk-judikatura";
@@ -71,6 +72,8 @@ const registrars: Array<(server: McpServer) => void> = [
   registerCuria,
   registerEurlex,
   registerPsp,
+  // ODok / eKLEP (Úřad vlády): the government's stage of a bill — catalogue in the mirror, versions and files live.
+  registerOdok,
   // Slovensko (slov-lex.sk): předpisy, legislativní proces, judikatura — docs/research/slovlex.md.
   registerSkPredpisy,
   registerSkLp,
@@ -191,7 +194,7 @@ async function routed(name: string, handler: ToolHandler, args: unknown[]): Prom
 }
 
 /**
- * The e-Sbírka and psp.cz tools read the Dawmain database's copy first, read
+ * The e-Sbírka, psp.cz and ODok tools read the Dawmain database's copy first, read
  * by read (src/sources/esbirka.ts, src/sources/psp.ts): the live source
  * answers only what the copy does not hold, or everything while it does not
  * answer. Why it was asked heads the answer, as for the courts.
@@ -199,6 +202,7 @@ async function routed(name: string, handler: ToolHandler, args: unknown[]): Prom
 const READ_BY_READ: ReadonlyArray<[prefix: string, live: string]> = [
   ["esbirka_", "e-Sbírka"],
   ["psp_", "psp.cz"],
+  ["odok_", "the ODok portal"],
 ];
 
 async function readByReadRouted(name: string, handler: ToolHandler, args: unknown[], live: string): Promise<ToolResult> {

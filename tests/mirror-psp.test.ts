@@ -211,7 +211,8 @@ describe("the psp_* tools over the mirror", () => {
     expect(result.content[0].text).toMatch(/^Sněmovní tisk 50 — Novela z\. o důchodovém pojištění/);
     expect(result.content[0].text).toContain("Stanovisko vlády rozesláno poslancům 17. 2. 2026 jako tisk 50/1 (nesouhlas).");
     expect(route.fallbacks).toEqual([]);
-    expect(fetched.every((url) => url.startsWith("http://mirror.test/v1/psp/"))).toBe(true);
+    // The history from the copy of psp.cz, the government's stage from the ODok catalogue beside it.
+    expect(fetched.every((url) => url.startsWith("http://mirror.test/v1/psp/") || url.startsWith("http://mirror.test/v1/odok/tisk?"))).toBe(true);
   });
 
   it("psp_get_text reads the part's page and its file from the mirror, and a PDF by its page windows", async () => {

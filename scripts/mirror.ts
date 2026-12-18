@@ -40,6 +40,9 @@
  *                                                   sněmovní tisky (src/mirror/psp): the open data, then the pages and files
  *                                                   of tisky new or changed (NODE_OPTIONS=--conditions=react-server)
  *   npx tsx scripts/mirror.ts psp status
+ *   npx tsx scripts/mirror.ts odok sync [--all]     ODok / eKLEP materials of the government (src/mirror/odok): the yearly
+ *                                                   open-data files, this year's and the last one's (--all: from 2007)
+ *   npx tsx scripts/mirror.ts odok status
  *   npx tsx scripts/mirror.ts status                per-source counts, last run, queue
  *   npx tsx scripts/mirror.ts api                   HTTP API on MIRROR_API_HOST:MIRROR_API_PORT (MIRROR_API_WORKERS processes, default 1)
  *                                                   (default 127.0.0.1:8080), token MIRROR_API_TOKEN
@@ -77,6 +80,7 @@ import { formatStatus, mirrorStatus } from "../src/mirror/status";
 import { runGuidance } from "../src/mirror/guidance/cli";
 import { runEsbirka } from "../src/mirror/esbirka/cli";
 import { runPsp } from "../src/mirror/psp/cli";
+import { runOdok } from "../src/mirror/odok/cli";
 import { serve } from "@hono/node-server";
 import { createMirrorApi } from "../src/mirror/api/server";
 import { apiWorkerCount, runApiWorkers } from "../src/mirror/api/workers";
@@ -479,6 +483,7 @@ async function main(argv: string[]): Promise<number> {
     if (command === "guidance") return await runGuidance(args);
     if (command === "esbirka") return await runEsbirka(args);
     if (command === "psp") return await runPsp(args);
+    if (command === "odok") return await runOdok(args);
     if (command === "acts" && args[0] === "import") return await runActsImport(args.slice(1));
     if (command === "status") {
       await runStatus();
@@ -487,7 +492,7 @@ async function main(argv: string[]): Promise<number> {
   } finally {
     await closeMirrorPools();
   }
-  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | judges [--source …] [--limit N] [--pending] | outcomes [--source …] [--limit N] | contested [--source …] [--limit N] | raw --source us|ns|nss|justice [--limit N] | nss-case-numbers | sync [--source …] [--days N] | guidance sync|status | esbirka sync|status|reindex | psp sync|status | acts import | status | api");
+  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | judges [--source …] [--limit N] [--pending] | outcomes [--source …] [--limit N] | contested [--source …] [--limit N] | raw --source us|ns|nss|justice [--limit N] | nss-case-numbers | sync [--source …] [--days N] | guidance sync|status | esbirka sync|status|reindex | psp sync|status | odok sync|status | acts import | status | api");
   return 2;
 }
 

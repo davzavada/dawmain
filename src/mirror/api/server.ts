@@ -34,6 +34,8 @@ import { esbirkaDetail, esbirkaFragments, esbirkaHistory, searchEsbirka, type Es
 import { esbirkaStatus } from "../esbirka/store";
 import { pspDocument, pspPage, searchPspMirror } from "./psp";
 import { pspStatus } from "../psp/store";
+import { getOdokMaterial, odokForTisk, searchOdok } from "./odok";
+import { odokStatus } from "../odok/store";
 import {
   ACT_GROUPS,
   ACTS_MAX_LIMIT,
@@ -78,6 +80,8 @@ import {
  *                                                   — each in the JSON shape of e-Sbírka's own REST API
  *   GET /v1/psp/page?url=   GET /v1/psp/documents/:idd?from=&to=   GET /v1/psp/search?period=&q=&number=&part=&act=&types=&pending=1&needed=
  *                                                   sněmovní tisky as src/sources/psp.ts reads psp.cz (./psp.ts)
+ *   GET /v1/odok/search?q=&type=&author=&status=&act=&open=&from=&to=&limit=&offset=   GET /v1/odok/materials/:pid
+ *   GET /v1/odok/tisk?period=&number=                materials of the government (ODok / eKLEP catalogue, ./odok.ts)
  *   GET /v1/status                                  cached: answers with the last count (asOf), recounts after 5 min
  *
  * Every route needs `Authorization: Bearer <MIRROR_API_TOKEN>`. Queries run
@@ -306,6 +310,9 @@ export function createMirrorApi(options: {
   app.use("/v1/psp/page", timeout(READ_DEADLINE_MS, late));
   app.use("/v1/psp/documents/*", timeout(READ_DEADLINE_MS, late));
   app.use("/v1/psp/search", timeout(SEARCH_DEADLINE_MS, late));
+  app.use("/v1/odok/search", timeout(SEARCH_DEADLINE_MS, late));
+  app.use("/v1/odok/materials/*", timeout(READ_DEADLINE_MS, late));
+  app.use("/v1/odok/tisk", timeout(READ_DEADLINE_MS, late));
 
   app.onError(async (error, c) => {
     if (error instanceof BadRequest || error instanceof UnsupportedSearch)
@@ -812,6 +819,50 @@ export function createMirrorApi(options: {
     return c.json(await slow(db, (conn) => searchPspMirror(conn, input), SEARCH_TIMEOUT_MS, SEARCH_WORK_MEM));
   });
 
+  // ── Government materials (ODok / eKLEP catalogue, ./odok.ts) ──
+  app.get("/v1/odok/search", async (c) => {
+    const q = c.req.query();
+    const list = (name: string) => (q[name] ?? "").split(",").map((v) => v.trim().toUpperCase()).filter((v) => /^[A-Z0-9]{1,8}$/.test(v));
+    const date = (name: string) => {
+      const v = q[name];
+      if (!v) return undefined;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || !Number.isFinite(Date.parse(v))) throw new BadRequest(`${name} must be YYYY-MM-DD`);
+      return v;
+    };
+    const int = (name: string, min: number, max: number, fallback: number) => {
+      if (!q[name]) return fallback;
+      const value = Number(q[name]);
+      if (!(Number.isInteger(value) && value >= min && value <= max)) throw new BadRequest(`${name} must be ${min}–${max}`);
+      return value;
+    };
+    if ((q.q ?? "").length > 300 || (q.author ?? "").length > 120 || (q.act ?? "").length > 40) throw new BadRequest("q, author or act is too long");
+    const input = {
+      query: q.q || undefined,
+      types: list("type"),
+      statuses: list("status"),
+      author: q.author || undefined,
+      act: q.act || undefined,
+      openOn: date("open"),
+      from: date("from"),
+      to: date("to"),
+      limit: int("limit", 1, 50, 10),
+      offset: int("offset", 0, 10_000, 0),
+    };
+    return c.json(await slow(db, (conn) => searchOdok(conn, input), SEARCH_TIMEOUT_MS, SEARCH_WORK_MEM));
+  });
+  app.get("/v1/odok/materials/:pid", async (c) => {
+    const pid = c.req.param("pid");
+    if (!/^[A-Z0-9]{8,20}$/.test(pid)) throw new BadRequest("pid must be an ODok identifier like KORND34KYGTD");
+    const material = await getOdokMaterial(db, pid);
+    return material ? c.json(material) : c.json({ error: "not found" }, 404);
+  });
+  app.get("/v1/odok/tisk", async (c) => {
+    const period = Number(c.req.query("period"));
+    const number = Number(c.req.query("number"));
+    if (!(Number.isInteger(period) && period >= 1 && period <= 99 && Number.isInteger(number) && number >= 1)) throw new BadRequest("period and number are required");
+    return c.json({ materials: await odokForTisk(db, period, number) });
+  });
+
   // The counts scan every decision (seconds on the full mirror): served from the last count.
   const status = stale(
     () =>
@@ -820,6 +871,7 @@ export function createMirrorApi(options: {
         guidance: await guidanceRunStatus(q, GUIDANCE_SOURCES),
         esbirka: await esbirkaStatus(q),
         psp: await pspStatus(q),
+        odok: await odokStatus(q),
       })),
     STATUS_TTL_MS,
     "status",

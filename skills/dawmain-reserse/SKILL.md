@@ -157,6 +157,7 @@ Names follow one pattern: `<zdroj>_search` finds, `<zdroj>_get_*` reads.
 | What became of a case — právní moc, appeals, hearings (infoSoud) | `infosoud_get_case {case_number, court}` — obecné soudy and the Nejvyšší soud |
 | CJEU | `sdeu_search` → `sdeu_get_document` (`language: "cs"` falls back to English, then French; the reply says which) |
 | Czech legislative history — důvodová zpráva, rozdílová tabulka, RIA, platné znění s vyznačením změn, usnesení výborů, the readings | `psp_search` (by the Sbírka number of the act — `act: "89/2012"`, across periods — or titles of sněmovní tisky, by `period` or `year`) → `psp_get_tisk {period, number}` (the process with dates + every document, each with its reading call) → `psp_get_text` (`part: 0` = the bill with its důvodová zpráva; `document_id` = an attached PDF/DOCX) |
+| Before the Chamber: připomínkové řízení, drafts (ODok) | `odok_search` → `odok_get_material {pid}` |
 | EU legislation | `eurlex_search` (titles/CELEX/ECLI only, NOT full text) → `eurlex_get_document` (`article: "6"` = that article only) |
 | EU legislative materials (travaux) | `eurlex_get_history {celex}` — the act's whole dossier: proposal + explanatory memorandum, impact assessments, EESC/CoR opinions, EP/Council positions; or `eurlex_search` with `types: ["proposal", "opinion", …]` |
 | Literature — monographs, commentaries, articles (doctrine; an admin switches UKAŽ on per account) | `doctrine_search` — UKAŽ (Univerzita Karlova, Primo: the UK catalogue + the Central Discovery Index) → `doctrine_get_record {id}` for the record in full: the whole abstract and table of contents |
@@ -337,8 +338,12 @@ the tool. It states the drafter's intent; it is not the law — read the provisi
 `esbirka_get_text` beside it and say when the enacted wording differs from the bill
 (the rozdílová tabulka and the usnesení výborů show where it changed).
 
-**Not covered:** the Senát (senat.cz) and the legislative process before the
-Chamber (eKLEP, připomínková řízení) — say so and point at senat.cz / odok.cz.
+**Before the Chamber (ODok / eKLEP).** `psp_get_tisk` names the bill's ODok
+materials (Vládní fáze). `odok_get_material {pid}` gives the record, `show: "versions"`
+the versions with their files (verze do připomínkového řízení, pro jednání vlády; RIA,
+vypořádání připomínek), `show: "comments"` who commented and how, `attachment` one
+file's text — read live, one material at a time, only as the question needs. Cite
+"materiál č. j. 518/24 (ODok)" with its link. **Not covered:** the Senát (senat.cz).
 
 ## Nejvyšší soud: pole a operátory
 
@@ -1030,11 +1035,11 @@ Precision has a time dimension — check it before you cite:
      true, types: ["bills"]}` (the act's short name, current period); for a bill that
      touches the provision, `psp_get_tisk` for its stage and `psp_get_text` on part 0
      with `find: "§ 2201"` for the proposed wording.
-  Report it under **Chystané změny**: tisk number with link, proposer, stage and its
+  3. *In preparation.* `odok_search {act: "89/2012"}` — the government's drafts.
+  Report it under **Chystané změny**: tisk number (or ODok č. j.) with link, proposer, stage and its
   date, what would change, the proposed date of effect. **A bill is not law** — never
   apply it to the facts or quote it as the wording; write "návrh" and say it may
-  change or fall. The search matches bill titles only, and the Senát and the stage
-  before the Chamber (eKLEP) are not covered — say so. Nothing found: one sentence
+  change or fall. The searches match titles, and the Senát is not covered — say so. Nothing found: one sentence
   with the date. Skip only for a pure lookup or a question wholly about the past.
 - **The break.** Case law decided under the previous wording (typically pre-2014 civil
   law) may still hold, but say which wording it was decided under.
@@ -1124,7 +1129,8 @@ Stopping the search never shortens the reading: what you cite, you have read who
    Then the reading check (Reading, above).
 6. **Check it is still good law — and whether it is about to change.** Section above:
    the wording that governed, the fate of the decisions, and the amendment on its way
-   (a future version in e-Sbírka, a pending bill in `psp_search` with `only_pending`).
+   (a future version in e-Sbírka, a pending bill in `psp_search` with `only_pending`,
+   a draft in `odok_search`).
 7. **Write the memo.**
 
 ## The memo
@@ -1152,7 +1158,7 @@ Leges, 2018, § 2913, m. č. 14, s. 1245 (vlastní dokument).
 No source list at the end — except **Další zdroje** below.
 
 **Chystané změny** — only when the check found one: the future wording with its date
-of effect, or the pending sněmovní tisk with link and stage — marked as a návrh.
+of effect, or the pending sněmovní tisk or ODok draft with link and stage — marked as a návrh.
 
 **Co chybí** — what you did not find, what is contested, what needs verifying, and what
 the search did not cover (a court that failed, a date window, a truncated list).

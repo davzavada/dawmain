@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Structure } from "@/src/mirror/structure";
 import type { GuidanceContents, GuidanceDoc, GuidancePartRead, GuidanceSearchResult, GuidanceSourceSummary } from "@/src/mirror/api/guidance";
+import type { OdokMaterial, OdokMaterialSummary } from "@/src/mirror/api/odok";
 import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 
@@ -719,6 +720,47 @@ export async function searchMirrorPsp(params: MirrorPspSearchParams): Promise<Mi
   if (params.types?.length) qs.set("types", params.types.join(","));
   if (params.onlyPending) qs.set("pending", "1");
   return getJson(`/v1/psp/search?${qs}`, MIRROR_SEARCH_TIMEOUT_MS);
+}
+
+// ── Government materials (ODok / eKLEP catalogue) — /v1/odok/* ─────
+
+export type { OdokMaterial, OdokMaterialSummary, OdokTiskLink } from "@/src/mirror/api/odok";
+
+export interface MirrorOdokSearchParams {
+  query?: string;
+  types?: string[];
+  statuses?: string[];
+  author?: string;
+  act?: string;
+  openOn?: string;
+  from?: string;
+  to?: string;
+  limit: number;
+  offset: number;
+}
+
+/** The catalogue searched; null when the mirror is not configured. */
+export async function searchMirrorOdok(params: MirrorOdokSearchParams): Promise<{ total: number; hits: OdokMaterialSummary[] } | null> {
+  const qs = new URLSearchParams({ limit: String(params.limit), offset: String(params.offset) });
+  if (params.query?.trim()) qs.set("q", params.query.trim());
+  if (params.types?.length) qs.set("type", params.types.join(","));
+  if (params.statuses?.length) qs.set("status", params.statuses.join(","));
+  if (params.author?.trim()) qs.set("author", params.author.trim());
+  if (params.act?.trim()) qs.set("act", params.act.trim());
+  if (params.openOn) qs.set("open", params.openOn);
+  if (params.from) qs.set("from", params.from);
+  if (params.to) qs.set("to", params.to);
+  return getJson(`/v1/odok/search?${qs}`, MIRROR_SEARCH_TIMEOUT_MS);
+}
+
+/** One material of the catalogue; null when the catalogue does not hold it. */
+export async function getMirrorOdokMaterial(pid: string): Promise<OdokMaterial | null> {
+  return getJson(`/v1/odok/materials/${encodeURIComponent(pid)}`, MIRROR_READ_TIMEOUT_MS);
+}
+
+/** The government materials of one sněmovní tisk. */
+export async function mirrorOdokForTisk(period: number, number: number): Promise<OdokMaterialSummary[]> {
+  return (await getJson<{ materials: OdokMaterialSummary[] }>(`/v1/odok/tisk?period=${period}&number=${number}`, MIRROR_READ_TIMEOUT_MS))?.materials ?? [];
 }
 
 export interface MirrorStatusJson {

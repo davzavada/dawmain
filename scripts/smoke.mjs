@@ -141,6 +141,8 @@ const EXPECTED_TOOLS = [
   "psp_search",
   "psp_get_tisk",
   "psp_get_text",
+  "odok_search",
+  "odok_get_material",
   // Slovensko (slov-lex.sk).
   "sk_predpis_search",
   "sk_predpis_get_act",

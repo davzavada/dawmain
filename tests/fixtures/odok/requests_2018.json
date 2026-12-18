@@ -1,0 +1,108 @@
+{
+ "requests": [
+  {
+   "_index": "odok-request",
+   "_id": "ALBSAU8D7MPB",
+   "_score": 1.0,
+   "_source": {
+    "title": "Návrhu zákona, kterým se mění některé zákony v souvislosti s přijetím zákona o znalcích, znaleckých kancelářích a znaleckých ústavech a zákona o soudních tlumočnících a soudních překladatelích",
+    "pid": "ALBSAU8D7MPB",
+    "identifier": {
+     "id_no": "1327/17",
+     "id_no_ext": "400/2014-LO-SP/156",
+     "pid": "ALBSAU8D7MPB",
+     "parent_pid": "ALBSAU8D7MPB"
+    },
+    "metadata": {
+     "date_created": "2017-12-20T09:32:10Z",
+     "date_modified": "2018-03-15T09:05:35Z"
+    },
+    "date_authorized": "2017-12-22T08:00:00Z",
+    "author": {
+     "organization": {
+      "id": "MSP",
+      "name": "Ministerstvo spravedlnosti"
+     }
+    },
+    "status": {
+     "id": "B",
+     "name": "B - signováno"
+    },
+    "type": {
+     "id": "NZ",
+     "name": "Návrh zákona"
+    },
+    "government_program": {
+     "id": "",
+     "date": "2018-01-17T11:00:00Z"
+    },
+    "law_process_continuation": "PSP",
+    "description": "Cílem návrhu zákona je především v návaznosti na zákon o znalcích a zákon o tlumočnících upravit i další související předpisy tak, aby nemohlo docházet k výkladovým nejasnostem a byla zachována vysoká míra právní jistoty. ",
+    "reason": "Návrh zákona, kterým se mění některé zákony v souvislosti s přijetím zákona o znalcích, znaleckých kancelářích a znaleckých ústavech a zákona o soudních tlumočnících a soudních překladatelích, je předkládán vládě opětovně v návaznosti na nedokončené projednávání v Poslanecké sněmovně v předchozím volebním období. ",
+    "notes": "",
+    "attachments": [
+     {
+      "pid": "KORNAVBERWZ4",
+      "name": "pd_KORNAVBBGTJU.doc",
+      "size": 44544,
+      "old_name": "Expedice_předsedovi_vlády_k_postoupení_PSP_ČR___Návrh_zákona__doprovodný.doc",
+      "type": {
+       "id": "pd",
+       "name": "Průvodní dopis"
+      },
+      "date_modified": "2018-01-24T10:52:36Z",
+      "order": 1,
+      "size_str": "43 kB"
+     },
+     {
+      "pid": "KORNAWUBNW2N",
+      "name": "ob_KORNAWUBDHFJ.doc",
+      "size": 24576,
+      "old_name": "Obalka_doprovodny.doc",
+      "type": {
+       "id": "ob",
+       "name": "Obálka"
+      },
+      "date_modified": "2018-03-14T08:14:14Z",
+      "order": 2,
+      "size_str": "24 kB"
+     },
+     {
+      "pid": "KORNAWNJZQZA",
+      "name": "ma_ALBSAWNEW5M2.doc",
+      "size": 196096,
+      "old_name": "Oprava tisk 74.doc",
+      "type": {
+       "id": "ma",
+       "name": "Materiál"
+      },
+      "date_modified": "2018-03-08T14:29:51Z",
+      "order": 3,
+      "size_str": "191 kB"
+     },
+     {
+      "pid": "KORNAWNJZSG3",
+      "name": "mp_ALBSAWNEW5M2.doc",
+      "size": 164864,
+      "old_name": "Platné znění s vyznačením navrhovaných změn_doprovodný.doc",
+      "type": {
+       "id": "mp",
+       "name": "Další příloha materiálu"
+      },
+      "date_modified": "2018-03-08T14:29:51Z",
+      "order": 4,
+      "size_str": "161 kB"
+     }
+    ],
+    "message_type": "REQUEST",
+    "keywords": [
+     "soudnictví"
+    ],
+    "law_areas": [
+     "Civilní právo procesní/Advokacie, znalci, tlumočníci, notáři",
+     "Trestní právo/Trestní právo procesní"
+    ]
+   }
+  }
+ ]
+}

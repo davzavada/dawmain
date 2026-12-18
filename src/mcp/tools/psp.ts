@@ -25,6 +25,8 @@ import { callDeadline } from "@/src/sources/shared/clock";
 import type { ExtractedDocument } from "@/src/sources/shared/documents";
 import { SourceError } from "@/src/sources/shared/errors";
 import { pageOrExcerpt, snippet } from "@/src/sources/shared/text";
+import { mirrorConfigured, mirrorOdokForTisk, type OdokMaterialSummary } from "@/src/sources/mirror";
+import { governmentStageLines } from "./odok";
 
 const fail = toolFailure(SOURCE);
 
@@ -99,8 +101,18 @@ export function pspSearchText(hits: PspHit[], result: Pick<PspSearchResult, "tot
   ].join("\n");
 }
 
+/** The government's materials of a tisk (ODok catalogue in the mirror); none when the mirror is absent or fails — the tisk is answered regardless. */
+async function governmentStage(period: number, number: number): Promise<OdokMaterialSummary[]> {
+  if (!mirrorConfigured()) return [];
+  try {
+    return await mirrorOdokForTisk(period, number);
+  } catch {
+    return [];
+  }
+}
+
 /** The text of a psp_get_tisk answer. Pure — unit-tested. */
-export function pspTiskText(tisk: PspTisk, body: string): string {
+export function pspTiskText(tisk: PspTisk, body: string, government: OdokMaterialSummary[] = []): string {
   const docs = documentLines(tisk.documents);
   return [
     `${tisk.title} (${periodLabel(tisk.period)})`,
@@ -114,6 +126,7 @@ export function pspTiskText(tisk: PspTisk, body: string): string {
       ? `Documents (${docs.length}) — part 0 is the bill with its důvodová zpráva (psp_get_text reads its file), further parts are stanoviska and usnesení; rozdílová tabulka, RIA and platné znění s vyznačením změn are files of the part (listed in its psp_get_text answer):\n${docs.join("\n")}`
       : "No document links on this page.",
     ...(tisk.amendedActsUrl ? [`Navržené změny předpisů (the acts this tisk amends): ${tisk.amendedActsUrl}`] : []),
+    ...governmentStageLines(government),
   ].join("\n");
 }
 
@@ -209,7 +222,7 @@ export function registerPsp(server: McpServer): void {
     {
       title: "Poslanecká sněmovna: a tisk's legislative history and documents",
       description:
-        "One sněmovní tisk from psp.cz: its title, the legislative process as the Chamber records it (předložení, 1.–3. čtení with dates, výbory and their usnesení, Senát, prezident, vyhlášení ve Sbírce zákonů) the legislative-process schema (which stage is current), the acts it amends, and every document linked — the tisk's parts (0 = the bill with its důvodová zpráva; stanovisko vlády, usnesení výborů and pozměňovací návrhy as further parts), committee resolutions and the Parlamentní institut opinion — each with the psp_get_text call that reads it. The files of a part (rozdílová tabulka, RIA, platné znění s vyznačením změn) are listed by psp_get_text on that part. Number and period come from psp_search (or from citations like 'sněmovní tisk 362/0, 6. volební období').",
+        "One sněmovní tisk from psp.cz: its title, the legislative process as the Chamber records it (předložení, 1.–3. čtení with dates, výbory and their usnesení, Senát, prezident, vyhlášení ve Sbírce zákonů) the legislative-process schema (which stage is current), the acts it amends, the government's stage before it (the ODok / eKLEP materials, each with the odok_get_material call that reads its versions, comments and files), and every document linked — the tisk's parts (0 = the bill with its důvodová zpráva; stanovisko vlády, usnesení výborů and pozměňovací návrhy as further parts), committee resolutions and the Parlamentní institut opinion — each with the psp_get_text call that reads it. The files of a part (rozdílová tabulka, RIA, platné znění s vyznačením změn) are listed by psp_get_text on that part. Number and period come from psp_search (or from citations like 'sněmovní tisk 362/0, 6. volební období').",
       inputSchema: z.object({
         period: periodSchema,
         number: z.number().int().min(1).describe("Číslo tisku (the 1234 of '1234/0')."),
@@ -236,12 +249,13 @@ export function registerPsp(server: McpServer): void {
           }),
         ),
         amended_acts_url: z.string().optional(),
+        government_materials: z.array(z.object({ pid: z.string(), type: z.string().nullable(), title: z.string(), status: z.string().nullable(), url: z.string() })).optional(),
       }),
       annotations: READ_ONLY,
     },
     async ({ period, number, page }) => {
       try {
-        const tisk = await getPspTisk(period, number);
+        const [tisk, government] = await Promise.all([getPspTisk(period, number), governmentStage(period, number)]);
         const paged = pageOrExcerpt(tisk.text, page);
         const output = {
           period: tisk.period,
@@ -255,9 +269,10 @@ export function registerPsp(server: McpServer): void {
           has_more: paged.has_more,
           documents: tisk.documents.map(({ documentId, ...doc }) => ({ ...doc, ...(documentId !== undefined ? { document_id: documentId } : {}) })),
           amended_acts_url: tisk.amendedActsUrl,
+          ...(government.length ? { government_materials: government.map((m) => ({ pid: m.pid, type: m.type, title: m.title, status: m.statusName ?? m.status, url: m.url })) } : {}),
         };
         return {
-          content: [{ type: "text", text: pspTiskText(tisk, `${paged.text}${continuationHint(paged)}`) }],
+          content: [{ type: "text", text: pspTiskText(tisk, `${paged.text}${continuationHint(paged)}`, government) }],
           structuredContent: output,
         };
       } catch (error) {

@@ -56,6 +56,8 @@ export const TOOL_STATUS: Readonly<Record<string, readonly [invoking: string, in
   psp_search: ["Hledám sněmovní tisky…", "Sněmovní tisky prohledány"],
   psp_get_tisk: ["Načítám sněmovní tisk a jeho projednávání…", "Načtení sněmovního tisku dokončeno"],
   psp_get_text: ["Čtu text sněmovního tisku…", "Čtení sněmovního tisku dokončeno"],
+  odok_search: ["Hledám vládní legislativní materiály v ODoku…", "ODok prohledán"],
+  odok_get_material: ["Načítám materiál z ODoku…", "Načtení materiálu z ODoku dokončeno"],
 
   sk_predpis_search: ["Hledám slovenský předpis na Slov-Lexu…", "Slov-Lex prohledán"],
   sk_predpis_get_act: ["Načítám slovenský předpis ze Slov-Lexu…", "Načtení slovenského předpisu dokončeno"],

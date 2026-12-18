@@ -1,0 +1,26 @@
+# Nightly copy of the ODok / eKLEP catalogue (src/mirror/odok), started by
+# mirror-odok.timer: the government's legislative materials from the yearly
+# open-data files of the Úřad vlády (requests_YYYY.json, a few MB each) —
+# this year's and the last one's; the first run reads every year from 2007.
+# Two requests a night. The portal itself is not crawled (its robots.txt
+# forbids it): versions, comments and files are read by the odok_* tools
+# one material at a time. Runs are recorded in odok_run.
+[Unit]
+Description=Dawmain mirror nightly ODok catalogue sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=mirror
+Group=mirror
+WorkingDirectory=/opt/dawmain
+EnvironmentFile=/etc/mirror/env
+Environment=NODE_ENV=production
+ExecStart=/opt/dawmain/node_modules/.bin/tsx scripts/mirror.ts odok sync
+TimeoutStartSec=30min
+TimeoutStopSec=2min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
