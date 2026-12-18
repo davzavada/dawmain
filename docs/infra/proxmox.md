@@ -199,6 +199,46 @@ Migrace `0030_esbirka.sql`, kód `src/mirror/esbirka`.
   pak účinné, pak častěji citované v judikatuře, pak novější.
 - Stav: `/v1/status` vrací `esbirka` (počty a poslední běh).
 
+### Sněmovní tisky z psp.cz (`psp_*`)
+
+Kopie sněmovních tisků všech volebních období (1993–dosud): katalog z
+otevřených dat Sněmovny (https://www.psp.cz/sqw/hp.sqw?k=1303, `tisky.zip`,
+asi 4 MB) a k tomu stránky a soubory, které čtou nástroje `psp_*`.
+Migrace `0031_psp.sql`, kód `src/mirror/psp`.
+
+- Otevřená data mají jen metadata a průběh projednávání (tabulky `tisky`,
+  `tisky_za`, `hist`, číselníky), texty ne. Ty se proto stahují ze stránek
+  `historie.sqw?o=&t=`, `tiskt.sqw?O=&CT=&CT1=` a souborů `orig2.sqw?idd=`
+  (u `.doc` jeho PDF verze `&pdf=1`), tempem `MIRROR_PSP_RPS` (výchozí
+  1 požadavek za sekundu).
+- Tabulky: `psp_tisk` (tisk, čísla Sbírky, značka změny `mark` a
+  `crawled_as`), `psp_part` (následné tisky 50/1…), `psp_page` (HTML
+  stránek tak, jak je psp.cz poslalo, i stav 404), `psp_doc` (soubor:
+  formát, počet stran, text, nebo důvod, proč nejde číst), `psp_doc_window`
+  (text PDF po 60 stranách), `psp_run`.
+- Rozsah (měřeno 2026-12-18 na vzorku 35 tisků): 11 353 tisků, asi
+  6 souborů a 9,5 požadavku na tisk, tedy asi 110 000 požadavků a 1–2 GB
+  textu. První načtení trvá několik nocí.
+- Ručně (s `NODE_OPTIONS=--conditions=react-server`, převodník PDF je
+  server-only): `npx tsx scripts/mirror.ts psp sync [--limit N]
+  [--minutes N] [--only 10/50,4/1110] [--cache DIR] [--accept-gone]`,
+  `psp status`. `--only` stáhne vybrané tisky na zkoušku.
+- `mirror-psp.timer` → `mirror-psp.service` denně v 1:10, nejvýš
+  290 minut (`--minutes`), další noc pokračuje. Stáhne tisky nové nebo se
+  změněnou značkou (změna řádku tisku, jeho následných tisků nebo průběhu
+  v otevřených datech); soubor podle `idd` se stahuje jen jednou. Tisky,
+  které z dat zmizí, smaže, ale ne víc než 5 % (pak `--accept-gone`).
+- API zrcadla: `/v1/psp/page?url=`, `/v1/psp/documents/:idd?from=&to=`
+  (nejvýš 60 stran, jiný rozsah se vyřízne podle značek ⟦s. N⟧),
+  `/v1/psp/search?period=&q=&number=&part=&act=&types=&pending=1&needed=`.
+  Nástroje `psp_*` čtou nejdřív zrcadlo a stránky parsují stejně jako ze
+  živého webu; psp.cz se ptají jen na to, co zrcadlo nemá (tisk od poslední
+  noci, nestažený soubor), a při výpadku, s poznámkou na začátku odpovědi.
+- Rozdíly proti živému webu: hledání filtruje název stejně (bez diakritiky,
+  podřetězec), ale buňky řádku (druh, stav, číslo Sb.) skládá z otevřených
+  dat, ne z výpisu webu. Stav tisku je k poslední noci.
+- Stav: `/v1/status` vrací `psp` (počty a poslední běh).
+
 ### Databáze `files` (Vlastní zdroje)
 
 Od přepnutí 16. 11. 2026 produkční databáze Vlastních souborů (dřív Neon;

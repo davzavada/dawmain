@@ -1,0 +1,254 @@
+import { createHash } from "node:crypto";
+import { inflateRawSync } from "node:zlib";
+
+/**
+ * The Chamber's open data on its tisky: https://www.psp.cz/eknih/cdrom/opendata/tisky.zip
+ * (documented at https://www.psp.cz/sqw/hp.sqw?k=1303), one ZIP of Informix
+ * UNL tables — Windows-1250 text, one row a line, fields ended by "|".
+ *
+ *   tisky        every tisk: id, druh, stav, číslo, název, předloženo …
+ *   tisky_za     the following tisky ("11/1" stanovisko vlády, usnesení výborů,
+ *                pozměňovací návrhy, zákon ze Senátu …)
+ *   hist         every step of every tisk's process; zaver_sb_cislo is the
+ *                Sbírka number it was published under
+ *   druh_tisku, stavy, typ_stavu, typ_zakon, vysledek   their code lists
+ *
+ * The tables also list the tisky of the Federal Assembly and the Czech
+ * National Council; only the Chamber's periods 1–10 are kept (its organs
+ * 165–174 in id_org_obd).
+ */
+
+export const PSP_OPENDATA_URL = "https://www.psp.cz/eknih/cdrom/opendata/tisky.zip";
+
+/** id_org_obd of the Chamber's periods: 165 = 1st (1993–1996) … 174 = 10th (2025–). */
+export const PERIOD_ORGANS: Readonly<Record<number, number>> = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [165 + i, i + 1]));
+
+// ---------- ZIP (no library: stored and deflated entries, read from the central directory) ----------
+
+/** The files of a ZIP archive by name. Pure. */
+export function unzip(zip: Uint8Array): Map<string, Uint8Array> {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  let end = -1;
+  for (let i = zip.length - 22; i >= Math.max(0, zip.length - 65_557); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      end = i;
+      break;
+    }
+  }
+  if (end < 0) throw new Error("not a ZIP archive (no end of central directory)");
+  const count = view.getUint16(end + 10, true);
+  let at = view.getUint32(end + 16, true);
+  const files = new Map<string, Uint8Array>();
+  for (let n = 0; n < count; n++) {
+    if (view.getUint32(at, true) !== 0x02014b50) throw new Error("broken ZIP central directory");
+    const method = view.getUint16(at + 10, true);
+    const compressed = view.getUint32(at + 20, true);
+    const nameLength = view.getUint16(at + 28, true);
+    const extraLength = view.getUint16(at + 30, true);
+    const commentLength = view.getUint16(at + 32, true);
+    const local = view.getUint32(at + 42, true);
+    const name = new TextDecoder().decode(zip.subarray(at + 46, at + 46 + nameLength));
+    const dataAt = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    const data = zip.subarray(dataAt, dataAt + compressed);
+    if (method === 0) files.set(name, data);
+    else if (method === 8) files.set(name, new Uint8Array(inflateRawSync(data)));
+    else throw new Error(`ZIP entry ${name}: compression method ${method} is not supported`);
+    at += 46 + nameLength + extraLength + commentLength;
+  }
+  return files;
+}
+
+// ---------- UNL ----------
+
+/** The rows of a UNL table: Windows-1250, "|" after every field, "\" escaping "|", "\" and a line break. Pure. */
+export function parseUnl(bytes: Uint8Array): string[][] {
+  const text = new TextDecoder("windows-1250").decode(bytes);
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\\" && i + 1 < text.length) {
+      field += text[++i];
+    } else if (ch === "|") {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n") {
+      if (row.length || field) rows.push(row);
+      row = [];
+      field = "";
+    } else if (ch !== "\r") {
+      field += ch;
+    }
+  }
+  if (row.length) rows.push(row);
+  return rows;
+}
+
+const int = (value: string | undefined): number | null => (value && /^-?\d+$/.test(value.trim()) ? Number(value.trim()) : null);
+const str = (value: string | undefined): string | null => (value?.trim() ? value.replace(/\s+/g, " ").trim() : null);
+
+/** "03.08.1995" or "1995-08-03 10:00" → "1995-08-03" (and the time when there is one). Pure. */
+export function unlDate(value: string | undefined): string | null {
+  const v = value?.trim();
+  if (!v) return null;
+  const cz = /^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}:\d{2}))?/.exec(v);
+  if (cz) return `${cz[3]}-${cz[2]}-${cz[1]}${cz[4] ? ` ${cz[4]}` : ""}`;
+  const iso = /^(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?/.exec(v);
+  return iso ? `${iso[1]}${iso[2] ? ` ${iso[2]}` : ""}` : null;
+}
+
+/** Lower case, without diacritics, one space between words: what the site's title filter compares. Pure. */
+export function foldTitle(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// ---------- the tables, read ----------
+
+export interface TiskRow {
+  id: number;
+  period: number;
+  number: number;
+  kind: number;
+  kindName: string | null;
+  title: string;
+  fullTitle: string | null;
+  submitted: string | null;
+  distributed: string | null;
+  stateId: number | null;
+  state: string | null;
+  done: boolean;
+  acts: string[];
+  meta: Record<string, unknown>;
+  mark: string;
+}
+
+export interface PartRow {
+  tiskId: number;
+  part: number;
+  suffix: string;
+  kind: number | null;
+  kindName: string | null;
+  title: string;
+  fullTitle: string | null;
+  distributed: string | null;
+  result: string | null;
+}
+
+export interface PspCatalogue {
+  tisky: TiskRow[];
+  parts: PartRow[];
+}
+
+/** The proposer of a bill the way the listing names its kind ("Poslanecký návrh zákona"). Pure. */
+function billKind(kind: number, proposer: number | null, fallback: string | null): string | null {
+  if (kind === 1) return "Vládní návrh zákona";
+  if (kind !== 2) return fallback;
+  if (proposer === 2 || proposer === 3) return "Poslanecký návrh zákona";
+  if (proposer === 4) return "Senátní návrh zákona";
+  if (proposer !== null && proposer >= 6) return "Návrh zákona zastupitelstva kraje";
+  return fallback;
+}
+
+/** "-1" → "Z", "-2" → "Z1", "-3" → "Z2"; cislo_za_post 1 → "a". Pure. */
+function partSuffix(cisloZa: number, post: number | null): { part: number; suffix: string } {
+  if (cisloZa < 0) return { part: 0, suffix: cisloZa === -1 ? "Z" : `Z${-cisloZa - 1}` };
+  return { part: cisloZa, suffix: post && post > 0 ? String.fromCharCode(96 + post) : "" };
+}
+
+/** Every tisk of the Chamber's periods 1–10 with its following tisky, read from tisky.zip's files. Pure. */
+export function readCatalogue(files: Map<string, Uint8Array>): PspCatalogue {
+  const table = (name: string) => {
+    const bytes = files.get(`${name}.unl`);
+    if (!bytes) throw new Error(`tisky.zip has no ${name}.unl`);
+    return parseUnl(bytes);
+  };
+  const kinds = new Map(table("druh_tisku").map((r) => [int(r[0]), str(r[2])]));
+  const stateTypes = new Map(table("typ_stavu").map((r) => [int(r[0]), str(r[1])]));
+  const states = new Map(table("stavy").map((r) => [int(r[0]), { type: int(r[1]), text: str(r[3]) }]));
+  const results = new Map(table("vysledek").map((r) => [int(r[0]), str(r[1])]));
+
+  const histByTisk = new Map<number, string[][]>();
+  for (const r of table("hist")) {
+    const id = int(r[1]);
+    if (id === null) continue;
+    const list = histByTisk.get(id) ?? [];
+    list.push(r);
+    histByTisk.set(id, list);
+  }
+  const partsByTisk = new Map<number, string[][]>();
+  for (const r of table("tisky_za")) {
+    const id = int(r[0]);
+    if (id === null) continue;
+    const list = partsByTisk.get(id) ?? [];
+    list.push(r);
+    partsByTisk.set(id, list);
+  }
+
+  const tisky: TiskRow[] = [];
+  const parts: PartRow[] = [];
+  for (const r of table("tisky")) {
+    const id = int(r[0]);
+    const period = PERIOD_ORGANS[int(r[7]) ?? -1];
+    const number = int(r[3]);
+    if (id === null || !period || number === null || number <= 0) continue;
+    const kind = int(r[1]) ?? 0;
+    const stateId = int(r[2]);
+    const state = stateId !== null ? states.get(stateId) : undefined;
+    const hist = (histByTisk.get(id) ?? []).sort((a, b) => (int(a[0]) ?? 0) - (int(b[0]) ?? 0));
+    const acts: string[] = [];
+    for (const h of hist) {
+      const sb = int(h[13]);
+      const year = (unlDate(h[11]) ?? unlDate(h[2]))?.slice(0, 4);
+      if (sb && year && !acts.includes(`${sb}/${year}`)) acts.push(`${sb}/${year}`);
+    }
+    const own = partsByTisk.get(id) ?? [];
+    const title = str(r[10]) ?? str(r[15]) ?? `Sněmovní tisk ${number}`;
+    tisky.push({
+      id,
+      period,
+      number,
+      kind,
+      kindName: billKind(kind, int(r[5]), kinds.get(kind) ?? null),
+      title,
+      fullTitle: str(r[15]),
+      submitted: unlDate(r[11])?.slice(0, 10) ?? null,
+      distributed: unlDate(r[21]) ?? unlDate(r[12]),
+      stateId,
+      state: (state?.type !== undefined && state.type !== null ? stateTypes.get(state.type) : null) ?? state?.text ?? null,
+      done: state?.type === 6,
+      acts,
+      meta: {
+        proposer: str(r[9]),
+        eu: int(r[20]) === 1 || [41, 45, 46, 47].includes(kind),
+        revoked: [1, 2].includes(int(r[23]) ?? 0),
+        ...(str(r[19]) ? { url: str(r[19]) } : {}),
+      },
+      mark: createHash("sha256")
+        .update(JSON.stringify([r, own, hist]))
+        .digest("hex")
+        .slice(0, 32),
+    });
+    for (const p of own) {
+      const { part, suffix } = partSuffix(int(p[1]) ?? 0, int(p[12]));
+      const kindZa = int(p[3]);
+      parts.push({
+        tiskId: id,
+        part,
+        suffix,
+        kind: kindZa,
+        kindName: kindZa !== null ? (kinds.get(kindZa) ?? null) : null,
+        title: str(p[4]) ?? str(p[5]) ?? `Sněmovní tisk ${number}/${part}`,
+        fullTitle: str(p[5]),
+        distributed: unlDate(p[14]) ?? unlDate(p[6]),
+        result: results.get(int(p[11])) ?? null,
+      });
+    }
+  }
+  return { tisky, parts };
+}

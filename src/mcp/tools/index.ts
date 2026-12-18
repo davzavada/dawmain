@@ -32,7 +32,7 @@ import { mirrorConfigured, withMirrorAccount } from "@/src/sources/mirror";
 import { callerFromCtx } from "../caller";
 import { MIRROR_TOOLS, type FallbackWhy, type MirrorAnswer } from "./mirror-route";
 import { mirrorOnlyRefusal, mirrorOnlySet } from "./decided";
-import { withEsbirkaRoute } from "@/src/sources/esbirka";
+import { withMirrorRoute } from "@/src/sources/shared/mirror-route";
 
 /**
  * Every tool the server exposes. To add one: create `./<name>.ts` exporting a
@@ -168,7 +168,8 @@ function mirrorAccountOf(ctx: unknown): string {
 }
 
 async function routed(name: string, handler: ToolHandler, args: unknown[]): Promise<ToolResult> {
-  if (name.startsWith("esbirka_") && mirrorConfigured()) return esbirkaRouted(name, handler, args);
+  const readByRead = READ_BY_READ.find(([prefix]) => name.startsWith(prefix));
+  if (readByRead && mirrorConfigured()) return readByReadRouted(name, handler, args, readByRead[1]);
   const viaMirror = MIRROR_TOOLS[name];
   // Filters only the mirror can answer: the live court would ignore them and answer unfiltered.
   const mirrorOnly = name in MIRROR_TOOLS ? mirrorOnlySet(args[0]) : [];
@@ -190,13 +191,18 @@ async function routed(name: string, handler: ToolHandler, args: unknown[]): Prom
 }
 
 /**
- * The e-Sbírka tools read the Dawmain database's copy of the Collection
- * first, read by read (src/sources/esbirka.ts): the API answers only what the
- * copy does not hold, or everything while it does not answer. Why it was
- * asked heads the answer, as for the courts.
+ * The e-Sbírka and psp.cz tools read the Dawmain database's copy first, read
+ * by read (src/sources/esbirka.ts, src/sources/psp.ts): the live source
+ * answers only what the copy does not hold, or everything while it does not
+ * answer. Why it was asked heads the answer, as for the courts.
  */
-async function esbirkaRouted(name: string, handler: ToolHandler, args: unknown[]): Promise<ToolResult> {
-  const { result, route } = await withEsbirkaRoute(() => handler(...args));
+const READ_BY_READ: ReadonlyArray<[prefix: string, live: string]> = [
+  ["esbirka_", "e-Sbírka"],
+  ["psp_", "psp.cz"],
+];
+
+async function readByReadRouted(name: string, handler: ToolHandler, args: unknown[], live: string): Promise<ToolResult> {
+  const { result, route } = await withMirrorRoute(() => handler(...args));
   if (!route.fallbacks.length) return result;
   const [first] = route.fallbacks;
   if (first.why === "missing") console.warn(`mirror miss ${name}: ${route.fallbacks.map((f) => f.reason).join("; ")}`);
@@ -204,7 +210,7 @@ async function esbirkaRouted(name: string, handler: ToolHandler, args: unknown[]
   const content = Array.isArray(result.content) ? (result.content as Array<{ type: string; text?: string }>) : [];
   return {
     ...result,
-    content: [{ type: "text", text: liveNote({ fallback, why: first.why }, result.isError === true, "e-Sbírka") }, ...content],
+    content: [{ type: "text", text: liveNote({ fallback, why: first.why }, result.isError === true, live) }, ...content],
   };
 }
 
