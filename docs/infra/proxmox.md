@@ -195,6 +195,10 @@ Migrace `0030_esbirka.sql`, kód `src/mirror/esbirka`.
   `esbirka_*` čtou obojí stejně. Čtou nejdřív zrcadlo; živé API se ptají jen
   na to, co zrcadlo nemá (nové znění, nenačtený text), na hledání s
   předmětným datem a při výpadku, s poznámkou na začátku odpovědi.
+  Citace (`uplnaCitace`, `uplnaCitaceSNovelami`) zrcadlo nemá: e-Sbírka v
+  nich uvádí vydavatele z číselníku, který v otevřených datech není
+  („Zákon České národní rady č. 25/1993 Sb.“). `esbirka_get_act` je proto
+  bere jedním voláním živého API, a když API neodpoví, citaci vynechá.
   Hledání řadí jinak než e-Sbírka: nejdřív předpis, který dotaz pojmenovává,
   pak účinné, pak častěji citované v judikatuře, pak novější.
 - Stav: `/v1/status` vrací `esbirka` (počty a poslední běh).

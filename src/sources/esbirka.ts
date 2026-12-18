@@ -85,7 +85,8 @@ function parseJsonBody(raw: string): Record<string, unknown> | null {
  * since the last night, a version whose text is not loaded — for a search by
  * date (predmetneDatumOd/Do, which the copy does not answer) and when the
  * copy does not answer at all. Each such reason is noted for the tool call
- * (src/sources/shared/mirror-route) and said in front of its answer.
+ * (src/sources/shared/mirror-route) and said in front of its answer. The
+ * act's citations come from the API too, without a note (actDetailFetch).
  */
 export { withMirrorRoute as withEsbirkaRoute } from "./shared/mirror-route";
 
@@ -521,11 +522,32 @@ async function runSearchActs(
   }
 }
 
-export async function getAct(staleUrl: string): Promise<EsbirkaActDetail> {
-  const json = await metadataCache.through(`act:${staleUrl}`, () =>
-    esbirkaFetch({ path: `/dokumenty-sbirky/${encodeURIComponent(staleUrl)}` }),
-  );
+/** The detail of a version; `withCitations` adds the citations, which the copy does not hold (one request to the API). */
+export async function getAct(staleUrl: string, withCitations = false): Promise<EsbirkaActDetail> {
+  const request = { path: `/dokumenty-sbirky/${encodeURIComponent(staleUrl)}` };
+  const json = withCitations
+    ? await metadataCache.through(`act+cit:${staleUrl}`, () => actDetailFetch(request))
+    : await metadataCache.through(`act:${staleUrl}`, () => esbirkaFetch(request));
   return parseActDetail(json);
+}
+
+/**
+ * The detail from the copy, with the two citations from the API: the copy
+ * does not hold them (e-Sbírka names the issuer in them from a register the
+ * open data lack, src/mirror/esbirka/model.ts), so they cost one request. When
+ * the API cannot answer, the detail goes without them rather than with a guess.
+ */
+async function actDetailFetch(request: EsbirkaRequest): Promise<unknown> {
+  const mirrored = await fromMirror(request);
+  if (mirrored === undefined) return esbirkaApiFetch(request);
+  const detail = mirrored as Record<string, unknown>;
+  if (typeof detail.uplnaCitace === "string" || !getEsbirkaApiKey()) return mirrored;
+  try {
+    const live = (await esbirkaApiFetch(request)) as Record<string, unknown>;
+    return { ...detail, uplnaCitace: live.uplnaCitace, uplnaCitaceSNovelami: live.uplnaCitaceSNovelami };
+  } catch {
+    return mirrored;
+  }
 }
 
 export async function getHistory(staleUrl: string): Promise<EsbirkaVersion[]> {

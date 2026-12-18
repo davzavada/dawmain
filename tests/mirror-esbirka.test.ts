@@ -195,18 +195,17 @@ describe("a version two of whose nodes claim one place", () => {
 });
 
 describe("the API's shapes", () => {
-  it("answers the detail as e-Sbírka does: the version in force, its citation with the amendment", async () => {
+  it("answers the detail as e-Sbírka does: the version in force, without the citations it cannot know", async () => {
     const detail = parseActDetail(await esbirkaDetail(db, "sb/2020/503", null, TODAY));
     expect(detail.staleUrl).toBe("/sb/2020/503/2026-01-01");
     expect(detail.typZneni).toBe("AKTUALNI");
     expect(detail.datumUcinnostiZneniOd).toBe("2026-01-01");
     expect(detail.datumUcinnostiZneniDo).toBeUndefined();
-    expect(detail.uplnaCitace).toBe("Vyhláška č. 503/2020 Sb., o výkonu znalecké činnosti");
-    expect(detail.uplnaCitaceSNovelami).toBe("Vyhláška č. 503/2020 Sb., o výkonu znalecké činnosti ve znění vyhlášky č. 286/2025 Sb.");
+    expect(detail.uplnaCitace).toBeUndefined();
+    expect(detail.uplnaCitaceSNovelami).toBeUndefined();
     const before = parseActDetail(await esbirkaDetail(db, "sb/2020/503", "2023-05-05", TODAY));
     expect(before.staleUrl).toBe("/sb/2020/503/2021-01-01");
     expect(before.typZneni).toBe("MINULE");
-    expect(before.uplnaCitaceSNovelami).toBe("Vyhláška č. 503/2020 Sb., o výkonu znalecké činnosti");
     expect(await esbirkaDetail(db, "sb/2020/999", null, TODAY)).toBeNull();
   });
 
@@ -303,12 +302,38 @@ describe("the esbirka_* tools over the mirror", () => {
     expect(asked.every((url) => url.startsWith("http://mirror.test/v1/esbirka/"))).toBe(true);
   });
 
-  it("gives the act's citation with its amendment and every version", async () => {
+  it("gives every version from the mirror and the citations from the API, which alone knows the issuer", async () => {
     serve();
+    vi.stubEnv("ESBIRKA_API_KEY", "key");
+    const live = {
+      staleUrl: "/sb/2020/503/2026-01-01",
+      nazev: "Vyhláška o výkonu znalecké činnosti",
+      uplnaCitace: "Vyhláška Ministerstva spravedlnosti č. 503/2020 Sb., o výkonu znalecké činnosti",
+      uplnaCitaceSNovelami: "Vyhláška Ministerstva spravedlnosti č. 503/2020 Sb., o výkonu znalecké činnosti ve znění vyhlášky č. 286/2025 Sb.",
+    };
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      asked.push(url);
+      if (url.startsWith("http://mirror.test")) return app.request(url.replace("http://mirror.test", ""), init);
+      if (url === "https://api.e-sbirka.gov.cz/dokumenty-sbirky/%2Fsb%2F2020%2F503") return new Response(JSON.stringify(live));
+      throw new Error(`asked ${url}`);
+    });
     const { esbirka_get_act } = await tools();
     const text = (await esbirka_get_act({ collection: "sb", year: 2020, number: 503 })).content.map((c) => c.text).join("\n");
-    expect(text).toContain("Vyhláška č. 503/2020 Sb., o výkonu znalecké činnosti ve znění vyhlášky č. 286/2025 Sb.");
+    expect(text).toContain(`Citace: ${live.uplnaCitace}`);
+    expect(text).toContain(`Citace se změnami: ${live.uplnaCitaceSNovelami}`);
     for (const type of ["AKTUALNI", "MINULE", "MINULE_NEUCINNE", "VYHLASENE"]) expect(text).toContain(type);
+    expect(asked.filter((url) => !url.startsWith("http://mirror.test"))).toHaveLength(1);
+  });
+
+  it("gives the act without citations, not a guessed one, when the API is not there", async () => {
+    serve();
+    const { esbirka_get_act } = await tools();
+    const result = await esbirka_get_act({ collection: "sb", year: 2020, number: 503, date: "2023-05-05" });
+    const text = result.content.map((c) => c.text).join("\n");
+    expect(result.isError).toBeFalsy();
+    expect(text).not.toContain("Citace");
+    expect(text).toContain("/sb/2020/503/2021-01-01");
   });
 
   it("notes why the API was asked when the mirror does not hold the text", async () => {

@@ -94,26 +94,13 @@ async function loadAct(db: Queryable, actId: string): Promise<{ act: ActRecord; 
   };
 }
 
-/** The amendments that made the act's versions up to `key`, oldest first (NOVELA_ZNENI). */
-async function amendmentsUpTo(db: Queryable, actId: string, key: string): Promise<Array<{ citation: string; subtype: string | null }>> {
-  const { rows } = await db.query<{ citation: string; subtype: string | null }>(
-    `SELECT a.citation, min(sv.subtype) AS subtype
-     FROM mirror.esb_link l JOIN mirror.esb_version sv ON sv.id = l.version_id JOIN mirror.esb_act a ON a.id = sv.act_id
-     WHERE l.type = 'NOVELA_ZNENI' AND l.to_act = $1 AND l.to_key <> '0000-00-00' AND l.to_key <= $2 AND sv.act_id <> $1
-     GROUP BY a.id, a.citation, a.year, a.number
-     ORDER BY a.year, CASE WHEN a.number ~ '^[0-9]+$' THEN a.number::int END, a.number`,
-    [actId, key],
-  );
-  return rows;
-}
-
 /** The act detail for a version: its key, a date (the version in force then) or none (in force today). */
 export async function esbirkaDetail(db: Queryable, actId: string, date: string | null, today = pragueToday()): Promise<Record<string, unknown> | null> {
   const loaded = await loadAct(db, actId);
   if (!loaded) return null;
   const version = pickVersion(loaded.versions, date, today);
   if (!version) return null;
-  return detailJson(loaded.act, version, await amendmentsUpTo(db, actId, version.key), today);
+  return detailJson(loaded.act, version, today);
 }
 
 export async function esbirkaHistory(db: Queryable, actId: string, today = pragueToday()): Promise<{ historie: Array<Record<string, unknown>> } | null> {
