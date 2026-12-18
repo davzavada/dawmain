@@ -216,7 +216,8 @@ Migrace `0031_psp.sql`, kód `src/mirror/psp`.
   stránek tak, jak je psp.cz poslalo, i stav 404), `psp_doc` (soubor:
   formát, počet stran, text, nebo důvod, proč nejde číst), `psp_doc_window`
   (text PDF po 60 stranách), `psp_run`.
-- Rozsah (měřeno 2026-12-18 na vzorku 35 tisků): 11 353 tisků, asi
+- Rozsah (měřeno 2026-12-18 na vzorku 35 tisků): 11 344 tisků (devět řádků
+  otevřených dat má období i číslo shodné s jiným; platí pozdější), asi
   6 souborů a 9,5 požadavku na tisk, tedy asi 110 000 požadavků a 1–2 GB
   textu. První načtení trvá několik nocí.
 - Ručně (s `NODE_OPTIONS=--conditions=react-server`, převodník PDF je
