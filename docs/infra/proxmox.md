@@ -162,6 +162,43 @@ a NBÚ SR. Migrace `0028_guidance.sql`, kód `src/mirror/guidance`.
   se nevypisuje po částech: `/contents` vrací jeho obsah a krátkou kapitolu rovnou s textem.
   Nad nimi nástroje MCP `guidance_search` a `guidance_get_document`.
 
+### Předpisy z e-Sbírky (`esb_*`)
+
+Kopie Sbírky zákonů a Sbírky mezinárodních smluv z nočních otevřených dat
+e-Sbírky (CC BY 4.0, https://opendata.eselpoint.gov.cz/datove-sady-esbirka/).
+Migrace `0030_esbirka.sql`, kód `src/mirror/esbirka`.
+
+- Zdroj jsou čtyři dumpy: `001PravniAktZneni` (všechna znění s daty a odkazy
+  na novely a zrušení, 172 MB gz), `003PravniAktZneniFragment` (uzly každého
+  znění: pořadí, ELI, citace, 1,2 GB gz), `004PravniAktFragment` (text
+  fragmentů v XHTML, 510 MB gz) a `006PravniAktMetadata` (zkrácený název,
+  zrušení). Leží v `/srv/mirror-data/esbirka` (asi 2 GB) a stahují se, jen
+  když je na serveru novější (`If-Modified-Since`); 003 a 004 jen tehdy,
+  když je co načíst. Čtou se proudem, nikdy celé do paměti.
+- Tabulky: `esb_act` (předpis, jeho slova pro hledání), `esb_version`
+  (znění, `loaded_as` = značka změny, se kterou se načetl text), `esb_link`
+  (novely a zrušení), `esb_node` (uzly znění v pořadí textu),
+  `esb_fragment` (text sdílený zněními, tsvector s pozicemi), `esb_run`.
+  Odhad po prvním načtení: 10–15 GB s indexy.
+- Ručně: `npx tsx scripts/mirror.ts esbirka sync [--dir DIR] [--offline]
+  [--limit N] [--only sb/2012/89,sb/2020/503] [--accept-gone]`,
+  `esbirka status`, `esbirka reindex`. První načtení jde postupně s
+  `--limit` (počet znění, jejichž text se načte) a s `--only` na zkoušku.
+- `mirror-esbirka.timer` → `mirror-esbirka.service` denně v 6:40. Načte
+  znění nová nebo se změněnou značkou. Znění, která z dat zmizí, smaže, ale
+  ne víc než 5 % (useknutý dump): pak běh skončí chybou a potvrzuje se
+  `--accept-gone`.
+- API zrcadla: `/v1/esbirka/acts/:sbírka/:rok/:číslo[?date=]`, `/history`,
+  `/fragments?date=&page=`, `/v1/esbirka/search?q=&match=&exclude=&limit=&offset=`.
+  Odpovídají ve stejném JSONu jako REST API e-Sbírky (detail, historie,
+  fragmenty po 1 000 uzlech, rozšířené vyhledávání), takže nástroje
+  `esbirka_*` čtou obojí stejně. Čtou nejdřív zrcadlo; živé API se ptají jen
+  na to, co zrcadlo nemá (nové znění, nenačtený text), na hledání s
+  předmětným datem a při výpadku, s poznámkou na začátku odpovědi.
+  Hledání řadí jinak než e-Sbírka: nejdřív předpis, který dotaz pojmenovává,
+  pak účinné, pak častěji citované v judikatuře, pak novější.
+- Stav: `/v1/status` vrací `esbirka` (počty a poslední běh).
+
 ### Databáze `files` (Vlastní zdroje)
 
 Od přepnutí 16. 11. 2026 produkční databáze Vlastních souborů (dřív Neon;

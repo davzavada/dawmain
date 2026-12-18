@@ -1,0 +1,12 @@
+# Daily 06:40 local time (the container runs Europe/Prague): the open data
+# are published during the night; a day the server was off is caught up at boot.
+[Unit]
+Description=Dawmain mirror nightly e-Sbírka sync, 06:40
+
+[Timer]
+OnCalendar=*-*-* 06:40:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

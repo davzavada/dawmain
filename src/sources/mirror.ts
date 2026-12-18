@@ -666,6 +666,17 @@ export async function readMirrorGuidancePart(part: string, options: { section?: 
   return getJson<GuidancePartRead>(`/v1/guidance/parts/${encodeURIComponent(part)}${query ? `?${query}` : ""}`, MIRROR_READ_TIMEOUT_MS);
 }
 
+// ── Czech legislation (e-Sbírka) — /v1/esbirka/*, in the JSON shapes of e-Sbírka's REST API ─────
+
+/**
+ * One read of the e-Sbírka copy: the path after /v1/esbirka (built by
+ * src/sources/esbirka.ts from the REST request it stands in for). The JSON as
+ * e-Sbírka's API would answer it, or null when the copy does not hold it.
+ */
+export async function getMirrorEsbirka(path: string, search = false): Promise<unknown | null> {
+  return getJson<unknown>(`/v1/esbirka${path}`, search ? MIRROR_SEARCH_TIMEOUT_MS : MIRROR_READ_TIMEOUT_MS);
+}
+
 export interface MirrorStatusJson {
   asOf: string;
   sources?: Array<{

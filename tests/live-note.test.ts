@@ -10,6 +10,9 @@ describe("the line in front of a live answer", () => {
     expect(liveNote(missing, true)).not.toContain("answered live");
     expect(liveNote({ fallback: "the CJEU is not in the Dawmain database", why: "live-only" }, false)).toBe("[The CJEU is not in the Dawmain database — answered live from the court.]");
     expect(liveNote({ fallback: "the Dawmain database did not answer (503)", why: "outage" }, false)).toBe("[The Dawmain database did not answer (503) — answered live from the court.]");
+    expect(liveNote({ fallback: "the Dawmain database does not hold sb/2025/999", why: "missing" }, false, "e-Sbírka")).toBe(
+      "[The Dawmain database does not hold sb/2025/999 (new, or not mirrored yet) — answered live from e-Sbírka.]",
+    );
   });
 });
 

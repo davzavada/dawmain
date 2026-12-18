@@ -32,6 +32,10 @@
  *                                                   metodiky a stanoviska úřadů (src/mirror/guidance): what each source lists now
  *   npx tsx scripts/mirror.ts guidance status       per-source documents, parts, text and originals
  *   npx tsx scripts/mirror.ts guidance reindex [--force]  search passages of parts whose index is missing or stale (no network)
+ *   npx tsx scripts/mirror.ts esbirka sync [--dir /srv/mirror-data/esbirka] [--offline] [--limit N] [--only sb/2012/89] [--accept-gone]
+ *                                                   the Collection of Laws from e-Sbírka's nightly open data (src/mirror/esbirka):
+ *                                                   acts and versions, then the text of versions new or changed
+ *   npx tsx scripts/mirror.ts esbirka status | reindex
  *   npx tsx scripts/mirror.ts status                per-source counts, last run, queue
  *   npx tsx scripts/mirror.ts api                   HTTP API on MIRROR_API_HOST:MIRROR_API_PORT (MIRROR_API_WORKERS processes, default 1)
  *                                                   (default 127.0.0.1:8080), token MIRROR_API_TOKEN
@@ -67,6 +71,7 @@ import { newPacer } from "../src/mirror/crawl/workers";
 import { SourceStopped, pacedFetch } from "../src/mirror/http";
 import { formatStatus, mirrorStatus } from "../src/mirror/status";
 import { runGuidance } from "../src/mirror/guidance/cli";
+import { runEsbirka } from "../src/mirror/esbirka/cli";
 import { serve } from "@hono/node-server";
 import { createMirrorApi } from "../src/mirror/api/server";
 import { apiWorkerCount, runApiWorkers } from "../src/mirror/api/workers";
@@ -467,6 +472,7 @@ async function main(argv: string[]): Promise<number> {
     }
     if (command === "sync") return await runSync(args);
     if (command === "guidance") return await runGuidance(args);
+    if (command === "esbirka") return await runEsbirka(args);
     if (command === "acts" && args[0] === "import") return await runActsImport(args.slice(1));
     if (command === "status") {
       await runStatus();
@@ -475,7 +481,7 @@ async function main(argv: string[]): Promise<number> {
   } finally {
     await closeMirrorPools();
   }
-  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | judges [--source …] [--limit N] [--pending] | outcomes [--source …] [--limit N] | contested [--source …] [--limit N] | raw --source us|ns|nss|justice [--limit N] | nss-case-numbers | sync [--source …] [--days N] | guidance sync|status | acts import | status | api");
+  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | judges [--source …] [--limit N] [--pending] | outcomes [--source …] [--limit N] | contested [--source …] [--limit N] | raw --source us|ns|nss|justice [--limit N] | nss-case-numbers | sync [--source …] [--days N] | guidance sync|status | esbirka sync|status|reindex | acts import | status | api");
   return 2;
 }
 

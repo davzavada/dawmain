@@ -30,6 +30,8 @@ import { originalOf } from "./original";
 import { getGuidanceDoc, guidanceContents, guidanceSources, readGuidancePart, searchGuidance } from "./guidance";
 import { GUIDANCE_AREA, GUIDANCE_SOURCES, type GuidanceArea, type GuidanceLang, type GuidanceSource } from "../guidance/types";
 import { guidanceRunStatus } from "../guidance/store";
+import { esbirkaDetail, esbirkaFragments, esbirkaHistory, searchEsbirka, type EsbirkaMatch } from "./esbirka";
+import { esbirkaStatus } from "../esbirka/store";
 import {
   ACT_GROUPS,
   ACTS_MAX_LIMIT,
@@ -67,6 +69,11 @@ import {
  *   GET /v1/provisions?cite= | act=&provision= [&source=&category=&from=&to=&sort=newest|cited&limit=&offset=]
  *                                                   decisions citing a provision
  *   GET /v1/acts?q=&group=cz|eu|intl&limit=          the act registry, for a picker
+ *   GET /v1/esbirka/acts/:collection/:year/:number[?date=]            e-Sbírka's act detail (./esbirka.ts)
+ *   GET /v1/esbirka/acts/:collection/:year/:number/history            its versions
+ *   GET /v1/esbirka/acts/:collection/:year/:number/fragments?date=&page=   its text, 1000 nodes a page (0-based)
+ *   GET /v1/esbirka/search?q=&match=all_words|phrase|any_word&exclude=&limit=&offset=
+ *                                                   — each in the JSON shape of e-Sbírka's own REST API
  *   GET /v1/status                                  cached: answers with the last count (asOf), recounts after 5 min
  *
  * Every route needs `Authorization: Bearer <MIRROR_API_TOKEN>`. Queries run
@@ -162,6 +169,9 @@ export const READ_DEADLINE_MS = 8_000;
 /** pg-pool's error when no connection came free within connectionTimeoutMillis. */
 /** Documents on one page of a guidance search. */
 const GUIDANCE_MAX_LIMIT = 30;
+/** Acts on one page of an e-Sbírka search, and how an act is named in its path (sb/2012/89). */
+const ESBIRKA_MAX_LIMIT = 50;
+const ESBIRKA_ACT = /^[a-z0-9]{1,10}\/\d{4}\/[0-9A-Za-z.-]{1,20}$/;
 
 const POOL_WAIT = "timeout exceeded when trying to connect";
 /** No connection handed out or taken back for this long while requests wait for one: Postgres may be stuck. */
@@ -285,6 +295,8 @@ export function createMirrorApi(options: {
   app.use("/v1/guidance/search", timeout(SEARCH_DEADLINE_MS, late));
   app.use("/v1/guidance/docs/*", timeout(READ_DEADLINE_MS, late));
   app.use("/v1/guidance/parts/*", timeout(READ_DEADLINE_MS, late));
+  app.use("/v1/esbirka/search", timeout(SEARCH_DEADLINE_MS, late));
+  app.use("/v1/esbirka/acts/*", timeout(READ_DEADLINE_MS, late));
 
   app.onError(async (error, c) => {
     if (error instanceof BadRequest || error instanceof UnsupportedSearch)
@@ -711,9 +723,52 @@ export function createMirrorApi(options: {
     return read ? c.json(read) : c.json({ error: "not found" }, 404);
   });
 
+  // ── Czech legislation (e-Sbírka, ./esbirka.ts) — answered in the shapes of e-Sbírka's REST API ──
+  const esbirkaAct = (c: { req: { param(name: string): string } }): string => {
+    const id = `${c.req.param("collection")}/${c.req.param("year")}/${c.req.param("number")}`;
+    if (!ESBIRKA_ACT.test(id)) throw new BadRequest("the act must be like sb/2012/89");
+    return id;
+  };
+  const esbirkaDate = (value: string | undefined): string | null =>
+    value === "0000-00-00" ? value : (date(value, "date") ?? null);
+  app.get("/v1/esbirka/acts/:collection/:year/:number", async (c) => {
+    const detail = await esbirkaDetail(db, esbirkaAct(c), esbirkaDate(c.req.query("date")));
+    return detail ? c.json(detail) : c.json({ error: "not found" }, 404);
+  });
+  app.get("/v1/esbirka/acts/:collection/:year/:number/history", async (c) => {
+    const history = await esbirkaHistory(db, esbirkaAct(c));
+    return history ? c.json(history) : c.json({ error: "not found" }, 404);
+  });
+  app.get("/v1/esbirka/acts/:collection/:year/:number/fragments", async (c) => {
+    const q = c.req.query();
+    const page = q.page ? Number(q.page) : 0;
+    if (!(Number.isInteger(page) && page >= 0 && page <= 10_000)) throw new BadRequest("page must be 0–10000");
+    const fragments = await esbirkaFragments(db, esbirkaAct(c), esbirkaDate(q.date), page);
+    return fragments ? c.json(fragments) : c.json({ error: "not found" }, 404);
+  });
+  app.get("/v1/esbirka/search", async (c) => {
+    const q = c.req.query();
+    if (!q.q?.trim()) throw new BadRequest("q is required");
+    if (q.q.length > 1_000 || (q.exclude ?? "").length > 1_000) throw new BadRequest("q and exclude must be at most 1000 characters");
+    const match = (q.match || "all_words") as EsbirkaMatch;
+    if (!["all_words", "phrase", "any_word"].includes(match)) throw new BadRequest("match must be all_words, phrase or any_word");
+    const limit = q.limit ? Number(q.limit) : 10;
+    if (!(Number.isInteger(limit) && limit >= 1 && limit <= ESBIRKA_MAX_LIMIT)) throw new BadRequest(`limit must be 1–${ESBIRKA_MAX_LIMIT}`);
+    const offset = q.offset ? Number(q.offset) : 0;
+    if (!(Number.isInteger(offset) && offset >= 0 && offset <= 10_000)) throw new BadRequest("offset must be 0–10000");
+    const cited = citations.peek()?.data;
+    const input = { q: q.q, match, exclude: q.exclude || undefined, limit, offset };
+    return c.json(await slow(db, (conn) => searchEsbirka(conn, input, cited), SEARCH_TIMEOUT_MS, SEARCH_WORK_MEM));
+  });
+
   // The counts scan every decision (seconds on the full mirror): served from the last count.
   const status = stale(
-    () => slow(db, async (q) => ({ ...(await mirrorStatus(q)), guidance: await guidanceRunStatus(q, GUIDANCE_SOURCES) })),
+    () =>
+      slow(db, async (q) => ({
+        ...(await mirrorStatus(q)),
+        guidance: await guidanceRunStatus(q, GUIDANCE_SOURCES),
+        esbirka: await esbirkaStatus(q),
+      })),
     STATUS_TTL_MS,
     "status",
   );
