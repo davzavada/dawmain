@@ -1,4 +1,7 @@
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { Readable } from "node:stream";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
@@ -152,6 +155,42 @@ describe("mirror esbirka sync", () => {
     const gone = await syncEsbirka(db, { dir: FIXTURES, offline: true, acceptGone: true });
     expect(gone.removed).toBe(2);
     expect((await pg.query("SELECT 1 FROM mirror.esb_act WHERE id = 'sb/1999/9'")).rows).toHaveLength(0);
+  });
+});
+
+describe("a version two of whose nodes claim one place", () => {
+  // As 003 gave three versions of 259/2017 Sb. (12/2026): Čl. 9 of část 5 and Čl. 10 of část 6 both at /2/5/2/.
+  let dir: string;
+  let own: Awaited<ReturnType<typeof createMirrorTestDb>>;
+  beforeAll(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), "esb-clash-"));
+    for (const name of ["001PravniAktZneni.json.gz", "004PravniAktFragment.json.gz", "006PravniAktMetadata.json.gz"]) copyFileSync(path.join(FIXTURES, name), path.join(dir, name));
+    const text = gunzipSync(readFileSync(path.join(FIXTURES, "003PravniAktZneniFragment.json.gz"))).toString("utf8");
+    // The Listina's second node again, under another path but at the same place of the order.
+    const start = text.indexOf("\n},\n{\n") + 3;
+    const end = text.indexOf("\n},\n{\n", start) + 2;
+    const second = text.slice(start, end);
+    expect(second).toContain('"znění-dokument-id" : 93323');
+    const twin = second.replaceAll("/dokument/prefix", "/dokument/prefix_dvojce");
+    writeFileSync(path.join(dir, "003PravniAktZneniFragment.json.gz"), gzipSync(text.slice(0, end) + ",\n" + twin + text.slice(end)));
+    own = await createMirrorTestDb();
+  }, 60_000);
+  afterAll(async () => {
+    await own.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("keeps no node of that version — the API answers it live — and loads it once only", async () => {
+    const log: string[] = [];
+    const first = await syncEsbirka(own.db, { dir, offline: true, log: (line) => log.push(line) });
+    expect(first.loaded).toBe(11);
+    expect(log.some((line) => line.includes("1 versions left to the live API") && line.includes("93323"))).toBe(true);
+    const version = await own.pg.query<{ nodes: number; loaded_as: string | null }>("SELECT nodes, loaded_as FROM mirror.esb_version WHERE id = 93323");
+    expect(version.rows[0].nodes).toBe(0);
+    expect(version.rows[0].loaded_as).not.toBeNull();
+    const others = await own.pg.query<{ n: number }>("SELECT count(*)::int AS n FROM mirror.esb_version WHERE id <> 93323 AND nodes > 0");
+    expect(others.rows[0].n).toBeGreaterThan(0);
+    expect((await syncEsbirka(own.db, { dir, offline: true })).loaded).toBe(0);
   });
 });
 

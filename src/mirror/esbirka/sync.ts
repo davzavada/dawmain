@@ -197,7 +197,13 @@ export async function syncEsbirka(db: Db, options: EsbirkaSyncOptions): Promise<
   }
 }
 
-/** Replace the nodes of `versions` with those 003 lists for them. */
+/**
+ * Replace the nodes of `versions` with those 003 lists for them. A version
+ * two of whose nodes claim one place in its order (znění-fragment-hierarchie-hex)
+ * keeps no nodes: which comes first would be a guess, so the API answers it
+ * live (nodes = 0). Seen once in 12/2026: three versions of 259/2017 Sb.,
+ * Čl. 9 of část 5 and Čl. 10 of část 6 both at /2/5/2/.
+ */
 async function loadNodes(db: Db, dir: string, versions: VersionRow[], log: (line: string) => void): Promise<void> {
   const wanted = new Set(versions.map((v) => String(v.id)));
   const ids = versions.map((v) => v.id);
@@ -207,6 +213,12 @@ async function loadNodes(db: Db, dir: string, versions: VersionRow[], log: (line
   }
   let batch: NodeRow[] = [];
   let total = 0;
+  const clashed = new Set<number>();
+  const write = async () => {
+    for (const id of await insertNodes(db, batch)) clashed.add(id);
+    total += batch.length;
+    batch = [];
+  };
   const keep = (lines: string[]) => {
     const id = lineValue(lines, "znění-dokument-id");
     return id !== null && wanted.has(id);
@@ -216,14 +228,15 @@ async function loadNodes(db: Db, dir: string, versions: VersionRow[], log: (line
     if (!row) continue;
     batch.push(row);
     if (batch.length >= BATCH) {
-      await insertNodes(db, batch);
-      total += batch.length;
-      batch = [];
+      await write();
       if (total % 1_000_000 < BATCH) log(`esbirka: ${total} nodes`);
     }
   }
-  await insertNodes(db, batch);
-  total += batch.length;
+  await write();
+  if (clashed.size) {
+    await deleteNodes(db, [...clashed]);
+    log(`esbirka: ${clashed.size} versions left to the live API — two nodes in one place of their order (${[...clashed].slice(0, 10).join(", ")})`);
+  }
   log(`esbirka: ${total} nodes of ${versions.length} versions`);
 }
 

@@ -121,14 +121,37 @@ export async function deleteNodes(db: Queryable, versionIds: number[]): Promise<
   await db.query(`DELETE FROM mirror.esb_node WHERE version_id = ANY($1::bigint[])`, [versionIds]);
 }
 
-export async function insertNodes(db: Queryable, rows: NodeRow[]): Promise<void> {
-  if (!rows.length) return;
-  await db.query(
+/**
+ * Write nodes; the versions of those that could not be written because the
+ * place they claim (version, ord) is taken — by another row of `rows`, or by
+ * one written before (the old rows of a version are deleted before it is
+ * loaded, so a taken place is a clash in the data, never a reload).
+ */
+export async function insertNodes(db: Queryable, rows: NodeRow[]): Promise<Set<number>> {
+  const clashed = new Set<number>();
+  if (!rows.length) return clashed;
+  const seen = new Set<string>();
+  const unique = rows.filter((r) => {
+    const key = `${r.versionId}:${r.ord}`;
+    if (seen.has(key)) {
+      clashed.add(r.versionId);
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+  const { rows: written } = await db.query<{ version_id: string; ord: string }>(
     `INSERT INTO mirror.esb_node (version_id, ord, fragment_id, path, cite, depth)
      SELECT v, decode(o, 'hex'), f, p, c, d FROM unnest($1::bigint[], $2::text[], $3::bigint[], $4::text[], $5::text[], $6::smallint[]) AS t(v, o, f, p, c, d)
-     ON CONFLICT (version_id, ord) DO UPDATE SET fragment_id = EXCLUDED.fragment_id, path = EXCLUDED.path, cite = EXCLUDED.cite, depth = EXCLUDED.depth`,
-    [rows.map((r) => r.versionId), rows.map((r) => r.ord), rows.map((r) => r.fragmentId), rows.map((r) => r.path), rows.map((r) => r.cite), rows.map((r) => r.depth)],
+     ON CONFLICT (version_id, ord) DO NOTHING
+     RETURNING version_id::text, upper(encode(ord, 'hex')) AS ord`,
+    [unique.map((r) => r.versionId), unique.map((r) => r.ord), unique.map((r) => r.fragmentId), unique.map((r) => r.path), unique.map((r) => r.cite), unique.map((r) => r.depth)],
   );
+  if (written.length < unique.length) {
+    const done = new Set(written.map((w) => `${w.version_id}:${w.ord}`));
+    for (const r of unique) if (!done.has(`${r.versionId}:${r.ord}`)) clashed.add(r.versionId);
+  }
+  return clashed;
 }
 
 /** The versions whose nodes were (re)loaded: how many are stored, and the change mark they were loaded at. */
