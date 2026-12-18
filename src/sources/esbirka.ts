@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { getEsbirkaApiBase, getEsbirkaApiKey } from "@/src/mcp/config";
 import { getMirrorEsbirka, mirrorConfigured } from "./mirror";
 import { SourceError } from "./shared/errors";
@@ -6,6 +5,7 @@ import { fetchUpstream } from "./shared/http";
 import { htmlToText } from "./shared/html";
 import { DOCUMENT_TTL_MS, SEARCH_TTL_MS, TtlCache, memoKey } from "./shared/cache";
 import { DOC_PAGE_CHARS } from "./shared/text";
+import { noteMirrorFallback } from "./shared/mirror-route";
 
 /**
  * e-Sbírka — the official Czech electronic Collection of Laws.
@@ -85,25 +85,9 @@ function parseJsonBody(raw: string): Record<string, unknown> | null {
  * since the last night, a version whose text is not loaded — for a search by
  * date (predmetneDatumOd/Do, which the copy does not answer) and when the
  * copy does not answer at all. Each such reason is noted for the tool call
- * (withEsbirkaRoute) and said in front of its answer.
+ * (src/sources/shared/mirror-route) and said in front of its answer.
  */
-export interface EsbirkaRoute {
-  /** Why the API was asked, once per reason. */
-  fallbacks: Array<{ reason: string; why: "missing" | "outage" }>;
-}
-const esbirkaRoute = new AsyncLocalStorage<EsbirkaRoute>();
-
-/** Run a tool call, collecting why any of its reads went to the API. */
-export async function withEsbirkaRoute<T>(fn: () => Promise<T>): Promise<{ result: T; route: EsbirkaRoute }> {
-  const route: EsbirkaRoute = { fallbacks: [] };
-  const result = await esbirkaRoute.run(route, fn);
-  return { result, route };
-}
-
-function noteFallback(reason: string, why: "missing" | "outage"): void {
-  const route = esbirkaRoute.getStore();
-  if (route && !route.fallbacks.some((f) => f.reason === reason)) route.fallbacks.push({ reason, why });
-}
+export { withMirrorRoute as withEsbirkaRoute } from "./shared/mirror-route";
 
 /** The copy's path for a REST request, or null for one it does not answer (a search by date). Pure. */
 export function mirrorPathOf(request: EsbirkaRequest): string | null {
@@ -151,9 +135,9 @@ async function fromMirror(request: EsbirkaRequest): Promise<unknown | undefined>
   try {
     const json = await getMirrorEsbirka(path, path.startsWith("/search"));
     if (json !== null) return json;
-    noteFallback(`the Dawmain database does not hold ${requestedOf(request)}`, "missing");
+    noteMirrorFallback(`the Dawmain database does not hold ${requestedOf(request)}`, "missing");
   } catch (error) {
-    noteFallback(`the Dawmain database failed (${error instanceof Error ? error.message : String(error)})`, "outage");
+    noteMirrorFallback(`the Dawmain database failed (${error instanceof Error ? error.message : String(error)})`, "outage");
   }
   return undefined;
 }

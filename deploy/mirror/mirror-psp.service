@@ -1,0 +1,30 @@
+# Nightly copy of the Chamber's sněmovní tisky (src/mirror/psp), started by
+# mirror-psp.timer: the open-data catalogue (tisky.zip, about 4 MB) when
+# psp.cz has a newer one, then the history and text pages and the attached
+# files of every tisk new or changed since the last run, at MIRROR_PSP_RPS
+# requests a second (default 1). The first load (about 110 000 requests)
+# takes several nights: a run ends itself after 290 minutes (--minutes; the
+# RuntimeMaxSec is only a backstop) and the next one goes on where it ended. Runs are recorded in
+# psp_run. PDF text goes through the converter of src/zotero/pdf-text, which
+# is server-only: hence the react-server condition.
+[Unit]
+Description=Dawmain mirror nightly psp.cz sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=mirror
+Group=mirror
+WorkingDirectory=/opt/dawmain
+EnvironmentFile=/etc/mirror/env
+Environment=NODE_ENV=production
+Environment=NODE_OPTIONS=--conditions=react-server
+ExecStart=/opt/dawmain/node_modules/.bin/tsx scripts/mirror.ts psp sync --minutes 290
+RuntimeMaxSec=5h30min
+TimeoutStopSec=2min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/tmp /srv/mirror-data

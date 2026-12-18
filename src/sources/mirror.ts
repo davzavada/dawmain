@@ -677,6 +677,50 @@ export async function getMirrorEsbirka(path: string, search = false): Promise<un
   return getJson<unknown>(`/v1/esbirka${path}`, search ? MIRROR_SEARCH_TIMEOUT_MS : MIRROR_READ_TIMEOUT_MS);
 }
 
+// ── Sněmovní tisky (psp.cz) — /v1/psp/*, in the shapes src/sources/psp.ts reads the site in ─────
+
+/** A historie.sqw / tiskt.sqw page as psp.cz served it (status 404 kept as such), or null when the copy does not hold it. */
+export async function getMirrorPspPage(url: string): Promise<{ status: number; html: string | null } | null> {
+  return getJson(`/v1/psp/page?${new URLSearchParams({ url })}`, MIRROR_READ_TIMEOUT_MS);
+}
+
+export type MirrorPspDocument =
+  | { url: string; format: string; text: string; pdf?: { pages: number; range: [number, number]; warnings: string[] } }
+  | { error: { kind: string; message: string; hint: string } };
+
+/** An attached file's text (a PDF by the pages asked, at most 60), its refusal, or null when the copy does not hold it. */
+export async function getMirrorPspDocument(id: number, range: [number, number]): Promise<MirrorPspDocument | null> {
+  return getJson(`/v1/psp/documents/${id}?from=${range[0]}&to=${range[1]}`, MIRROR_READ_TIMEOUT_MS);
+}
+
+export interface MirrorPspSearchParams {
+  query?: string;
+  number?: number;
+  part?: number;
+  act?: string;
+  period: number;
+  types?: string[];
+  onlyPending?: boolean;
+  needed: number;
+}
+
+export interface MirrorPspSearchResult {
+  total: number;
+  hits: Array<{ period: number; number: number; part: number; title: string; cells: string[]; url: string }>;
+}
+
+/** Tisky as the site's search lists them, from the copy. */
+export async function searchMirrorPsp(params: MirrorPspSearchParams): Promise<MirrorPspSearchResult | null> {
+  const qs = new URLSearchParams({ period: String(params.period), needed: String(params.needed) });
+  if (params.query?.trim()) qs.set("q", params.query.trim());
+  if (params.number !== undefined) qs.set("number", String(params.number));
+  if (params.part !== undefined) qs.set("part", String(params.part));
+  if (params.act?.trim()) qs.set("act", params.act.trim());
+  if (params.types?.length) qs.set("types", params.types.join(","));
+  if (params.onlyPending) qs.set("pending", "1");
+  return getJson(`/v1/psp/search?${qs}`, MIRROR_SEARCH_TIMEOUT_MS);
+}
+
 export interface MirrorStatusJson {
   asOf: string;
   sources?: Array<{

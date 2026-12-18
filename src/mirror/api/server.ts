@@ -32,6 +32,8 @@ import { GUIDANCE_AREA, GUIDANCE_SOURCES, type GuidanceArea, type GuidanceLang, 
 import { guidanceRunStatus } from "../guidance/store";
 import { esbirkaDetail, esbirkaFragments, esbirkaHistory, searchEsbirka, type EsbirkaMatch } from "./esbirka";
 import { esbirkaStatus } from "../esbirka/store";
+import { pspDocument, pspPage, searchPspMirror } from "./psp";
+import { pspStatus } from "../psp/store";
 import {
   ACT_GROUPS,
   ACTS_MAX_LIMIT,
@@ -74,6 +76,8 @@ import {
  *   GET /v1/esbirka/acts/:collection/:year/:number/fragments?date=&page=   its text, 1000 nodes a page (0-based)
  *   GET /v1/esbirka/search?q=&match=all_words|phrase|any_word&exclude=&limit=&offset=
  *                                                   — each in the JSON shape of e-Sbírka's own REST API
+ *   GET /v1/psp/page?url=   GET /v1/psp/documents/:idd?from=&to=   GET /v1/psp/search?period=&q=&number=&part=&act=&types=&pending=1&needed=
+ *                                                   sněmovní tisky as src/sources/psp.ts reads psp.cz (./psp.ts)
  *   GET /v1/status                                  cached: answers with the last count (asOf), recounts after 5 min
  *
  * Every route needs `Authorization: Bearer <MIRROR_API_TOKEN>`. Queries run
@@ -171,6 +175,8 @@ export const READ_DEADLINE_MS = 8_000;
 const GUIDANCE_MAX_LIMIT = 30;
 /** Acts on one page of an e-Sbírka search, and how an act is named in its path (sb/2012/89). */
 const ESBIRKA_MAX_LIMIT = 50;
+/** The pages of psp.cz the mirror keeps, as src/sources/psp.ts addresses them. */
+const PSP_PAGE = /^https:\/\/www\.psp\.cz\/sqw\/(?:historie\.sqw\?o=\d{1,2}&t=\d{1,5}|text\/tiskt\.sqw\?O=\d{1,2}&CT=\d{1,5}&CT1=\d{1,3})$/;
 const ESBIRKA_ACT = /^[a-z0-9]{1,10}\/\d{4}\/[0-9A-Za-z.-]{1,20}$/;
 
 const POOL_WAIT = "timeout exceeded when trying to connect";
@@ -297,6 +303,9 @@ export function createMirrorApi(options: {
   app.use("/v1/guidance/parts/*", timeout(READ_DEADLINE_MS, late));
   app.use("/v1/esbirka/search", timeout(SEARCH_DEADLINE_MS, late));
   app.use("/v1/esbirka/acts/*", timeout(READ_DEADLINE_MS, late));
+  app.use("/v1/psp/page", timeout(READ_DEADLINE_MS, late));
+  app.use("/v1/psp/documents/*", timeout(READ_DEADLINE_MS, late));
+  app.use("/v1/psp/search", timeout(SEARCH_DEADLINE_MS, late));
 
   app.onError(async (error, c) => {
     if (error instanceof BadRequest || error instanceof UnsupportedSearch)
@@ -761,6 +770,48 @@ export function createMirrorApi(options: {
     return c.json(await slow(db, (conn) => searchEsbirka(conn, input, cited), SEARCH_TIMEOUT_MS, SEARCH_WORK_MEM));
   });
 
+  // ── Sněmovní tisky (psp.cz, ./psp.ts) — the pages and files the psp_* tools read, as psp.cz serves them ──
+  app.get("/v1/psp/page", async (c) => {
+    const url = c.req.query("url") ?? "";
+    if (!PSP_PAGE.test(url)) throw new BadRequest("url must be a historie.sqw or tiskt.sqw address of www.psp.cz");
+    const page = await pspPage(db, url);
+    return page ? c.json(page) : c.json({ error: "not found" }, 404);
+  });
+  app.get("/v1/psp/documents/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    const from = Number(c.req.query("from") ?? 1);
+    const to = Number(c.req.query("to") ?? from + 59);
+    if (!(Number.isInteger(id) && id > 0)) throw new BadRequest("id must be a positive integer");
+    if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from && to - from < 60)) throw new BadRequest("from and to must be pages, at most 60 of them");
+    const doc = await pspDocument(db, id, [from, to]);
+    return doc ? c.json(doc) : c.json({ error: "not found" }, 404);
+  });
+  app.get("/v1/psp/search", async (c) => {
+    const q = c.req.query();
+    const int = (name: string, min: number, max: number) => {
+      if (q[name] === undefined || q[name] === "") return undefined;
+      const value = Number(q[name]);
+      if (!(Number.isInteger(value) && value >= min && value <= max)) throw new BadRequest(`${name} must be ${min}–${max}`);
+      return value;
+    };
+    const period = int("period", 1, 99);
+    if (period === undefined) throw new BadRequest("period is required");
+    if ((q.q ?? "").length > 300 || (q.act ?? "").length > 40) throw new BadRequest("q or act is too long");
+    const types = (q.types ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+    const input = {
+      query: q.q || undefined,
+      number: int("number", 1, 99_999),
+      part: int("part", 0, 999),
+      act: q.act || undefined,
+      period,
+      types: types.length ? types : undefined,
+      onlyPending: q.pending === "1",
+      needed: int("needed", 1, 1_000) ?? 100,
+    };
+    if (!input.query && input.number === undefined && !input.act) throw new BadRequest("q, number or act is required");
+    return c.json(await slow(db, (conn) => searchPspMirror(conn, input), SEARCH_TIMEOUT_MS, SEARCH_WORK_MEM));
+  });
+
   // The counts scan every decision (seconds on the full mirror): served from the last count.
   const status = stale(
     () =>
@@ -768,6 +819,7 @@ export function createMirrorApi(options: {
         ...(await mirrorStatus(q)),
         guidance: await guidanceRunStatus(q, GUIDANCE_SOURCES),
         esbirka: await esbirkaStatus(q),
+        psp: await pspStatus(q),
       })),
     STATUS_TTL_MS,
     "status",

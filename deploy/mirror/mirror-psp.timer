@@ -1,0 +1,13 @@
+# Daily 01:10 local time (the container runs Europe/Prague): psp.cz publishes
+# the open data during the day; the crawl runs at most 290 minutes (the
+# service's --minutes), done before the e-Sbírka sync at 06:40.
+[Unit]
+Description=Dawmain mirror nightly psp.cz sync, 01:10
+
+[Timer]
+OnCalendar=*-*-* 01:10:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

@@ -1,10 +1,12 @@
-import { SourceError } from "./shared/errors";
+import { SourceError, type SourceErrorKind } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 import { decodeHtmlBody, htmlToText, loadHtml } from "./shared/html";
 import { PDF_PAGES_PER_CALL, extractDocument, sniffDocument, type DocumentConverters, type ExtractedDocument } from "./shared/documents";
 import { DOCUMENT_TTL_MS, SEARCH_TTL_MS, TtlCache, memoKey } from "./shared/cache";
 import { foldText } from "./shared/text";
 import { callDeadline } from "./shared/clock";
+import { noteMirrorFallback } from "./shared/mirror-route";
+import { getMirrorPspDocument, getMirrorPspPage, mirrorConfigured, searchMirrorPsp } from "./mirror";
 import type { CheerioAPI } from "cheerio";
 
 /**
@@ -33,6 +35,14 @@ import type { CheerioAPI } from "cheerio";
  * unseen (ra=100 rows per request keeps most searches on one page).
  * dawmain_probe_sources: canary `psp`, `discover` dumps the live form.
  * See docs/research/cz-sources.json.
+ *
+ * Where the mirror is configured, the history and text pages, the attached
+ * files' text and the search are asked of its copy first (the open-data
+ * catalogue and the pages and files crawled nightly, src/mirror/psp): the
+ * pages come as psp.cz served them, so the parsers below read either the
+ * same way. psp.cz is asked only for what the copy does not hold (a tisk
+ * since the last night, a file not converted) and while the copy does not
+ * answer — each reason noted for the tool call (shared/mirror-route).
  */
 
 export const SOURCE = "Poslanecká sněmovna (psp.cz)";
@@ -625,7 +635,43 @@ const textCache = new TtlCache<PspTiskText>(DOCUMENT_TTL_MS, 24);
 const tiskCache = new TtlCache<PspTisk>(DOCUMENT_TTL_MS, 24);
 const fileCache = new TtlCache<ExtractedDocument>(DOCUMENT_TTL_MS, 6);
 
+/** The pages the mirror keeps: a tisk's history and the text of its parts. */
+const MIRRORED_PAGE = /^https:\/\/www\.psp\.cz\/sqw\/(?:historie\.sqw\?o=(\d+)&t=(\d+)|text\/tiskt\.sqw\?O=(\d+)&CT=(\d+)&CT1=(\d+))$/;
+
+/** What a page or file is, for the note: "tisk 4/1110", "the text of tisk 4/1110/0". Pure. */
+function heldOf(url: string): string {
+  const m = MIRRORED_PAGE.exec(url);
+  if (!m) return url;
+  return m[1] ? `tisk ${m[1]}/${m[2]}` : `the text of tisk ${m[3]}/${m[4]}/${m[5]}`;
+}
+
+/** Run a read of the copy; undefined (the reason noted) when psp.cz must be asked. */
+async function fromMirror<T>(what: string, read: () => Promise<T | null>): Promise<T | undefined> {
+  if (!mirrorConfigured()) return undefined;
+  try {
+    const answer = await read();
+    if (answer !== null) return answer;
+    noteMirrorFallback(`the Dawmain database does not hold ${what}`, "missing");
+  } catch (error) {
+    noteMirrorFallback(`the Dawmain database failed (${error instanceof Error ? error.message : String(error)})`, "outage");
+  }
+  return undefined;
+}
+
+const notFoundAt = (url: string) =>
+  new SourceError(SOURCE, "NOT_FOUND", `psp.cz has nothing at ${url} (HTTP 404).`, "Check the period, number and part; psp_search finds the tisk.");
+
 async function fetchHtml(url: string, init: { method?: "GET" | "POST"; body?: string } = {}): Promise<{ html: string; url: string; status: number }> {
+  if (!init.method && MIRRORED_PAGE.test(url)) {
+    const page = await fromMirror(heldOf(url), () => getMirrorPspPage(url));
+    // psp.cz answered 404 when the page was crawled: the same answer.
+    if (page?.status === 404) throw notFoundAt(url);
+    if (page?.html) return { html: page.html, url, status: page.status };
+  }
+  return fetchLiveHtml(url, init);
+}
+
+async function fetchLiveHtml(url: string, init: { method?: "GET" | "POST"; body?: string } = {}): Promise<{ html: string; url: string; status: number }> {
   const response = await fetchUpstream(SOURCE, url, {
     ...init,
     headers: {
@@ -634,9 +680,7 @@ async function fetchHtml(url: string, init: { method?: "GET" | "POST"; body?: st
       ...(init.body ? { "content-type": "application/x-www-form-urlencoded" } : {}),
     },
   });
-  if (response.status === 404) {
-    throw new SourceError(SOURCE, "NOT_FOUND", `psp.cz has nothing at ${url} (HTTP 404).`, "Check the period, number and part; psp_search finds the tisk.");
-  }
+  if (response.status === 404) throw notFoundAt(url);
   if (!response.ok) {
     throw new SourceError(SOURCE, "UPSTREAM_ERROR", `psp.cz answered HTTP ${response.status} for ${url}.`, "Try again in a minute; dawmain_probe_sources (canary psp) tells whether the site is up.");
   }
@@ -675,6 +719,8 @@ export async function searchPsp(input: PspSearchInput, needed: number): Promise<
     throw new SourceError(SOURCE, "INPUT_INVALID", "Neither query, number nor act was given.", "Pass title words (query), a tisk number (number) or a Sbírka citation (act).");
   }
   const url = buildSearchUrl(input);
+  const mirrored = await fromMirror("the search", () => searchMirrorPsp({ ...input, needed }));
+  if (mirrored) return { total: mirrored.total, hits: mirrored.hits, pagesScanned: 0, truncated: mirrored.total > mirrored.hits.length, url };
   const key = memoKey("psp-search", { url, needed });
   return searchCache.through(key, async () => {
     const deadline = callDeadline(SEARCH_BUDGET_MS);
@@ -773,26 +819,47 @@ export async function getPspDocument(
   pdfRange: [number, number] = [1, PDF_PAGES_PER_CALL],
   converters?: DocumentConverters,
 ): Promise<ExtractedDocument> {
+  const mirrored = await fromMirror(`document ${id}`, () => getMirrorPspDocument(id, pdfRange));
+  if (mirrored && "error" in mirrored) {
+    // What the crawler was refused (a scan, a .doc without a PDF rendition): the same refusal.
+    throw new SourceError(SOURCE, mirrored.error.kind as SourceErrorKind, mirrored.error.message, mirrored.error.hint);
+  }
+  if (mirrored) return { ...mirrored, format: mirrored.format as ExtractedDocument["format"] };
   const key = memoKey("psp-doc", { id, pdfRange });
   return fileCache.through(key, async () => {
-    let file = await fetchFile(documentUrl(id));
-    let format = sniffDocument(new Uint8Array(file.bytes));
-    if (format === "doc" || format === "rtf" || format === "unknown") {
-      const rendition = await fetchFile(documentUrl(id, true));
-      const renditionFormat = sniffDocument(new Uint8Array(rendition.bytes));
-      if (renditionFormat === "pdf") {
-        file = rendition;
-        format = renditionFormat;
-      }
-    }
-    if (format === "doc" || format === "rtf" || format === "unknown") {
-      throw new SourceError(
-        SOURCE,
-        "UPSTREAM_ERROR",
-        `Document ${id} is a ${format === "doc" ? "legacy Word (.doc)" : format === "rtf" ? "RTF" : "binary"} file and psp.cz offered no PDF rendition of it.`,
-        `This server reads PDF, DOCX and HTML. Open the file yourself: ${documentUrl(id)} — or look for the same document in another format in psp_get_tisk's list.`,
-      );
-    }
+    const file = await pspFile(id, fetchFile);
     return extractDocument(SOURCE, file, pdfRange, { label: String(id), converters });
   });
+}
+
+/**
+ * The bytes the text of document `id` is read from: the original, or —
+ * for a legacy .doc, an RTF or an unknown binary — psp.cz's PDF rendition
+ * (&pdf=1) when it offers one. Otherwise the refusal the tool gives. Shared
+ * with the mirror's crawler (src/mirror/psp/sync.ts), which reads the same
+ * file the same way.
+ */
+export async function pspFile(
+  id: number,
+  fetchBytes: (url: string) => Promise<{ bytes: ArrayBuffer; url: string }>,
+): Promise<{ bytes: ArrayBuffer; url: string }> {
+  let file = await fetchBytes(documentUrl(id));
+  let format = sniffDocument(new Uint8Array(file.bytes));
+  if (format === "doc" || format === "rtf" || format === "unknown") {
+    const rendition = await fetchBytes(documentUrl(id, true));
+    const renditionFormat = sniffDocument(new Uint8Array(rendition.bytes));
+    if (renditionFormat === "pdf") {
+      file = rendition;
+      format = renditionFormat;
+    }
+  }
+  if (format === "doc" || format === "rtf" || format === "unknown") {
+    throw new SourceError(
+      SOURCE,
+      "UPSTREAM_ERROR",
+      `Document ${id} is a ${format === "doc" ? "legacy Word (.doc)" : format === "rtf" ? "RTF" : "binary"} file and psp.cz offered no PDF rendition of it.`,
+      `This server reads PDF, DOCX and HTML. Open the file yourself: ${documentUrl(id)} — or look for the same document in another format in psp_get_tisk's list.`,
+    );
+  }
+  return file;
 }

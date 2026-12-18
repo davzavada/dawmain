@@ -102,6 +102,12 @@ describe("mirror schema", () => {
       "judge_state",
       "justice_court_name",
       "provision_state",
+      "psp_doc",
+      "psp_doc_window",
+      "psp_page",
+      "psp_part",
+      "psp_run",
+      "psp_tisk",
       "sync_cursor",
       "sync_run",
     ]);
