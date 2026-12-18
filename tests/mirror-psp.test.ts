@@ -14,8 +14,8 @@ import { createMirrorTestDb } from "./helpers/mirror-db";
 
 /**
  * Sněmovní tisky in the mirror (migration 0031), end to end on the real
- * schema: tisky.zip cut out of the real open data (tisky 4/1110, 6/362 and
- * 10/50 with their history and following tisky) → `mirror psp sync` with
+ * schema: tisky.zip cut out of the real open data (tisky 4/1110, 6/362,
+ * 10/50 and the two rows of 8/74, with their history and following tisky) → `mirror psp sync` with
  * psp.cz answered from the captured pages (tests/fixtures/psp) → the mirror
  * API → the psp_* tools, whose reads go to the same API instead of psp.cz.
  */
@@ -74,7 +74,11 @@ describe("the open data", () => {
   it("reads the tisky with their kind, state, Sbírka number and following tisky", () => {
     const catalogue = readCatalogue(unzip(new Uint8Array(readFileSync(path.join(OPENDATA, "tisky.zip")))));
     const byNumber = new Map(catalogue.tisky.map((t) => [`${t.period}/${t.number}`, t]));
-    expect([...byNumber.keys()].sort()).toEqual(["10/50", "4/1110", "6/362"]);
+    expect([...byNumber.keys()].sort()).toEqual(["10/50", "4/1110", "6/362", "8/74"]);
+    // 8/74 is in the data twice (sent again in 3/2018): psp.cz has one address a number, the later row stands for it.
+    expect(catalogue.tisky).toHaveLength(4);
+    expect(byNumber.get("8/74")).toMatchObject({ id: 40769, submitted: "2018-03-15", acts: ["255/2019"], done: true });
+    expect(catalogue.parts.every((p) => byNumber.get("8/74")!.id === p.tiskId || p.tiskId !== 40711)).toBe(true);
     expect(byNumber.get("4/1110")).toMatchObject({ kindName: "Vládní návrh zákona", acts: ["221/2006"], done: true });
     expect(byNumber.get("6/362")).toMatchObject({ title: "Vl.n.z. - občanský zákoník", acts: ["89/2012"] });
     expect(byNumber.get("10/50")).toMatchObject({ kindName: "Poslanecký návrh zákona", title: "Novela z. o důchodovém pojištění", done: false });
@@ -90,7 +94,7 @@ describe("the open data", () => {
 describe("mirror psp sync", () => {
   it("stores the catalogue, and the pages and files of the tisk asked", async () => {
     const status = await pspStatus(db);
-    expect(status).toMatchObject({ tisky: 3, crawled: 1, due: 2 });
+    expect(status).toMatchObject({ tisky: 4, crawled: 1, due: 3 });
     expect(synced.crawled).toBe(1);
     expect(asked).toContain("https://www.psp.cz/sqw/historie.sqw?o=10&t=50");
     expect(asked).toContain("https://www.psp.cz/sqw/text/tiskt.sqw?O=10&CT=50&CT1=0");
@@ -165,7 +169,7 @@ describe("the API's answers", () => {
     expect((await get("/v1/psp/documents/266807?from=1&to=100")).status).toBe(400);
     expect((await get("/v1/psp/search?period=10")).status).toBe(400);
     const status = (await (await get("/v1/status")).json()) as { psp?: { tisky: number } };
-    expect(status.psp).toMatchObject({ tisky: 3 });
+    expect(status.psp).toMatchObject({ tisky: 4 });
   });
 });
 

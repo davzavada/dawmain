@@ -250,5 +250,51 @@ export function readCatalogue(files: Map<string, Uint8Array>): PspCatalogue {
       });
     }
   }
-  return { tisky, parts };
+  return onePerNumber(tisky, parts);
+}
+
+/**
+ * The open data hold a few tisky twice under one period and number (seven
+ * pairs in 12/2026: a bill sent again — 8/74 — a reworked report, an
+ * interpelace entered four times), while psp.cz has one address a number
+ * (historie.sqw?o=&t=). The row entered last stands for the number; the
+ * Sbírka numbers and the following tisky of the others are kept with it. Pure.
+ */
+function onePerNumber(tisky: TiskRow[], parts: PartRow[]): PspCatalogue {
+  const byNumber = new Map<string, TiskRow[]>();
+  for (const t of tisky) {
+    const key = `${t.period}/${t.number}`;
+    byNumber.set(key, [...(byNumber.get(key) ?? []), t]);
+  }
+  const standsFor = new Map<number, number>();
+  const kept: TiskRow[] = [];
+  for (const rows of byNumber.values()) {
+    if (rows.length === 1) {
+      kept.push(rows[0]);
+      continue;
+    }
+    rows.sort((a, b) => b.id - a.id);
+    const [last, ...earlier] = rows;
+    for (const t of earlier) standsFor.set(t.id, last.id);
+    kept.push({
+      ...last,
+      acts: [...new Set(rows.flatMap((t) => t.acts))],
+      mark: createHash("sha256")
+        .update(rows.map((t) => t.mark).join(""))
+        .digest("hex")
+        .slice(0, 32),
+    });
+  }
+  // A following tisk once a tisk: the kept row's own before those of the rows it stands for.
+  const seen = new Set<string>();
+  const ownFirst = [...parts].sort((a, b) => Number(standsFor.has(a.tiskId)) - Number(standsFor.has(b.tiskId)));
+  const keptParts: PartRow[] = [];
+  for (const p of ownFirst) {
+    const tiskId = standsFor.get(p.tiskId) ?? p.tiskId;
+    const key = `${tiskId}/${p.part}/${p.suffix}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    keptParts.push({ ...p, tiskId });
+  }
+  return { tisky: kept, parts: keptParts };
 }
