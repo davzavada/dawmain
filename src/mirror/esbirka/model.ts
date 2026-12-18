@@ -85,11 +85,20 @@ export interface VersionRow {
   meta: Record<string, unknown>;
 }
 
-/** One item of 001PravniAktZneni → the version row; null when it is not a Czech act's version. */
+/**
+ * One item of 001PravniAktZneni → the version row; null when it is not a
+ * Czech act's version, or not the published record of it. The dump carries
+ * the working records of a version beside the published one — the same ELI
+ * under another document id, in the states DEPUBLIK, STORNO and DALSINOV (608
+ * of 119 078 in 12/2026, some with another end of validity or other nodes);
+ * e-Sbírka publishes the one in the state PUBLIKOV, exactly one a version.
+ */
 export function versionRow(item: DumpItem): VersionRow | null {
   const eli = parseEli(String(item.iri ?? ""));
   const id = num(item["znění-dokument-id"]);
   if (!eli || !eli.key || eli.rest || id === null) return null;
+  const state = str(item["cis-esb-stav-vyhlášení-aktu-položka"]);
+  if (state && state !== "PUBLIKOV") return null;
   const links: VersionLink[] = [];
   for (const link of Array.isArray(item["znění-vazba-akt"]) ? (item["znění-vazba-akt"] as DumpItem[]) : []) {
     const type = str(link["cis-esb-typ-vazby-položka"]);

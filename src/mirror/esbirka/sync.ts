@@ -90,7 +90,7 @@ export async function downloadDump(dump: EsbirkaDump, dir: string, fetchImpl: ty
 }
 
 /** Acts from 006 and the versions of 001, with who repeals whom. Pure but for reading the files. */
-async function readCatalogue(dir: string, only: Set<string> | null): Promise<{ acts: Map<string, ActInput>; versions: VersionRow[] }> {
+async function readCatalogue(dir: string, only: Set<string> | null): Promise<{ acts: Map<string, ActInput>; versions: VersionRow[]; ambiguous: number }> {
   const meta = new Map<string, Record<string, unknown>>();
   for await (const item of readDumpFile(path.join(dir, ESBIRKA_DUMPS.metadata))) {
     const row = metadataRow(item);
@@ -111,8 +111,14 @@ async function readCatalogue(dir: string, only: Set<string> | null): Promise<{ a
     }
     if (!only || only.has(row.actId)) versions.push(row);
   }
+  // One published record a version (model.ts versionRow). Should the data ever carry two, neither is taken —
+  // which of them e-Sbírka shows would be a guess — and the API answers that version live.
+  const perKey = new Map<string, number>();
+  for (const v of versions) perKey.set(`${v.actId}@${v.key}`, (perKey.get(`${v.actId}@${v.key}`) ?? 0) + 1);
+  const unique = versions.filter((v) => perKey.get(`${v.actId}@${v.key}`) === 1);
+  const ambiguous = versions.length - unique.length;
   const acts = new Map<string, ActInput>();
-  for (const v of versions) {
+  for (const v of unique) {
     if (acts.has(v.actId)) continue;
     const own = meta.get(v.actId) ?? {};
     const by = [...(repealers.get(v.actId) ?? [])];
@@ -128,7 +134,7 @@ async function readCatalogue(dir: string, only: Set<string> | null): Promise<{ a
       repealedBy: own.repealedOn && by.length === 1 ? (citations.get(by[0]) ?? null) : null,
     });
   }
-  return { acts, versions };
+  return { acts, versions: unique, ambiguous };
 }
 
 export async function syncEsbirka(db: Db, options: EsbirkaSyncOptions): Promise<RunCounts> {
@@ -140,9 +146,10 @@ export async function syncEsbirka(db: Db, options: EsbirkaSyncOptions): Promise<
       for (const dump of ["metadata", "versions"] as const) await downloadDump(dump, options.dir, options.fetchImpl, log);
     }
     const only = options.only?.length ? new Set(options.only) : null;
-    const { acts, versions } = await readCatalogue(options.dir, only);
+    const { acts, versions, ambiguous } = await readCatalogue(options.dir, only);
     counts.versions = versions.length;
     log(`esbirka: ${acts.size} acts, ${versions.length} versions in the open data`);
+    if (ambiguous) log(`esbirka: ${ambiguous} records left out — more than one published record of a version`);
 
     const stored = await storedVersions(db);
     const listed = new Set(versions.map((v) => v.id));
