@@ -6,7 +6,7 @@ import { esbirkaDetail, esbirkaFragments, esbirkaHistory, esbirkaQuery, rankCand
 import { createMirrorApi } from "@/src/mirror/api/server";
 import type { Db } from "@/src/mirror/db/client";
 import { lineValue, readDumpItems } from "@/src/mirror/esbirka/dump";
-import { pickVersion, versionType } from "@/src/mirror/esbirka/model";
+import { pickVersion, versionRow, versionType } from "@/src/mirror/esbirka/model";
 import { esbirkaStatus } from "@/src/mirror/esbirka/store";
 import { syncEsbirka } from "@/src/mirror/esbirka/sync";
 import { mirrorPathOf, parseActDetail, parseFragments, parseHistory, parseSearch, withEsbirkaRoute } from "@/src/sources/esbirka";
@@ -54,6 +54,16 @@ describe("the dumps", () => {
 });
 
 describe("pure rules", () => {
+  it("takes the published record of a version, not the withdrawn or working ones beside it", () => {
+    const record = (state: string | undefined) => ({
+      iri: "esel-esb:eli/cz/sb/1994/109/2025-01-01",
+      "znění-dokument-id": 9654,
+      ...(state ? { "cis-esb-stav-vyhlášení-aktu-položka": state } : {}),
+    });
+    expect(versionRow(record("PUBLIKOV"))).toMatchObject({ id: 9654, actId: "sb/1994/109", key: "2025-01-01" });
+    for (const state of ["DEPUBLIK", "STORNO", "DALSINOV"]) expect(versionRow(record(state))).toBeNull();
+  });
+
   it("names the version's type as e-Sbírka does, on the day asked", () => {
     expect(versionType({ key: "0000-00-00", from: "2020-12-07", to: null }, "2021-01-01", TODAY)).toBe("VYHLASENE");
     expect(versionType({ key: "2020-12-07", from: "2020-12-07", to: "2020-12-31" }, "2021-01-01", TODAY)).toBe("MINULE_NEUCINNE");

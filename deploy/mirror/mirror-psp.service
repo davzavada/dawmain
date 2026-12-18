@@ -4,9 +4,10 @@
 # files of every tisk new or changed since the last run, at MIRROR_PSP_RPS
 # requests a second (default 1). The first load (about 110 000 requests)
 # takes several nights: a run ends itself after 290 minutes (--minutes; the
-# RuntimeMaxSec is only a backstop) and the next one goes on where it ended. Runs are recorded in
-# psp_run. PDF text goes through the converter of src/zotero/pdf-text, which
-# is server-only: hence the react-server condition.
+# TimeoutStartSec is only a backstop — a oneshot service ignores
+# RuntimeMaxSec) and the next one goes on where it ended. Runs are recorded
+# in psp_run. PDF text goes through the converter of src/zotero/pdf-text,
+# which is server-only: hence the react-server condition.
 [Unit]
 Description=Dawmain mirror nightly psp.cz sync
 After=network-online.target
@@ -21,7 +22,7 @@ EnvironmentFile=/etc/mirror/env
 Environment=NODE_ENV=production
 Environment=NODE_OPTIONS=--conditions=react-server
 ExecStart=/opt/dawmain/node_modules/.bin/tsx scripts/mirror.ts psp sync --minutes 290
-RuntimeMaxSec=5h30min
+TimeoutStartSec=5h30min
 TimeoutStopSec=2min
 NoNewPrivileges=yes
 ProtectSystem=strict
