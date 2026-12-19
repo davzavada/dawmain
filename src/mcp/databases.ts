@@ -22,21 +22,38 @@ export interface DatabaseStatus {
 }
 
 /**
- * The headings the home page sorts the public databases under, in this order
- * (Slovensko = the slov-lex.sk sources, shown with the Slovak flag; the home
- * page puts it last, below the Pro group).
+ * The countries the home page sorts the public databases under, in this
+ * order, each card with its flag: Czech sources, the EU's, Slovak ones
+ * (asked only when the question is about Slovakia).
  * A "Pro" database (UKAŽ, switched on per account) is listed in the Pro group
  * instead, beside Vlastní soubory and Zotero (app/_ui/pro-sources.tsx).
  */
-export const DATABASE_GROUPS = ["Judikatura", "Předpisy", "Slovensko"] as const;
+export const DATABASE_GROUPS = ["Česko", "EU", "Slovensko"] as const;
 export type DatabaseGroup = (typeof DATABASE_GROUPS)[number] | "Pro";
+export type Country = (typeof DATABASE_GROUPS)[number];
 
 /**
  * The courts the case-law mirror holds (src/sources/mirror.ts), by the
- * source id its /v1/status reports them under. The home page lists them
- * apart, as "Interní databáze", with how many decisions each holds.
+ * source id its /v1/status reports them under.
  */
 export type MirrorSourceId = "ns" | "nss" | "us" | "justice";
+
+/**
+ * What the home page counts in the mirror: decisions per court, the acts of
+ * e-Sbírka, the Chamber's tisky and ODok's materials. Each row of
+ * "Interní databáze" shows its count; MIRROR_UNIT names what is counted.
+ */
+export type MirrorCountId = MirrorSourceId | "esbirka" | "psp" | "odok";
+
+export const MIRROR_UNIT: Record<MirrorCountId, string> = {
+  ns: "rozhodnutí",
+  nss: "rozhodnutí",
+  us: "rozhodnutí",
+  justice: "rozhodnutí",
+  esbirka: "předpisů",
+  psp: "tisků",
+  odok: "materiálů",
+};
 
 /**
  * The authorities whose guidance the mirror holds (guidance_doc.source),
@@ -48,6 +65,8 @@ export type GuidanceSourceId = "edpb" | "uoou" | "euipo" | "upv_cz" | "upv_sk" |
 
 export interface GuidanceAuthority {
   source: GuidanceSourceId;
+  /** The card it is listed in. */
+  country: Country;
   /** The name the row shows. */
   label: string;
   /** The authority's full name, for the tooltip and screen readers. */
@@ -60,9 +79,9 @@ export const GUIDANCE_FIELDS: Array<{ field: string; authorities: GuidanceAuthor
   {
     field: "Osobní údaje",
     authorities: [
-      { source: "edpb", label: "EDPB", name: "Evropský sbor pro ochranu osobních údajů", href: "https://www.edpb.europa.eu/documents_en" },
+      { source: "edpb", country: "EU", label: "EDPB", name: "Evropský sbor pro ochranu osobních údajů", href: "https://www.edpb.europa.eu/documents_en" },
       {
-        source: "uoou",
+        source: "uoou", country: "Česko",
         label: "ÚOOÚ",
         name: "Úřad pro ochranu osobních údajů",
         href: "https://uoou.gov.cz/profesional/metodiky-a-doporuceni-pro-spravce",
@@ -72,15 +91,15 @@ export const GUIDANCE_FIELDS: Array<{ field: string; authorities: GuidanceAuthor
   {
     field: "Duševní vlastnictví",
     authorities: [
-      { source: "euipo", label: "EUIPO Guidelines", name: "Úřad Evropské unie pro duševní vlastnictví", href: "https://guidelines.euipo.europa.eu" },
+      { source: "euipo", country: "EU", label: "EUIPO Guidelines", name: "Úřad Evropské unie pro duševní vlastnictví", href: "https://guidelines.euipo.europa.eu" },
       {
-        source: "upv_cz",
+        source: "upv_cz", country: "Česko",
         label: "ÚPV",
         name: "Úřad průmyslového vlastnictví",
         href: "https://upv.gov.cz/informacni-zdroje/prakticka-pomucka-pro-rizeni-pred-uradem",
       },
       {
-        source: "upv_sk",
+        source: "upv_sk", country: "Slovensko",
         label: "ÚPV SR",
         name: "Úrad priemyselného vlastníctva Slovenskej republiky",
         href: "https://www.indprop.gov.sk/Dokumenty-a-formulare/metodiky",
@@ -90,8 +109,8 @@ export const GUIDANCE_FIELDS: Array<{ field: string; authorities: GuidanceAuthor
   {
     field: "Kybernetická bezpečnost",
     authorities: [
-      { source: "nukib", label: "NÚKIB", name: "Národní úřad pro kybernetickou a informační bezpečnost", href: "https://portal.nukib.gov.cz" },
-      { source: "nbu_sk", label: "NBÚ SR", name: "Národný bezpečnostný úrad", href: "https://www.nbu.gov.sk" },
+      { source: "nukib", country: "Česko", label: "NÚKIB", name: "Národní úřad pro kybernetickou a informační bezpečnost", href: "https://portal.nukib.gov.cz" },
+      { source: "nbu_sk", country: "Slovensko", label: "NBÚ SR", name: "Národný bezpečnostný úrad", href: "https://www.nbu.gov.sk" },
     ],
   },
 ];
@@ -100,20 +119,19 @@ export const GUIDANCE_FIELDS: Array<{ field: string; authorities: GuidanceAuthor
 export type GuidanceCounts = Partial<Record<GuidanceSourceId, number>>;
 
 /**
- * What GET /api/status/mirror answers: decisions per mirrored court and, under
- * `guidance`, documents per authority. A court the mirror did not report is
- * missing; so is `guidance` when the mirror did not answer for it.
+ * What GET /api/status/mirror answers: the count of each mirrored database
+ * (MirrorCountId) and, under `guidance`, documents per authority. One the
+ * mirror did not report is missing; so is `guidance` when the mirror did not
+ * answer for it.
  */
-export type MirrorCounts = Partial<Record<MirrorSourceId, number>> & { guidance?: GuidanceCounts };
+export type MirrorCounts = Partial<Record<MirrorCountId, number>> & { guidance?: GuidanceCounts };
 
 /**
  * The databases shown on the page, each tied to the SOURCE constant its
  * client reports under and to the probe canary that can stand in for it.
  *
- * Not every source has a row: the first screen of the home page holds this
- * list, the way down and the rising sun, and one row more pushes the sun
- * under the edge of a 1080p window. infoSoud (the infosoud_get_case tool)
- * is therefore not listed; dawmain_probe_sources still checks it.
+ * A row the mirror holds (`mirror`) shows its count inside "Interní
+ * databáze", under its `kind`; the others show their status light.
  */
 export const DATABASES: Array<{
   label: string;
@@ -127,65 +145,97 @@ export const DATABASES: Array<{
    * of them answer, and the failing site is named when one does not.
    */
   alsoCanaryIds?: string[];
-  /** Set for a court the case-law mirror holds. */
-  mirror?: MirrorSourceId;
+  /** Set for a database the mirror holds: what its count is. */
+  mirror?: MirrorCountId;
+  /** The heading it is listed under inside "Interní databáze". */
+  kind?: "Judikatura" | "Předpisy a legislativa";
+  /**
+   * No canary watches it (ODok: its portal forbids robots, the open data are
+   * a file of megabytes): without its count the row says "neověřeno".
+   */
+  unchecked?: true;
 }> = [
   {
     label: "Nejvyšší soud",
-    group: "Judikatura",
+    group: "Česko",
     href: "https://rozhodnuti.nsoud.cz",
     source: "Nejvyšší soud",
     canaryId: "ns",
     mirror: "ns",
+    kind: "Judikatura",
   },
   {
     label: "Nejvyšší správní soud",
-    group: "Judikatura",
+    group: "Česko",
     href: "https://vyhledavac.nssoud.cz",
     source: "Nejvyšší správní soud",
     canaryId: "nss",
     mirror: "nss",
+    kind: "Judikatura",
   },
   {
     label: "Ústavní soud",
-    group: "Judikatura",
+    group: "Česko",
     href: "https://nalus.usoud.cz",
     source: "Ústavní soud (NALUS)",
     canaryId: "nalus",
     mirror: "us",
+    kind: "Judikatura",
   },
   {
     label: "Obecné soudy",
-    group: "Judikatura",
+    group: "Česko",
     href: "https://rozhodnuti.justice.cz",
     source: "rozhodnuti.justice.cz",
     canaryId: "justice",
     mirror: "justice",
+    kind: "Judikatura",
   },
   {
     label: "Soudní dvůr EU",
-    group: "Judikatura",
+    group: "EU",
     href: "https://infocuria.curia.europa.eu",
     source: "CJEU (InfoCuria)",
     canaryId: "curia",
   },
   {
     label: "e-Sbírka",
-    group: "Předpisy",
+    group: "Česko",
     href: "https://www.e-sbirka.cz",
     source: "e-Sbírka",
     canaryId: "esbirka-api",
+    mirror: "esbirka",
+    kind: "Předpisy a legislativa",
   },
   {
     label: "Poslanecká sněmovna",
-    group: "Předpisy",
+    group: "Česko",
     href: "https://www.psp.cz/sqw/tisky.sqw",
     source: "Poslanecká sněmovna (psp.cz)",
     canaryId: "psp",
+    mirror: "psp",
+    kind: "Předpisy a legislativa",
+  },
+  {
+    label: "ODok (Úřad vlády)",
+    group: "Česko",
+    href: "https://odok.gov.cz/portal/veklep/",
+    source: "ODok / eKLEP (Úřad vlády)",
+    canaryId: "odok",
+    mirror: "odok",
+    kind: "Předpisy a legislativa",
+    unchecked: true,
+  },
+  {
+    label: "infoSoud",
+    group: "Česko",
+    href: "https://infosoud.justice.cz",
+    source: "infoSoud",
+    canaryId: "infosoud",
   },
   {
     label: "EUR-Lex",
-    group: "Předpisy",
+    group: "EU",
     href: "https://eur-lex.europa.eu",
     source: "EUR-Lex (Cellar)",
     canaryId: "cellar-sparql",
