@@ -9,7 +9,7 @@ import { Demo } from "./_ui/demo";
 import { Guide } from "./_ui/guide";
 import { SiteFooter } from "./_ui/page";
 import { ProSources } from "./_ui/pro-sources";
-import { CountryCard, SourceLegend } from "./_ui/sources";
+import { CountryCard, GuidanceCard, SourceLegend } from "./_ui/sources";
 
 /** The author's other project, linked at the end of the page. */
 const OWL_URL = "https://owl.davidzavada.cz/";
@@ -127,11 +127,12 @@ export default async function Home() {
           <section id="zdroje" className={`${COLUMN} flex flex-col gap-4`}>
             <h2 className="text-xl font-semibold tracking-tight">Jaké zdroje má asistent k dispozici?</h2>
             <SourceLegend />
-            {/* Czech sources across the page, the EU's and Slovakia's side by side under them. */}
+            {/* Czech sources across the page, the EU's and Slovakia's side by side under them; the authorities' guidance across both. */}
             <div className="grid gap-4 md:grid-cols-2">
               <CountryCard country="Česko" wide className="md:col-span-2" />
               <CountryCard country="EU" />
               <CountryCard country="Slovensko" />
+              <GuidanceCard className="md:col-span-2" />
             </div>
           </section>
 

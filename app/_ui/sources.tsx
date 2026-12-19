@@ -149,18 +149,8 @@ const LOOK: Record<string, LucideIcon> = {
   "slovlex-sudy": Landmark,
 };
 
-/** Each field's icon for the authorities' guidance, neutral like the databases' own. */
-const FIELD_LOOK: Record<string, LucideIcon> = {
-  "Osobní údaje": Fingerprint,
-  "Duševní vlastnictví": Stamp,
-  "Kybernetická bezpečnost": LockKeyhole,
-};
-
 /** Each country's flag, beside its card's heading (public/flag-*.svg). */
 const FLAG: Record<Country, string> = { Česko: "/flag-cz.svg", EU: "/flag-eu.svg", Slovensko: "/flag-sk.svg" };
-
-/** The guidance sits under its own heading inside "Interní databáze", beside the databases' kinds. */
-const GUIDANCE_KIND = "Metodiky a stanoviska úřadů";
 
 /** A row of "Interní databáze": its link and how many items the mirror holds of it. */
 interface HeldRow {
@@ -171,14 +161,14 @@ interface HeldRow {
   icon: LucideIcon;
   count: number | undefined;
   unit: string;
-  /** Shown when the count is missing: a database's status light; an authority shows nothing. */
-  fallback?: ReactNode;
+  /** Shown when the count is missing: the database's status light. */
+  fallback: ReactNode;
 }
 
 /**
  * One country as a card, with its flag: what the mirror holds in the
  * blue-tinted "Interní databáze" box (the site's own distinction), each
- * under its kind (judikatura, předpisy a legislativa, metodiky) with how
+ * under its kind (judikatura, předpisy a legislativa) with how
  * many items it holds; below it what is read live, each with its status
  * light. What the two mean is said once, above the cards (SourceLegend).
  * `wide`: the kinds side by side (the Czech card spans both columns).
@@ -203,20 +193,6 @@ export function CountryCard({ country, wide = false, className }: { country: Cou
     });
     kinds.set(db.kind ?? "", list);
   }
-  const authorities = GUIDANCE_FIELDS.flatMap(({ field, authorities: list }) =>
-    list
-      .filter((a) => a.country === country)
-      .map((a) => ({
-        key: a.source,
-        label: a.label,
-        title: a.name,
-        href: a.href,
-        icon: FIELD_LOOK[field] ?? ScrollText,
-        count: counts?.guidance?.[a.source],
-        unit: "dokumentů",
-      })),
-  );
-  if (authorities.length) kinds.set(GUIDANCE_KIND, authorities);
   const groups = [...kinds.entries()];
   return (
     <section className={cn("flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs", className)}>
@@ -233,7 +209,7 @@ export function CountryCard({ country, wide = false, className }: { country: Cou
             </div>
             <div className={cn("grid gap-x-6 px-3", wide && "md:grid-cols-2")}>
               {groups.map(([kind, list]) => (
-                <HeldGroup key={kind} kind={kind} rows={list} loading={counts === undefined} spread={wide && kind === GUIDANCE_KIND} />
+                <HeldGroup key={kind} kind={kind} rows={list} loading={counts === undefined} sideBySide={wide} />
               ))}
             </div>
           </div>
@@ -255,14 +231,14 @@ export function CountryCard({ country, wide = false, className }: { country: Cou
 /**
  * One kind inside "Interní databáze": its heading, with the total when all
  * its rows count the same thing ("1 234 567 rozhodnutí"), and its rows, each
- * with its count (its unit too when the kind mixes them). `spread`: across
- * both columns, the rows side by side.
+ * with its count (its unit too when the kind mixes them). `sideBySide`: the
+ * kinds stand in columns on a wide screen, with no line between them.
  */
-function HeldGroup({ kind, rows, loading, spread }: { kind: string; rows: HeldRow[]; loading: boolean; spread: boolean }) {
+function HeldGroup({ kind, rows, loading, sideBySide }: { kind: string; rows: HeldRow[]; loading: boolean; sideBySide: boolean }) {
   const oneUnit = rows.every((r) => r.unit === rows[0]!.unit);
   const total = rows.reduce((sum, r) => sum + (r.count ?? 0), 0);
   return (
-    <div className={cn("border-b border-border/60 py-2 last:border-b-0", spread && "md:col-span-2")}>
+    <div className={cn("border-b border-border/60 py-2 last:border-b-0", sideBySide && "md:border-b-0")}>
       {kind ? (
         <p className="flex items-center pt-0.5 pb-1 text-xs font-medium text-muted-foreground">
           {kind}
@@ -273,7 +249,7 @@ function HeldGroup({ kind, rows, loading, spread }: { kind: string; rows: HeldRo
           ) : null}
         </p>
       ) : null}
-      <ul className={cn(spread && "md:grid md:grid-cols-3 md:gap-x-6")}>
+      <ul>
         {rows.map((r) => {
           const Icon = r.icon;
           return (
@@ -293,13 +269,89 @@ function HeldGroup({ kind, rows, loading, spread }: { kind: string; rows: HeldRo
                   <span className={cn(oneUnit && "sr-only")}> {r.unit}</span>
                 </span>
               ) : (
-                (r.fallback ?? null)
+                r.fallback
               )}
             </li>
           );
         })}
       </ul>
     </div>
+  );
+}
+
+/** Each field's icon in the guidance card, neutral like the databases' own. */
+const FIELD_LOOK: Record<string, LucideIcon> = {
+  "Osobní údaje": Fingerprint,
+  "Duševní vlastnictví": Stamp,
+  "Kybernetická bezpečnost": LockKeyhole,
+};
+
+/**
+ * The authorities' guidance (metodiky, stanoviska, guidelines) as a card
+ * across both columns: all of it is the mirror's own copy, so the whole card
+ * is one "Interní databáze" box, the authorities side by side under their
+ * field. The heading carries how many documents the mirror holds, each row
+ * its authority's share; without an answer from the mirror the rows stand
+ * without numbers.
+ */
+export function GuidanceCard({ className }: { className?: string }) {
+  const counts = useMirrorCounts();
+  const held = counts?.guidance;
+  const total = GUIDANCE_FIELDS.reduce((sum, f) => sum + f.authorities.reduce((s, a) => s + (held?.[a.source] ?? 0), 0), 0);
+  return (
+    <section className={cn("flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs", className)}>
+      <h3 className="flex items-center gap-2 border-b px-4 py-2.5 text-[13px] font-medium text-muted-foreground">
+        Metodiky a stanoviska úřadů
+      </h3>
+      <div className="m-3 rounded-lg border border-blue-600/30 bg-blue-600/[0.04] dark:border-blue-400/30 dark:bg-blue-400/[0.07]">
+        <div className="mx-3 flex items-center gap-1.5 border-b border-blue-600/20 pt-2.5 pb-2 text-[13px] font-semibold text-blue-700 dark:border-blue-400/20 dark:text-blue-300">
+          <Database className="size-3.5" />
+          Interní databáze
+          {counts === undefined ? (
+            <Skeleton className="ml-auto h-4 w-28" />
+          ) : total > 0 ? (
+            <span className="ml-auto whitespace-nowrap tabular-nums">
+              <CountUp value={total} /> dokumentů
+            </span>
+          ) : null}
+        </div>
+        <div className="grid gap-x-6 px-3 md:grid-cols-3">
+          {GUIDANCE_FIELDS.map(({ field, authorities }) => {
+            const Icon = FIELD_LOOK[field] ?? ScrollText;
+            return (
+              <div key={field} className="border-b border-border/60 py-2 last:border-b-0 md:border-b-0">
+                <p className="pt-0.5 pb-1 text-xs font-medium text-muted-foreground">{field}</p>
+                <ul>
+                  {authorities.map((a) => (
+                    <li key={a.source} className="flex items-center gap-3 py-1.5">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                        <Icon className="size-4" />
+                      </span>
+                      <a
+                        href={a.href}
+                        title={a.name}
+                        className="min-w-0 flex-1 truncate text-sm font-medium underline-offset-4 hover:underline"
+                      >
+                        {a.label}
+                        <span className="sr-only"> ({a.name})</span>
+                      </a>
+                      {counts === undefined ? (
+                        <Skeleton className="h-4 w-10" />
+                      ) : held?.[a.source] !== undefined ? (
+                        <span className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
+                          <CountUp value={held[a.source]!} />
+                          <span className="sr-only"> dokumentů</span>
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
   );
 }
 

@@ -65,8 +65,6 @@ export type GuidanceSourceId = "edpb" | "uoou" | "euipo" | "upv_cz" | "upv_sk" |
 
 export interface GuidanceAuthority {
   source: GuidanceSourceId;
-  /** The card it is listed in. */
-  country: Country;
   /** The name the row shows. */
   label: string;
   /** The authority's full name, for the tooltip and screen readers. */
@@ -79,9 +77,9 @@ export const GUIDANCE_FIELDS: Array<{ field: string; authorities: GuidanceAuthor
   {
     field: "Osobní údaje",
     authorities: [
-      { source: "edpb", country: "EU", label: "EDPB", name: "Evropský sbor pro ochranu osobních údajů", href: "https://www.edpb.europa.eu/documents_en" },
+      { source: "edpb", label: "EDPB", name: "Evropský sbor pro ochranu osobních údajů", href: "https://www.edpb.europa.eu/documents_en" },
       {
-        source: "uoou", country: "Česko",
+        source: "uoou",
         label: "ÚOOÚ",
         name: "Úřad pro ochranu osobních údajů",
         href: "https://uoou.gov.cz/profesional/metodiky-a-doporuceni-pro-spravce",
@@ -91,15 +89,15 @@ export const GUIDANCE_FIELDS: Array<{ field: string; authorities: GuidanceAuthor
   {
     field: "Duševní vlastnictví",
     authorities: [
-      { source: "euipo", country: "EU", label: "EUIPO Guidelines", name: "Úřad Evropské unie pro duševní vlastnictví", href: "https://guidelines.euipo.europa.eu" },
+      { source: "euipo", label: "EUIPO Guidelines", name: "Úřad Evropské unie pro duševní vlastnictví", href: "https://guidelines.euipo.europa.eu" },
       {
-        source: "upv_cz", country: "Česko",
+        source: "upv_cz",
         label: "ÚPV",
         name: "Úřad průmyslového vlastnictví",
         href: "https://upv.gov.cz/informacni-zdroje/prakticka-pomucka-pro-rizeni-pred-uradem",
       },
       {
-        source: "upv_sk", country: "Slovensko",
+        source: "upv_sk",
         label: "ÚPV SR",
         name: "Úrad priemyselného vlastníctva Slovenskej republiky",
         href: "https://www.indprop.gov.sk/Dokumenty-a-formulare/metodiky",
@@ -109,8 +107,8 @@ export const GUIDANCE_FIELDS: Array<{ field: string; authorities: GuidanceAuthor
   {
     field: "Kybernetická bezpečnost",
     authorities: [
-      { source: "nukib", country: "Česko", label: "NÚKIB", name: "Národní úřad pro kybernetickou a informační bezpečnost", href: "https://portal.nukib.gov.cz" },
-      { source: "nbu_sk", country: "Slovensko", label: "NBÚ SR", name: "Národný bezpečnostný úrad", href: "https://www.nbu.gov.sk" },
+      { source: "nukib", label: "NÚKIB", name: "Národní úřad pro kybernetickou a informační bezpečnost", href: "https://portal.nukib.gov.cz" },
+      { source: "nbu_sk", label: "NBÚ SR", name: "Národný bezpečnostný úrad", href: "https://www.nbu.gov.sk" },
     ],
   },
 ];
