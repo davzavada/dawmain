@@ -220,15 +220,11 @@ export async function getOdokFile(pid: string, pdfRange: [number, number] = [1, 
     if (response.status === 404) throw new SourceError(SOURCE, "NOT_FOUND", `ODok has no file at ${url} (HTTP 404).`, "The attachment pid comes from odok_get_material's file lists.");
     if (!response.ok) throw new SourceError(SOURCE, "UPSTREAM_ERROR", `ODok answered HTTP ${response.status} for ${url}.`, "Try again in a minute.");
     const bytes = await response.arrayBuffer();
-    if (sniffDocument(new Uint8Array(bytes)) === "docx" && !isDocx(new Uint8Array(bytes))) {
-      throw new SourceError(SOURCE, "UPSTREAM_ERROR", `File ${pid} is a ZIP archive (or another Office file than Word).`, `This server reads PDF and DOCX. Open it yourself: ${url}`);
-    }
     return extractDocument(SOURCE, { bytes, url }, pdfRange, { label: pid });
   });
 }
 
-/** A ZIP whose entries are a Word document's (word/…): its central directory, at the end, names them all. Pure. */
+/** A ZIP whose entries are a Word document's (word/…). Pure. */
 export function isDocx(bytes: Uint8Array): boolean {
-  const latin = (part: Uint8Array) => new TextDecoder("latin1").decode(part);
-  return latin(bytes.subarray(Math.max(0, bytes.length - 65_536))).includes("word/document") || latin(bytes.subarray(0, 65_536)).includes("word/document");
+  return sniffDocument(bytes) === "docx";
 }

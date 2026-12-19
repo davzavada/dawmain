@@ -285,10 +285,15 @@ describe("charset", () => {
 });
 
 describe("sniffDocument", () => {
-  it("tells PDF, DOCX, legacy DOC, RTF and HTML apart by their bytes", () => {
+  it("tells PDF, DOCX, XLSX, other ZIPs, legacy DOC, RTF and HTML apart by their bytes", () => {
     const enc = (s: string) => new TextEncoder().encode(s);
+    const zip = (name: string) => enc(`PK\u0003\u0004${name}`);
     expect(sniffDocument(enc("%PDF-1.7 …"))).toBe("pdf");
-    expect(sniffDocument(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0]))).toBe("docx");
+    expect(sniffDocument(zip("word/document.xml"))).toBe("docx");
+    // psp.cz serves Excel tables among the Word files (tisk 45/10): a ZIP is a DOCX only when it says so.
+    expect(sniffDocument(zip("xl/workbook.xml"))).toBe("xlsx");
+    expect(sniffDocument(zip("ppt/presentation.xml"))).toBe("pptx");
+    expect(sniffDocument(zip("readme.txt"))).toBe("zip");
     expect(sniffDocument(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))).toBe("doc");
     expect(sniffDocument(enc("{\\rtf1\\ansi"))).toBe("rtf");
     expect(sniffDocument(enc("<!DOCTYPE html><html>…"))).toBe("html");
@@ -399,7 +404,7 @@ describe("psp_get_tisk and psp_get_text", () => {
         const url = String(input);
         urls.push(url);
         if (url.includes("tiskt.sqw")) return html(TISKT_50);
-        if (url.includes("idd=266803")) return new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]));
+        if (url.includes("idd=266803")) return new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...new TextEncoder().encode("word/document.xml")]));
         return new Response("?", { status: 404 });
       }),
     );
@@ -470,7 +475,7 @@ describe("getPspDocument — attached files", () => {
       "fetch",
       vi.fn(async (input: string | URL) => {
         const url = String(input);
-        if (url.includes("idd=71123")) return new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]));
+        if (url.includes("idd=71123")) return new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...new TextEncoder().encode("word/document.xml")]));
         if (url.includes("idd=71124")) return new Response(new TextEncoder().encode("%PDF-1.4 fake"));
         return new Response("?", { status: 404 });
       }),

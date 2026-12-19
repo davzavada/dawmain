@@ -1,7 +1,7 @@
 import { SourceError, type SourceErrorKind } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 import { decodeHtmlBody, htmlToText, loadHtml } from "./shared/html";
-import { PDF_PAGES_PER_CALL, extractDocument, sniffDocument, type DocumentConverters, type ExtractedDocument } from "./shared/documents";
+import { KIND_NAME, PDF_PAGES_PER_CALL, extractDocument, sniffDocument, type DocumentConverters, type DocumentFormat, type ExtractedDocument } from "./shared/documents";
 import { DOCUMENT_TTL_MS, SEARCH_TTL_MS, TtlCache, memoKey } from "./shared/cache";
 import { foldText } from "./shared/text";
 import { callDeadline } from "./shared/clock";
@@ -845,7 +845,8 @@ export async function pspFile(
 ): Promise<{ bytes: ArrayBuffer; url: string }> {
   let file = await fetchBytes(documentUrl(id));
   let format = sniffDocument(new Uint8Array(file.bytes));
-  if (format === "doc" || format === "rtf" || format === "unknown") {
+  const unread = (f: DocumentFormat): f is keyof typeof KIND_NAME => f in KIND_NAME;
+  if (unread(format)) {
     const rendition = await fetchBytes(documentUrl(id, true));
     const renditionFormat = sniffDocument(new Uint8Array(rendition.bytes));
     if (renditionFormat === "pdf") {
@@ -853,12 +854,12 @@ export async function pspFile(
       format = renditionFormat;
     }
   }
-  if (format === "doc" || format === "rtf" || format === "unknown") {
+  if (unread(format)) {
     throw new SourceError(
       SOURCE,
       "UPSTREAM_ERROR",
-      `Document ${id} is a ${format === "doc" ? "legacy Word (.doc)" : format === "rtf" ? "RTF" : "binary"} file and psp.cz offered no PDF rendition of it.`,
-      `This server reads PDF, DOCX and HTML. Open the file yourself: ${documentUrl(id)} — or look for the same document in another format in psp_get_tisk's list.`,
+      `Document ${id} is ${KIND_NAME[format]} and psp.cz offered no PDF rendition of it.`,
+      `This server reads PDF, DOCX, XLSX and HTML. Open the file yourself: ${documentUrl(id)} — or look for the same document in another format in psp_get_tisk's list.`,
     );
   }
   return file;

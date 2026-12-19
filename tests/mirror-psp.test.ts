@@ -43,7 +43,7 @@ async function site(url: string) {
   const bytes = (body: Uint8Array, contentType: string) => ({ url, contentType, bytes: body });
   if (url === "https://www.psp.cz/sqw/historie.sqw?o=10&t=50") return bytes(page("historie-10-50.html"), "text/html; charset=utf-8");
   if (url === "https://www.psp.cz/sqw/text/tiskt.sqw?O=10&CT=50&CT1=0") return bytes(page("tiskt-10-50.html"), "text/html; charset=utf-8");
-  if (url.endsWith("idd=266803")) return bytes(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]), "application/octet-stream");
+  if (url.endsWith("idd=266803")) return bytes(new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...new TextEncoder().encode("word/document.xml")]), "application/octet-stream");
   if (url.endsWith("idd=266807")) return bytes(new TextEncoder().encode("%PDF-1.4 celý tisk"), "application/pdf");
   throw new GuidanceHttpError(404, url);
 }
