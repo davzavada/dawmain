@@ -61,6 +61,7 @@ async function observe(canaryId: string): Promise<CanaryOutcome> {
 async function check(db: (typeof DATABASES)[number]): Promise<DatabaseStatus> {
   const { label, group, href, canaryId, alsoCanaryIds = [] } = db;
   const row = { id: canaryId, label, group, href };
+  if (db.unchecked) return { ...row, ok: null, at: null, via: null };
   const ids = [canaryId, ...alsoCanaryIds];
   const outcomes = await Promise.all(ids.map(observe));
   const failed = outcomes.findIndex((outcome) => outcome.ok === false);

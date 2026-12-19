@@ -1,15 +1,16 @@
 "use client";
 
-import { Database, Fingerprint, Globe, Landmark, LockKeyhole, type LucideIcon, Scale, ScrollText, Shield, Stamp } from "lucide-react";
+import { Database, FileText, Fingerprint, Gavel, Globe, Landmark, LockKeyhole, type LucideIcon, Scale, ScrollText, Shield, Stamp } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "cn";
 import {
+  type Country,
   DATABASES,
   formatTime,
   GUIDANCE_FIELDS,
-  type DatabaseGroup,
+  MIRROR_UNIT,
   type DatabaseStatus,
   type MirrorCounts,
 } from "@/src/mcp/databases";
@@ -108,9 +109,8 @@ function CountUp({ value }: { value: number }) {
 }
 
 /**
- * The key to the cards, under the section's heading, a few words each (the
- * intro above says it in full): the Czech courts are searched in Dawmain's
- * own copy, everything else is read live at the time of the question.
+ * The key to the cards, under the section's heading, a few words each: what
+ * Dawmain holds in its own copy, and what is read live at the time of the question.
  */
 export function SourceLegend() {
   return (
@@ -118,8 +118,8 @@ export function SourceLegend() {
       <li className="flex items-center gap-2">
         <Database className="size-3.5 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
         <span>
-          <strong className="font-semibold text-blue-700 dark:text-blue-300">Interní databáze</strong> – vlastní kopie
-          rozhodnutí a metodik
+          <strong className="font-semibold text-blue-700 dark:text-blue-300">Interní databáze</strong> – vlastní kopie,
+          průběžně aktualizovaná
         </span>
       </li>
       <li className="flex items-center gap-2">
@@ -138,69 +138,80 @@ const LOOK: Record<string, LucideIcon> = {
   nss: Scale,
   nalus: Shield,
   justice: Landmark,
+  infosoud: Gavel,
   curia: Globe,
   "esbirka-api": ScrollText,
   psp: Landmark,
+  odok: FileText,
   "cellar-sparql": Globe,
   "slovlex-zbierka": ScrollText,
   "slovlex-lp": ScrollText,
   "slovlex-sudy": Landmark,
 };
 
-const GROUP_LABEL: Partial<Record<DatabaseGroup, string>> = { Předpisy: "Právní předpisy" };
+/** Each country's flag, beside its card's heading (public/flag-*.svg). */
+const FLAG: Record<Country, string> = { Česko: "/flag-cz.svg", EU: "/flag-eu.svg", Slovensko: "/flag-sk.svg" };
+
+/** A row of "Interní databáze": its link and how many items the mirror holds of it. */
+interface HeldRow {
+  key: string;
+  label: string;
+  title?: string;
+  href: string;
+  icon: LucideIcon;
+  count: number | undefined;
+  unit: string;
+  /** Shown when the count is missing: the database's status light. */
+  fallback: ReactNode;
+}
 
 /**
- * One group of databases as a card. The courts the case-law mirror holds
- * open Judikatura as "Interní databáze" in a blue-tinted box (the site's
- * own distinction), with how many decisions it holds — the total in the
- * heading, each court's count in its row; the rest show their status light.
- * What the two mean is said once, above the cards (SourceLegend).
+ * One country as a card, with its flag: what the mirror holds in the
+ * blue-tinted "Interní databáze" box (the site's own distinction), each
+ * under its kind (judikatura, předpisy a legislativa) with how
+ * many items it holds; below it what is read live, each with its status
+ * light. What the two mean is said once, above the cards (SourceLegend).
+ * `wide`: the kinds side by side (the Czech card spans both columns).
  */
-export function SourceCard({ group, className }: { group: DatabaseGroup; className?: string }) {
+export function CountryCard({ country, wide = false, className }: { country: Country; wide?: boolean; className?: string }) {
   const answers = useStatuses();
   const counts = useMirrorCounts();
-  const rows = DATABASES.filter((db) => db.group === group);
-  const mirrored = rows.filter((db) => db.mirror);
+  const rows = DATABASES.filter((db) => db.group === country);
   const live = rows.filter((db) => !db.mirror);
-  // All the decisions the mirror holds, in the box's heading; each court's share in its row.
-  const total = mirrored.reduce((sum, db) => sum + ((db.mirror && counts?.[db.mirror]) || 0), 0);
+  const kinds = new Map<string, HeldRow[]>();
+  for (const db of rows) {
+    if (!db.mirror) continue;
+    const list = kinds.get(db.kind ?? "") ?? [];
+    list.push({
+      key: db.canaryId,
+      label: db.label,
+      href: db.href,
+      icon: LOOK[db.canaryId] ?? ScrollText,
+      count: counts?.[db.mirror],
+      unit: MIRROR_UNIT[db.mirror],
+      fallback: <StateDot loading={answers === undefined} status={answers?.[db.canaryId] ?? null} />,
+    });
+    kinds.set(db.kind ?? "", list);
+  }
+  const groups = [...kinds.entries()];
   return (
     <section className={cn("flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs", className)}>
       <h3 className="flex items-center gap-2 border-b px-4 py-2.5 text-[13px] font-medium text-muted-foreground">
-        {group === "Slovensko" ? <img src="/flag-sk.svg" alt="" width={18} height={12} className="rounded-[2px]" /> : null}
-        {GROUP_LABEL[group] ?? group}
+        <img src={FLAG[country]} alt="" width={18} height={12} className="rounded-[2px] ring-1 ring-border/60" />
+        {country}
       </h3>
       <TooltipProvider delayDuration={150}>
-        {mirrored.length > 0 ? (
+        {groups.length > 0 ? (
           <div className="m-3 rounded-lg border border-blue-600/30 bg-blue-600/[0.04] dark:border-blue-400/30 dark:bg-blue-400/[0.07]">
-            {/* A div: the loading bar inside is one too, and a <p> cannot hold it. */}
             <div className="mx-3 flex items-center gap-1.5 border-b border-blue-600/20 pt-2.5 pb-2 text-[13px] font-semibold text-blue-700 dark:border-blue-400/20 dark:text-blue-300">
               <Database className="size-3.5" />
               Interní databáze
-              {counts === undefined ? (
-                <Skeleton className="ml-auto h-4 w-28" />
-              ) : total > 0 ? (
-                <span className="ml-auto whitespace-nowrap tabular-nums">
-                  <CountUp value={total} /> rozhodnutí
-                </span>
-              ) : null}
             </div>
-            <ul className="px-3 py-0.5">
-              {mirrored.map((db) => (
-                <Row key={db.canaryId} db={db}>
-                  {counts === undefined ? (
-                    <Skeleton className="h-4 w-14" />
-                  ) : db.mirror && counts[db.mirror] !== undefined ? (
-                    <span className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
-                      <CountUp value={counts[db.mirror]!} />
-                      <span className="sr-only"> rozhodnutí</span>
-                    </span>
-                  ) : (
-                    <StateDot loading={answers === undefined} status={answers?.[db.canaryId] ?? null} />
-                  )}
-                </Row>
+            <div className={cn("grid gap-x-6 px-3", wide && "md:grid-cols-2")}>
+              {groups.map(([kind, list]) => (
+                <HeldGroup key={kind} kind={kind} rows={list} loading={counts === undefined} sideBySide={wide} />
               ))}
-            </ul>
+            </div>
           </div>
         ) : null}
         {live.length > 0 ? (
@@ -214,6 +225,57 @@ export function SourceCard({ group, className }: { group: DatabaseGroup; classNa
         ) : null}
       </TooltipProvider>
     </section>
+  );
+}
+
+/**
+ * One kind inside "Interní databáze": its heading, with the total when all
+ * its rows count the same thing ("1 234 567 rozhodnutí"), and its rows, each
+ * with its count (its unit too when the kind mixes them). `sideBySide`: the
+ * kinds stand in columns on a wide screen, with no line between them.
+ */
+function HeldGroup({ kind, rows, loading, sideBySide }: { kind: string; rows: HeldRow[]; loading: boolean; sideBySide: boolean }) {
+  const oneUnit = rows.every((r) => r.unit === rows[0]!.unit);
+  const total = rows.reduce((sum, r) => sum + (r.count ?? 0), 0);
+  return (
+    <div className={cn("border-b border-border/60 py-2 last:border-b-0", sideBySide && "md:border-b-0")}>
+      {kind ? (
+        <p className="flex items-center pt-0.5 pb-1 text-xs font-medium text-muted-foreground">
+          {kind}
+          {oneUnit && total > 0 ? (
+            <span className="ml-auto whitespace-nowrap tabular-nums">
+              <CountUp value={total} /> {rows[0]!.unit}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+      <ul>
+        {rows.map((r) => {
+          const Icon = r.icon;
+          return (
+            <li key={r.key} className="flex items-center gap-3 py-1.5">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                <Icon className="size-4" />
+              </span>
+              <a href={r.href} title={r.title} className="min-w-0 flex-1 truncate text-sm font-medium underline-offset-4 hover:underline">
+                {r.label}
+                {r.title ? <span className="sr-only"> ({r.title})</span> : null}
+              </a>
+              {loading ? (
+                <Skeleton className="h-4 w-12" />
+              ) : r.count !== undefined ? (
+                <span className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
+                  <CountUp value={r.count} />
+                  <span className={cn(oneUnit && "sr-only")}> {r.unit}</span>
+                </span>
+              ) : (
+                r.fallback
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
