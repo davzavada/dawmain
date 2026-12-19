@@ -38,7 +38,7 @@ const FEATURES: Array<{ icon: LucideIcon; title: string; text: string }> = [
   {
     icon: Landmark,
     title: "Dohledá úmysl zákonodárce",
-    text: "Sněmovní tisky a důvodové zprávy z Poslanecké sněmovny, když nestačí jen text zákona.",
+    text: "Sněmovní tisky s důvodovými zprávami a vládní návrhy z připomínkového řízení, když nestačí jen text zákona.",
   },
   {
     icon: BookOpenCheck,

@@ -8,7 +8,8 @@ Claude access to the official sources:
   Justice of the EU; also by judge or by outcome,
 - Czech statutes from e-Sbírka and EU law from EUR-Lex, in today's wording or
   as in force on a given date,
-- bills and explanatory reports of the Chamber of Deputies,
+- bills and explanatory reports of the Chamber of Deputies, and before them
+  the government's drafts from the inter-ministerial comment procedure (ODok),
 - the state of a case from infoSoud,
 - Slovak statutes and case law when you ask about Slovakia.
 

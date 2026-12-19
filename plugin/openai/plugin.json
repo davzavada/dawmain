@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "dawmain",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Czech and EU legal research in the official databases: statutes, case law and explanatory reports, every decision cited with a link. Slovak law on request.",
   "author": {
     "name": "David Závada",
@@ -22,7 +22,7 @@
       "interface": {
         "displayName": "Dawmain",
         "shortDescription": "Rešerše českého a EU práva",
-        "longDescription": "Dawmain je nekomerční nástroj pro právní rešerše. ChatGPT s ním hledá v judikatuře a právních předpisech a každé rozhodnutí cituje s odkazem do oficiální databáze, kde si ho ověříte.\n\nJudikatura: Nejvyšší soud, Nejvyšší správní soud a Ústavní soud jedním dotazem, k tomu obecné soudy a Soudní dvůr EU. Hledat jde i podle soudce nebo podle výsledku řízení.\nPředpisy: české zákony z e-Sbírky a unijní právo z EUR-Lexu, i ve znění účinném k datu, které určíte.\nÚmysl zákonodárce: sněmovní tisky a důvodové zprávy z Poslanecké sněmovny.\nStav řízení: infoSoud podle spisové značky.\nSlovensko: předpisy a judikatura, když se na ně zeptáte.\n\nJe zdarma, přihlásíte se e-mailem.",
+        "longDescription": "Dawmain je nekomerční nástroj pro právní rešerše. ChatGPT s ním hledá v judikatuře a právních předpisech a každé rozhodnutí cituje s odkazem do oficiální databáze, kde si ho ověříte.\n\nJudikatura: Nejvyšší soud, Nejvyšší správní soud a Ústavní soud jedním dotazem, k tomu obecné soudy a Soudní dvůr EU. Hledat jde i podle soudce nebo podle výsledku řízení.\nPředpisy: české zákony z e-Sbírky a unijní právo z EUR-Lexu, i ve znění účinném k datu, které určíte.\nÚmysl zákonodárce: sněmovní tisky a důvodové zprávy z Poslanecké sněmovny a vládní návrhy z připomínkového řízení.\nStav řízení: infoSoud podle spisové značky.\nSlovensko: předpisy a judikatura, když se na ně zeptáte.\n\nJe zdarma, přihlásíte se e-mailem.",
         "developerName": "David Závada",
         "category": "Education & Research",
         "capabilities": [],
@@ -98,7 +98,7 @@
       },
       "publication": {
         "countries": [],
-        "release_notes": "New tools guidance_search and guidance_get_document read the guidance of the authorities (EDPB, ÚOOÚ, ÚPV, ÚPV SR, NÚKIB, NBÚ SR) from Dawmain's own database. The manual is split into skills loaded by need: dawmain-reserse for research, dawmain-metodiky for guidance, dawmain-dohledani for one provision or decision the user already identifies."
+        "release_notes": "New tools odok_search and odok_get_material: the government stage of a bill from ODok / eKLEP (připomínkové řízení, versions, comments, files), the catalogue from Dawmain's own database, the rest read for one material at a time. psp_get_tisk names the government material a bill came from. Act citations come from e-Sbírka itself."
       }
     }
   }

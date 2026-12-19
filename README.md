@@ -30,6 +30,8 @@ Konkrétně je server napojený na judikaturu:
 Právní předpisy: [e-Sbírka](https://www.e-sbirka.cz); české legislativní
 materiály (sněmovní tisky s důvodovou zprávou, rozdílovou tabulkou, RIA a
 průběhem projednávání): [Poslanecká sněmovna](https://www.psp.cz/sqw/tisky.sqw);
+vládní návrhy před Sněmovnou (připomínkové řízení, verze, vypořádání připomínek):
+[ODok / eKLEP](https://odok.gov.cz/portal/veklep/) Úřadu vlády;
 unijní legislativa, judikatura a legislativní materiály:
 [EUR-Lex](https://eur-lex.europa.eu).
 
