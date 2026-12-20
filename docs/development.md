@@ -8,8 +8,8 @@ Uživatelský popis je v [README](../README.md).
 | Nástroj | Zdroj | Co dělá |
 | --- | --- | --- |
 | `esbirka_search` | e-Sbírka (zrcadlo, živě s předmětným datem) | fulltext v Sbírce zákonů — vždy přes rozšířené vyhledávání (`all_words` = opravdu všechna slova; jednoduché vyhledávání bralo kterékoli slovo) |
-| `esbirka_get_act` | e-Sbírka (zrcadlo) | metadata a historie znění předpisu |
-| `esbirka_get_text` | e-Sbírka (zrcadlo) | konsolidovaný text k datu — jeden §, jeden článek (`čl. 36`, `čl. I`), nebo celý předpis po ~45k znacích; verze se nejdřív určí přes REST detail (bez data = účinná dnes), odpověď nese „účinné od–do“ a upozornění na zveřejněné budoucí znění; § krátkého předpisu (do jedné stránky textu) se vrací s celým předpisem pod sebou, u delšího odpověď říká, kde § leží (část, hlava, díl a její první a poslední §) a jak je předpis dlouhý; rozsah „§ 76-78“ čte i vložené § 77a a 77b, pod ustanovením stojí poznámky pod čarou, na které odkazuje, buňky tabulek dělí „ | “ a zrušený předpis je nahoře označen (od kdy a čím) |
+| `esbirka_get_act` | e-Sbírka (zrcadlo) | metadata a historie znění předpisu; zrušený předpis je označen (od kdy a čím, budoucí zrušení jako budoucí); ze zrcadla u každého znění novely, které ho vytvořily (`← 120/2025 Sb.`), a počet prováděcích předpisů s nejnovějšími nezrušenými |
+| `esbirka_get_text` | e-Sbírka (zrcadlo) | konsolidovaný text k datu — jeden §, jeden článek (`čl. 36`, `čl. I`), nebo celý předpis po ~45k znacích; verze se nejdřív určí přes REST detail (bez data = účinná dnes), odpověď nese „účinné od–do“ a upozornění na zveřejněné budoucí znění; § krátkého předpisu (do jedné stránky textu) se vrací s celým předpisem pod sebou, u delšího odpověď říká, kde § leží (část, hlava, díl a její první a poslední §) a jak je předpis dlouhý; rozsah „§ 76-78“ čte i vložené § 77a a 77b, pod ustanovením stojí poznámky pod čarou, na které odkazuje, buňky tabulek dělí „ | “ a zrušený předpis je nahoře označen (od kdy a čím); ze zrcadla nad textem § stojí, od kdy tak zní a kdy se měnil dřív, které novely to znění vytvořily a kde mají přechodná ustanovení, jak se § liší dnes (čtení k minulému datu) a co s ním udělá zveřejněné budoucí znění (krátká změna rovnou textem); § který ve znění není, odpoví, které znění ho mělo naposledy nebo které ho bude mít poprvé; závěrečná poznámka jmenuje skupinový nadpis nad §, pokud § sám ani žádný § mezi nimi nemá nadpis vlastní |
 | `ns_search` | rozhodnuti.nsoud.cz | judikatura NS: fulltext řazený podle relevance (holá slova spojena AND, fráze jen v uvozovkách, Domino operátory AND/OR/NOT, `nájem*`, NEAR/SENTENCE/PARAGRAPH), přesná sp. zn. (`[spzn1]`–`[spzn4]`), typ rozhodnutí, kategorie A–E, datum rozhodnutí i datum předání na web; hit nese soud a kategorii. Ze zrcadla navíc `judge` / `judge_role` (soudce v senátu) a `outcome` (výsledek řízení přečtený z výroku) a v řádku nálezu výsledek |
 | `nss_search` | vyhledavac.nssoud.cz | judikatura NSS i krajských správních soudů: fulltext, sp. zn., aplikovaný předpis a ustanovení (`applies_act`/`applies_treaty`/`applies_eu_regulation`/`applies_eu_directive` + `applies_provision`), soud/senát vč. rozšířeného, rejstřík, oblast úpravy, datum rozhodnutí i zpřístupnění — vše server-side dle zachyceného POSTu formuláře (číselníky se řeší za běhu z `ciselnikTreeData`). Ze zrcadla navíc `judge` / `judge_role` (zpravodaj známý od 2011) a `outcome` |
 | `us_search` | nalus.usoud.cz | judikatura ÚS: fulltext (vč. zóny disentů a řazení dle významu; `§` se z dotazu vypouští), citace/ECLI, populární název, napadený akt (číslo/název/ust. — abstraktní přezkum bez klíčových slov), dotčený orgán, jen publikovaná, datum rozhodnutí i zpřístupnění. `judge` / `judge_role` a `outcome` odpovídá zrcadlo (soudci ze záhlaví, podpisu a záznamu NALUS, výsledek z výroku; zpravodaj je znám téměř u všech rozhodnutí od 1993 — ze záznamu NALUS, a kde text jmenuje jiného, z textu); bez zrcadla se volání s nimi odmítne, protože NALUS je ignoruje. Zbylé číselníkové filtry NALUS (`dissenting_judge`, `petitioner`, `contested_organ_type`, `contested_act_kind`) NALUS ignoruje vždy (readonly pickery z popupu, bez zachyceného toku nejdou přehrát) — `us_search` je proto odmítá s `INPUT_INVALID` dřív, než pošle request, místo aby nefiltrovaný seznam vydával za filtrovaný |
@@ -401,6 +401,55 @@ má, nese si vlastní kopii, kterou musí sám obnovovat.
   ptá jen na to, co kopie nemá (předpis nebo znění od poslední noci, znění
   bez načteného textu), a když kopie neodpoví. SPARQL rychlá cesta se zkouší
   jen bez zrcadla (v 2026-09 nevracela žádné fragmenty, od té doby 403).
+- Kontext § v čase čte jen zrcadlo (`src/mirror/api/esbirka-context.ts`,
+  cesty `/v1/esbirka/acts/…/context?date=&sections=par_52,cl_10` a
+  `…/overview`); živé API takovou odpověď nemá, takže bez zrcadla řádky v
+  odpovědi chybí a nic se nedomýšlí. Web na kontext čeká nejvýš 4 s
+  (`CONTEXT_WAIT_MS`), pak pošle text bez něj. Pravidla:
+  - § se sleduje všemi konsolidovanými zněními a porovnává se text fragmentů,
+    ne jejich id. Dotaz najde uzly § podle posledního článku cesty a podstrom
+    čte rozsahem `ord` přes primární klíč `esb_node` (§ 52 zákoníku práce
+    přes 61 znění 60 ms, § 120 o. s. ř. přes 138 znění 139 ms, studené
+    0,4–0,6 s). Filtr `LIKE` nebo regulární výraz přes cestu trval u deseti §
+    0,6–0,9 s.
+  - Věty mluví o zněních, ne o předpisu. Ustanovení s odloženou účinností
+    e-Sbírka ze znění vypouští a v den jeho účinnosti ho vrací (§ 5 zákona
+    č. 12/2020 Sb.), takže „§ ve zněních od … je“ a „znění od … ho nemají“,
+    nikdy „přišel do předpisu“ nebo „z předpisu odešel“. O znění, které už
+    skončilo, se neříká „zní takto od“, ale odkud jeho text pochází.
+  - Vazba `NOVELA_ZNENI` je vazba na znění, ne na §. Odpověď proto říká „to
+    znění předpisu vytvořil zákon č. …“ a dodá, že vazba míří na znění, ne na
+    §: i jediná novela znění mohla změnit jiný § (§ 41 zákona č. 269/2021
+    Sb. se k 2025-01-01 změnil vlastní odloženou účinností, navázaný zákon
+    č. 123/2024 Sb. měnil § 36). U více novel všechny vyjmenuje se slovy, že
+    data neříkají, která z nich § změnila, pokud vůbec.
+  - Vazby mají šum (nález A-1 revize 2026-12). Novela se jmenuje jen tehdy,
+    když má vlastní znění začínající týž den jako vytvořené znění (nebo ten
+    den nabývá účinnosti) a znění nezačíná dřív, než novela existovala
+    (`confirmedLink`). Vlastní znění novely se nepočítá, když ho téhož dne
+    vytvořila novelizace jí samé: e-Sbírka pak novelu váže ke zněním, která
+    ten den dělá její novelizace (zákon č. 265/2001 Sb. ke znění trestního
+    řádu od 2026-01-01, 267 vazeb). Z 24 690 vazeb na konsolidovaná znění
+    projde 23 283; neprošlá vazba se vynechá a odpověď řekne, kolik jich
+    vynechala a že původ znění není jistý.
+  - Přechodná ustanovení (`PRECHODNA`) dostanou řádek s hotovým voláním.
+    Článek novely se jmenuje, jen když ho e-Sbírka značí fragmentem
+    `Block_Prechodne_Ustanoveni_Nov`; jistý je jen u novely s jedním takovým
+    článkem a přechodnými ustanoveními k jedinému předpisu.
+  - Nic se neřekne o předpisu, jehož některé znění má méně uložených uzlů,
+    než e-Sbírka uvádí (nález A-2: 672 znění 101 předpisů), o vyhlášeném
+    znění, o § který nejde odlišit od jiného téhož označení (dvakrát v jedné
+    části znění, i jako `par_7:2`, nebo v jednom znění dvakrát a v jiném jen
+    v jiné části), ani o § jehož text ze zrcadla nesouhlasí s přečteným
+    (`sameProvision`). Jediný § svého označení se sleduje i tehdy, když ho
+    e-Sbírka ve zněních řadí pod různé části (`novela`, `norma`, `zaver`:
+    § 3 zákona č. 372/2020 Sb.). Srovnání se „zněním účinným dnes“ se dělá
+    jen u předpisu, který dnes platí (je účinný a není zrušen).
+  - Text budoucí změny jde do odpovědi jen tehdy, když ukázané části jsou
+    celá změna (`changedParts(...).whole`): zmizí-li fragment bez vlastního
+    označení a nic ho nenahradí, odpověď jen odkáže na čtení nového znění.
+  - Sněmovní tisk se k novele nepřipojuje: `mirror.psp_tisk.acts` nese i
+    čísla Sbírky, která tisku nepatří.
   Hledání na justice.cz má 45s timeout a jen jeden pokus
   (neohraničený fulltext je nad výchozích 15 s).
 - Texty dokumentů se vracejí po stránkách 45 000 znaků (bezpečně pod limity klientů) — typické rozhodnutí
@@ -1140,6 +1189,14 @@ Opravy z revize před spuštěním (2026-12-19, větev
   často citované.
 - **Předpisy, poznámky pod čarou**: má-li předpis dvě poznámky téhož čísla,
   vracejí se obě.
+- **Předpisy, kontext § v čase** (větev `claude/predpisy-kontext`):
+  `esbirka_get_text` říká, od kdy § zní takto, které novely to znění
+  vytvořily, kde mají přechodná ustanovení a co s § udělá budoucí znění; §
+  který ve znění není, odpoví, které znění ho mělo naposledy nebo které ho
+  bude mít poprvé.
+  `esbirka_get_act` označí zrušený předpis a u znění vypíše novely a
+  prováděcí předpisy. Schémata nástrojů se nezměnila. Testy:
+  `tests/mirror-esbirka-context.test.ts`, `tests/esbirka-context-lines.test.ts`.
 - **Sněmovní tisky, čísla Sbírky**: číslo Sbírky se bere jen z kroku, který
   zaznamenává vyhlášení; nedokončený návrh žádné nemá.
 - **Citace jen v odlišném stanovisku**: rozhodnutí, které věc jmenuje jen v

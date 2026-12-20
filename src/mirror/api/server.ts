@@ -31,6 +31,7 @@ import { getGuidanceDoc, guidanceContents, guidanceSources, readGuidancePart, se
 import { GUIDANCE_AREA, GUIDANCE_SOURCES, type GuidanceArea, type GuidanceLang, type GuidanceSource } from "../guidance/types";
 import { guidanceRunStatus } from "../guidance/store";
 import { esbirkaDetail, esbirkaFragments, esbirkaHistory, searchEsbirka, type EsbirkaMatch } from "./esbirka";
+import { MAX_CONTEXT_SECTIONS, esbirkaContext, esbirkaOverview } from "./esbirka-context";
 import { esbirkaStatus } from "../esbirka/store";
 import { pspDocument, pspPage, searchPspMirror } from "./psp";
 import { pspStatus } from "../psp/store";
@@ -76,6 +77,8 @@ import {
  *   GET /v1/esbirka/acts/:collection/:year/:number[?date=]            e-Sbírka's act detail (./esbirka.ts)
  *   GET /v1/esbirka/acts/:collection/:year/:number/history            its versions
  *   GET /v1/esbirka/acts/:collection/:year/:number/fragments?date=&page=   its text, 1000 nodes a page (0-based)
+ *   GET /v1/esbirka/acts/:collection/:year/:number/context?date=&sections=par_52,cl_10   §§ in time (./esbirka-context.ts)
+ *   GET /v1/esbirka/acts/:collection/:year/:number/overview           the acts that made its wordings, its implementing regulations
  *   GET /v1/esbirka/search?q=&match=all_words|phrase|any_word&exclude=&limit=&offset=
  *                                                   — each in the JSON shape of e-Sbírka's own REST API
  *   GET /v1/psp/page?url=   GET /v1/psp/documents/:idd?from=&to=   GET /v1/psp/search?period=&q=&number=&part=&act=&types=&pending=1&needed=
@@ -182,6 +185,8 @@ const ESBIRKA_MAX_LIMIT = 50;
 /** The pages of psp.cz the mirror keeps, as src/sources/psp.ts addresses them. */
 const PSP_PAGE = /^https:\/\/www\.psp\.cz\/sqw\/(?:historie\.sqw\?o=\d{1,2}&t=\d{1,5}|text\/tiskt\.sqw\?O=\d{1,2}&CT=\d{1,5}&CT1=\d{1,3})$/;
 const ESBIRKA_ACT = /^[a-z0-9]{1,10}\/\d{4}\/[0-9A-Za-z.-]{1,20}$/;
+/** A § or an article as the nodes' paths name it: par_52, par_1830a, cl_10. */
+const ESBIRKA_SECTION = /^(?:par|cl)_[0-9a-z]{1,8}$/;
 
 const POOL_WAIT = "timeout exceeded when trying to connect";
 /** No connection handed out or taken back for this long while requests wait for one: Postgres may be stuck. */
@@ -761,6 +766,19 @@ export function createMirrorApi(options: {
     if (!(Number.isInteger(page) && page >= 0 && page <= 10_000)) throw new BadRequest("page must be 0–10000");
     const fragments = await esbirkaFragments(db, esbirkaAct(c), esbirkaDate(q.date), page);
     return fragments ? c.json(fragments) : c.json({ error: "not found" }, 404);
+  });
+  // What stands around a § in time, and around the act: answers e-Sbírka's API does not have (./esbirka-context.ts).
+  app.get("/v1/esbirka/acts/:collection/:year/:number/context", async (c) => {
+    const q = c.req.query();
+    const sections = (q.sections ?? "").split(",").filter(Boolean);
+    if (!sections.length || sections.length > MAX_CONTEXT_SECTIONS || !sections.every((section) => ESBIRKA_SECTION.test(section)))
+      throw new BadRequest(`sections must be 1–${MAX_CONTEXT_SECTIONS} of par_N or cl_N, comma-separated`);
+    const context = await esbirkaContext(db, esbirkaAct(c), esbirkaDate(q.date), sections);
+    return context ? c.json(context) : c.json({ error: "not found" }, 404);
+  });
+  app.get("/v1/esbirka/acts/:collection/:year/:number/overview", async (c) => {
+    const overview = await esbirkaOverview(db, esbirkaAct(c));
+    return overview ? c.json(overview) : c.json({ error: "not found" }, 404);
   });
   app.get("/v1/esbirka/search", async (c) => {
     const q = c.req.query();

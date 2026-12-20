@@ -25,6 +25,10 @@ import { actNames, registryId, titleAsName } from "../esbirka/search-index";
  *   fragments    GET /dokumenty-sbirky/{staleUrl}/fragmenty?cisloStranky=N
  *   search       POST /rozsirena-vyhledavani
  *
+ * What e-Sbírka's API has no answer for — since when a § reads as it does,
+ * the acts that made a wording, the implementing regulations — is read by
+ * ./esbirka-context.ts.
+ *
  * A version whose text is not loaded, or an act not here, is null: the
  * caller asks the API.
  */
@@ -39,9 +43,11 @@ export function pragueToday(now = new Date()): string {
 export interface EsbirkaVersionRow extends VersionRecord {
   loaded: boolean;
   nodes: number;
+  /** Nodes e-Sbírka lists for the version; more than `nodes` when its stored text is not whole. */
+  nodesExpected: number;
 }
 
-async function loadAct(db: Queryable, actId: string): Promise<{ act: ActRecord; versions: EsbirkaVersionRow[] } | null> {
+export async function loadAct(db: Queryable, actId: string): Promise<{ act: ActRecord; versions: EsbirkaVersionRow[] } | null> {
   const acts = await db.query<{ id: string; collection: string; citation: string; title: string; meta: Record<string, unknown>; repealed_by: string | null }>(
     `SELECT id, collection, citation, title, meta, repealed_by FROM mirror.esb_act WHERE id = $1`,
     [actId],
@@ -56,13 +62,14 @@ async function loadAct(db: Queryable, actId: string): Promise<{ act: ActRecord; 
     announced_at: string | null;
     loaded_as: string | null;
     nodes: number;
+    nodes_expected: number;
     subtype: string | null;
     title_citation: string | null;
     act_effective_from: string | null;
     act_repealed_on: string | null;
   }>(
     `SELECT id::text, key, effective_from::text, effective_to::text, to_char(announced_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS announced_at,
-            loaded_as, nodes, subtype, title_citation, act_effective_from::text, act_repealed_on::text
+            loaded_as, nodes, nodes_expected, subtype, title_citation, act_effective_from::text, act_repealed_on::text
      FROM mirror.esb_version WHERE act_id = $1 ORDER BY effective_from NULLS FIRST, key`,
     [actId],
   );
@@ -90,6 +97,7 @@ async function loadAct(db: Queryable, actId: string): Promise<{ act: ActRecord; 
       announcedAt: v.announced_at,
       loaded: v.loaded_as !== null,
       nodes: Number(v.nodes),
+      nodesExpected: Number(v.nodes_expected),
     })),
   };
 }

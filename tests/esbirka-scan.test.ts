@@ -242,7 +242,8 @@ describe("§ scan jumps near a deep § (finding 6)", () => {
     const { getSection } = await load();
     const error = await getSection("sb", 2012, 89, undefined, "§ 5000").catch((e: unknown) => e);
     expect(error).toMatchObject({ kind: "NOT_FOUND" });
-    expect((error as Error).message).toContain("the act's last § is § 1100 (fragment page 11 of 11)");
+    // The act and where the § would stand — nothing about how the text was loaded (fragment pages).
+    expect((error as Error).message).toBe("§ 5000 is not in /sb/2012/89/2026-01-01 („Zákon“) — the act's last § is § 1100.");
     expect(new Set(served.pagesFetched)).toEqual(new Set([0, 9, 10]));
   });
 
@@ -251,7 +252,8 @@ describe("§ scan jumps near a deep § (finding 6)", () => {
     const { getSection } = await load();
     const error = await getSection("sb", 2012, 89, undefined, "§ 950a").catch((e: unknown) => e);
     expect(error).toMatchObject({ kind: "NOT_FOUND" });
-    expect((error as Error).message).toContain("would sit on fragment page 10 (§ 901 – § 1000)");
+    expect((error as Error).message).toBe("§ 950a is not in /sb/2012/89/2026-01-01 („Zákon“) — it would stand among § 901 – § 1000, and is not there.");
+    expect((error as Error).message).not.toMatch(/fragment page/);
     expect(served.pagesFetched.length).toBeLessThanOrEqual(3);
   });
 
