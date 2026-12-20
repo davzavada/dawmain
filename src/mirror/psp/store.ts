@@ -90,6 +90,68 @@ export async function storedMarks(db: Queryable): Promise<Map<number, string>> {
   return new Map(rows.map((r) => [Number(r.id), r.mark]));
 }
 
+export interface ActsChange {
+  id: number;
+  period: number;
+  number: number;
+  before: string[];
+  after: string[];
+}
+
+/**
+ * The Sbírka numbers of the stored tisky set to those of `rows` where they
+ * differ, nothing else of a row touched: its mark stands, so its pages are
+ * not fetched again. `dryRun` only lists what would change. Run twice, the
+ * second run changes nothing.
+ *
+ * A tisk's mark is the hash of its open-data rows, so numbers read anew from
+ * the same rows (a corrected reading, a number e-Sbírka's copy now confirms)
+ * never reach a stored tisk through upsertTisky alone.
+ */
+export async function rewriteActs(db: Queryable, rows: Array<Pick<TiskRow, "id" | "acts">>, dryRun = false): Promise<ActsChange[]> {
+  if (!rows.length) return [];
+  const read = `SELECT n.id, coalesce((SELECT array_agg(a) FROM jsonb_array_elements_text(n.acts) a), '{}') AS acts
+                FROM jsonb_to_recordset($1::jsonb) AS n(id int, acts jsonb)`;
+  const params = [JSON.stringify(rows.map((t) => ({ id: t.id, acts: t.acts })))];
+  const { rows: differing } = await db.query<{ id: number; period: number; number: number; before: string[]; after: string[] }>(
+    `WITH n AS (${read})
+     SELECT t.id, t.period, t.number, t.acts AS before, n.acts AS after
+     FROM mirror.psp_tisk t JOIN n ON n.id = t.id
+     WHERE t.acts IS DISTINCT FROM n.acts ORDER BY t.period DESC, t.number`,
+    params,
+  );
+  if (differing.length && !dryRun) {
+    await db.query(
+      `WITH n AS (${read})
+       UPDATE mirror.psp_tisk t SET acts = n.acts FROM n WHERE n.id = t.id AND t.acts IS DISTINCT FROM n.acts`,
+      params,
+    );
+  }
+  return differing.map((r) => ({ id: Number(r.id), period: Number(r.period), number: Number(r.number), before: r.before, after: r.after }));
+}
+
+/**
+ * Of `numbers` ("222/2026"), those e-Sbírka's copy (mirror.esb_act, migration
+ * 0030) holds an act under, in the Sbírka zákonů or the Sbírka mezinárodních
+ * smluv — the open data do not say which of the two a number is of. null when
+ * the copy holds no act at all (a mirror without e-Sbírka): nothing to check against.
+ */
+export async function actsInEsbirka(db: Queryable, numbers: string[]): Promise<Set<string> | null> {
+  const { rows: held } = await db.query("SELECT 1 FROM mirror.esb_act LIMIT 1");
+  if (!held.length) return null;
+  const ids = numbers.flatMap((n) => {
+    const [number, year] = n.split("/");
+    return [`sb/${year}/${number}`, `sm/${year}/${number}`];
+  });
+  const { rows } = await db.query<{ id: string }>("SELECT id FROM mirror.esb_act WHERE id = ANY($1::text[])", [ids]);
+  return new Set(
+    rows.map((r) => {
+      const [, year, number] = r.id.split("/");
+      return `${number}/${year}`;
+    }),
+  );
+}
+
 export async function deleteTisky(db: Queryable, ids: number[]): Promise<void> {
   if (ids.length) await db.query("DELETE FROM mirror.psp_tisk WHERE id = ANY($1::int[])", [ids]);
 }

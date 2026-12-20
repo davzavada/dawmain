@@ -38,13 +38,19 @@ export interface CitingDecision extends LinkedDecision {
   excerpt?: string;
   /** What it says just before that mention, the citation itself left out (`passageBefore`). */
   before?: string;
+  /** It names the decision in its odlišné stanovisko only — not in the court's own reasoning (DISSENT_ONLY). */
+  dissentOnly?: true;
 }
 
-/** How many decisions cite one, by court; `top` = those that bind the others (see TOP_RANK). */
+/**
+ * How many decisions cite one, by court; `top` = those that bind the others (see TOP_RANK), less the ones
+ * that name it in an odlišné stanovisko only; `dissentOnly` = how many of `total` are such.
+ */
 export interface CitedBySummary {
   total: number;
   bySource: Partial<Record<MirrorSource, number>>;
   top: number;
+  dissentOnly: number;
 }
 
 export interface DecisionLinks {
@@ -62,11 +68,26 @@ export interface DecisionLinks {
  * a citing decision that names two of its keys (sp. zn. and ECLI) counts once.
  */
 const citingOf = (id: string): string =>
-  `SELECT c.citing_id, sum(c.mentions)::int AS mentions, min(c.first_at) AS first_at
+  `SELECT c.citing_id, sum(c.mentions)::int AS mentions, min(c.first_at) AS first_at,
+          ${DISSENT_ONLY} AS dissent_only
    FROM mirror.decision_key own JOIN mirror.decision_citation c ON c.key = own.key
    ${NOT_EARLIER}
    WHERE own.decision_id = ${id} AND c.citing_id <> ${id} AND ${NOT_EARLIER_WHERE}
    GROUP BY c.citing_id`;
+
+/**
+ * The citing decision names the cited one in its odlišné stanovisko only: the
+ * first chunk that names it (decision_citation.first_at, a chunk's start)
+ * begins at or after the start of its first odlišné stanovisko. The stanoviska
+ * stand at the end of the stored text, one after another to its last
+ * character (production 12/2026: all 706 decisions with one), so every later
+ * mention lies in them too. A plenary nález whose dissenting judge alone
+ * mentions a decision was listed, and counted, as the plenum taking it up
+ * (1 587 such links, e.g. 7 Afs 57/2011 under 1 Afs 107/2004). A mention in a
+ * chunk that starts before the stanovisko and runs into it is not told apart
+ * and counts as the court's own.
+ */
+const DISSENT_ONLY = `coalesce(min(c.first_at) >= (SELECT min(x.char_start) FROM mirror.decision_dissent x WHERE x.decision_id = c.citing_id), false)`;
 
 /**
  * A decision cannot cite one decided after it. A spisová značka is a key
@@ -104,6 +125,9 @@ const citingRank = (d: string): string =>
          WHEN ${d}.source IN ('ns', 'us') THEN 2
          WHEN ${d}.source = 'nss' AND coalesce(${d}.court, 'Nejvyšší správní soud') ILIKE 'Nejvyšší správní soud%' THEN 2
          ELSE 3 END)`;
+
+/** How many of the citing decisions bind the others — one that names the decision in its odlišné stanovisko only did not take it up. */
+const TOP_COUNT = `(count(*) FILTER (WHERE ${citingRank("d")} = ${TOP_RANK} AND NOT citing.dissent_only))::int`;
 
 /** Characters of a citing decision's text shown around the citation. */
 const CITING_BEFORE = 120;
@@ -198,12 +222,14 @@ function summaryOf(rows: Record<string, unknown>[]): CitedBySummary {
   const bySource: Partial<Record<MirrorSource, number>> = {};
   let total = 0;
   let top = 0;
+  let dissentOnly = 0;
   for (const r of rows) {
     bySource[r.source as MirrorSource] = Number(r.n);
     total += Number(r.n);
     top += Number(r.top);
+    dissentOnly += Number(r.dissent_only ?? 0);
   }
-  return { total, bySource, top };
+  return { total, bySource, top, dissentOnly };
 }
 
 /** Who cites a decision, counted by court — for a line in the decision's header; null = not in the mirror. */
@@ -213,7 +239,7 @@ export async function citedBySummary(db: Queryable, source: MirrorSource, id: st
   if (decisionId === undefined) return null;
   const { rows } = await db.query<Record<string, unknown>>(
     `WITH citing AS (${citingOf("$1")})
-     SELECT d.source, count(*)::int AS n, (count(*) FILTER (WHERE ${citingRank("d")} = ${TOP_RANK}))::int AS top
+     SELECT d.source, count(*)::int AS n, ${TOP_COUNT} AS top, (count(*) FILTER (WHERE citing.dissent_only))::int AS dissent_only
      FROM citing JOIN mirror.decision d ON d.id = citing.citing_id GROUP BY d.source`,
     [decisionId],
   );
@@ -305,21 +331,23 @@ export async function linksOfDecision(
     `WITH citing AS (${citingOf("$1")}),
      page AS (
        SELECT d.id, d.source, d.source_id, d.case_number, d.court, d.decision_type, d.decided_on, citing.mentions, citing.first_at,
-              ${citingRank("d")} AS rank
+              citing.dissent_only, ${citingRank("d")} AS rank
        FROM citing JOIN mirror.decision d ON d.id = citing.citing_id
        WHERE ($4::text[] IS NULL OR d.source = ANY($4))
-       ORDER BY ${order === "courts" ? "rank, " : ""}d.decided_on DESC NULLS LAST, d.id DESC
+       -- Those naming it in an odlišné stanovisko only come last in either order: the court's reasoning first.
+       ORDER BY citing.dissent_only, ${order === "courts" ? "rank, " : ""}d.decided_on DESC NULLS LAST, d.id DESC
        LIMIT $2 OFFSET $3
      )
      SELECT page.source, page.source_id, page.case_number, page.court, page.decision_type, page.decided_on::text AS decided_on, page.mentions,
+            page.dissent_only,
             substr(t.body, greatest(1, page.first_at + 1 - ${WINDOW_BEFORE}), ${CITING_CHUNK_CHARS + WINDOW_BEFORE}) AS excerpt
      FROM page LEFT JOIN mirror.decision_text t ON t.decision_id = page.id
-     ORDER BY ${order === "courts" ? "page.rank, " : ""}page.decided_on DESC NULLS LAST, page.id DESC`,
+     ORDER BY page.dissent_only, ${order === "courts" ? "page.rank, " : ""}page.decided_on DESC NULLS LAST, page.id DESC`,
     [decisionId, limit, offset, sources],
   );
   const counts = await db.query<Record<string, unknown>>(
     `WITH citing AS (${citingOf("$1")})
-     SELECT d.source, count(*)::int AS n, (count(*) FILTER (WHERE ${citingRank("d")} = ${TOP_RANK}))::int AS top
+     SELECT d.source, count(*)::int AS n, ${TOP_COUNT} AS top, (count(*) FILTER (WHERE citing.dissent_only))::int AS dissent_only
      FROM citing JOIN mirror.decision d ON d.id = citing.citing_id
      WHERE ($2::text[] IS NULL OR d.source = ANY($2))
      GROUP BY d.source`,
@@ -359,7 +387,7 @@ export async function linksOfDecision(
       hits: citedBy.rows.map((r) => {
         const excerpt = passageAround(String(r.excerpt ?? ""), ownKeys);
         const before = passageBefore(String(r.excerpt ?? ""), ownKeys);
-        return { ...linked(r), mentions: Number(r.mentions), ...(excerpt ? { excerpt } : {}), ...(before ? { before } : {}) };
+        return { ...linked(r), mentions: Number(r.mentions), ...(excerpt ? { excerpt } : {}), ...(before ? { before } : {}), ...(r.dissent_only === true ? { dissentOnly: true as const } : {}) };
       }),
     },
   };

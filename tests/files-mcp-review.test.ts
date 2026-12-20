@@ -329,12 +329,13 @@ function parseCall(line: string): { tool: string; args: Record<string, unknown> 
 // ---------------------------------------------------------------------------
 
 describe("own documents first (MCP-4)", () => {
-  it("the server instructions search files_* in every rešerše and stop after a 'no library' answer", () => {
-    expect(INSTRUCTIONS).toMatch(/^- Vlastní soubory .*the user's own documents come first — where this account has a library/m);
-    // Searched only where dawmain_guide's opening note says the connection has them.
-    expect(INSTRUCTIONS).toMatch(/^- OWN SOURCES — .*never call one it lists as unavailable/m);
+  it("the server instructions leave own sources alone until a search answer names them", () => {
+    // Loaded and searched only where the last line of a search answer says the account has them
+    // (ownSourcesLine) — or the user asks for their own documents. That own documents come first in a
+    // research and that literature closes the answer is the manual's to say (skills/dawmain-reserse).
+    expect(INSTRUCTIONS).toMatch(/^LOADING — .*Own sources \(files_\*.*doctrine_\*\) exist per account, most have none: load one only when the last line of a search answer names it or the user asks for it\./m);
     expect(INSTRUCTIONS).not.toContain("in the first round of every question");
-    expect(INSTRUCTIONS).toMatch(/^- Literature: .*close the answer with the most relevant works as further sources/m);
+    expect(INSTRUCTIONS).not.toMatch(/files_search|doctrine_search/);
   });
 });
 

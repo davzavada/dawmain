@@ -494,7 +494,7 @@ export function createMirrorApi(options: {
         }),
       );
       return c.json({
-        lanes: Object.fromEntries(lanes.map((s, i) => [s, { hits: results[i].hits, channel: results[i].channel }])),
+        lanes: Object.fromEntries(lanes.map((s, i) => [s, { hits: results[i].hits, channel: results[i].channel, ...(results[i].phrase ? { phrase: true } : {}) }])),
         terms: results[0]?.terms ?? [],
         identKeys: results[0]?.identKeys ?? [],
         tookMs: Math.round(performance.now() - started),

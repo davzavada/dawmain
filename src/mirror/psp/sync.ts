@@ -8,8 +8,9 @@ import type { Db } from "../db/client";
 import { SourceStopped } from "../http";
 import type { GuidanceBytes } from "../guidance/types";
 import { GuidanceHttpError } from "../guidance/fetch";
-import { PSP_OPENDATA_URL, readCatalogue, unzip } from "./opendata";
+import { PSP_OPENDATA_URL, readCatalogue, unzip, type PspCatalogue, type TiskRow } from "./opendata";
 import {
+  actsInEsbirka,
   deleteTisky,
   dueTisky,
   finishRun,
@@ -17,11 +18,13 @@ import {
   missingDocs,
   replaceEklep,
   replaceParts,
+  rewriteActs,
   saveDoc,
   savePage,
   startRun,
   storedMarks,
   upsertTisky,
+  type ActsChange,
   type DocInput,
   type PspRunCounts,
 } from "./store";
@@ -32,7 +35,8 @@ import {
  *   1. tisky.zip (open data, ./opendata.ts) — downloaded when the server has
  *      a newer one — gives every tisk of periods 1–10 and its following
  *      tisky. A tisk whose rows changed (a new step, a new following tisk)
- *      gets a new mark.
+ *      gets a new mark. The Sbírka numbers are checked against e-Sbírka's
+ *      copy (confirmActs) and rewritten wherever the stored ones differ.
  *   2. Each tisk whose mark its pages were not fetched at (the newest
  *      first, `limit` of them a run) is read as the psp_* tools read it:
  *      its historie.sqw page, the tiskt.sqw page of each part, and every
@@ -46,6 +50,8 @@ import {
 
 /** Tisky that vanished from the open data are deleted only up to this share of those stored, unless confirmed. */
 export const MAX_GONE_SHARE = 0.05;
+/** More Sbírka numbers than this unknown to e-Sbírka's copy mean the copy is not whole (its first load goes in steps), not that the numbers are wrong. */
+export const MAX_UNKNOWN_ACTS = 20;
 /** A PDF longer than this is not converted (the tool's own ceiling, PDF_MAX_TOTAL_PAGES, is 5 000). */
 const MAX_PDF_PAGES = 5_000;
 
@@ -96,13 +102,59 @@ async function downloadCatalogue(dir: string, log: (line: string) => void): Prom
   log(`psp: staženo tisky.zip (${Math.round(bytes.length / 1e6)} MB)`);
 }
 
+/** The catalogue of the tisky.zip kept in `dir`. */
+function storedCatalogue(dir: string): PspCatalogue {
+  return readCatalogue(unzip(new Uint8Array(readFileSync(path.join(dir, "tisky.zip")))));
+}
+
+/**
+ * The tisky with the Sbírka numbers e-Sbírka's copy has no act under left out
+ * — the second check of a number, after the open data's own (publishedActs):
+ * the Chamber's zaver_* columns are documented to hold other things too, and
+ * a number given out here reads as a promulgated act. A number of an act
+ * published since e-Sbírka's last sync is left out for that night; the next
+ * run finds it and rewrites it (rewriteActs). Without a copy of e-Sbírka, or
+ * with one that looks unfinished, the numbers stand as read.
+ */
+export async function confirmActs(db: Db, tisky: TiskRow[], log: (line: string) => void = () => {}): Promise<TiskRow[]> {
+  const numbers = [...new Set(tisky.flatMap((t) => t.acts))];
+  if (!numbers.length) return tisky;
+  const known = await actsInEsbirka(db, numbers);
+  if (!known) return tisky;
+  const unknown = numbers.filter((n) => !known.has(n));
+  if (!unknown.length) return tisky;
+  if (unknown.length > MAX_UNKNOWN_ACTS) {
+    log(`psp: ${unknown.length} čísel Sbírky z otevřených dat není v kopii e-Sbírky (${unknown.slice(0, 5).join(", ")} …) — kopie není úplná, čísla se neověřují`);
+    return tisky;
+  }
+  return tisky.map((t) => {
+    const acts = t.acts.filter((a) => known.has(a));
+    if (acts.length === t.acts.length) return t;
+    log(`psp: tisk ${t.number} (${t.period}. období): ${t.acts.filter((a) => !known.has(a)).join(", ")} není v e-Sbírce, číslo se neuvádí`);
+    return { ...t, acts };
+  });
+}
+
+/**
+ * `mirror psp acts`: the stored tisky's Sbírka numbers read anew from the
+ * tisky.zip already in `dir` — no request to psp.cz, no other column written,
+ * no tisk made due. For numbers stored under an earlier reading of the open
+ * data (12/2026: the days of a deadline read as "7/2026 Sb." and the 1st
+ * period's tisk numbers read as acts, 762 tisky).
+ */
+export async function recomputeActs(db: Db, options: { dir: string; dryRun?: boolean; log?: (line: string) => void }): Promise<ActsChange[]> {
+  const tisky = await confirmActs(db, storedCatalogue(options.dir).tisky, options.log);
+  return rewriteActs(db, tisky, options.dryRun);
+}
+
 export async function syncPsp(db: Db, options: PspSyncOptions): Promise<PspRunCounts> {
   const log = options.log ?? (() => {});
   const counts: PspRunCounts = { tisky: 0, crawled: 0, pages: 0, docs: 0 };
   const run = await startRun(db);
   try {
     if (!options.offlineCatalogue) await downloadCatalogue(options.dir, log);
-    const catalogue = readCatalogue(unzip(new Uint8Array(readFileSync(path.join(options.dir, "tisky.zip")))));
+    const catalogue = storedCatalogue(options.dir);
+    catalogue.tisky = await confirmActs(db, catalogue.tisky, log);
     counts.tisky = catalogue.tisky.length;
     log(`psp: ${catalogue.tisky.length} tisků, ${catalogue.parts.length} následných tisků v otevřených datech`);
 
@@ -123,6 +175,9 @@ export async function syncPsp(db: Db, options: PspSyncOptions): Promise<PspRunCo
         catalogue.parts.filter((p) => ids.has(p.tiskId)),
       );
     }
+    // The numbers of the tisky whose rows did not change: see rewriteActs.
+    const renumbered = await rewriteActs(db, catalogue.tisky);
+    if (renumbered.length) log(`psp: čísla Sbírky přepsána u ${renumbered.length} tisků`);
     await deleteTisky(db, gone);
     await db.transaction((tx) => replaceEklep(tx, catalogue.eklep));
     if (changed.length || gone.length) log(`psp: ${changed.length} tisků nových nebo změněných, ${gone.length} smazáno`);

@@ -320,6 +320,8 @@ export interface MirrorSearchResult {
   terms: string[];
   /** How many decisions pass the filters — given for a listing without words. */
   total?: number;
+  /** Words in quotation marks were required as a phrase and nothing was loosened (absent from an API that predates it). */
+  phrase?: boolean;
 }
 
 function searchQuery(params: MirrorSearchParams): URLSearchParams {
@@ -474,8 +476,10 @@ export function outcomeNames(codes: string[]): string {
 export interface MirrorCitedBySummary {
   total: number;
   bySource: Partial<Record<MirrorCourt, number>>;
-  /** Of them: stanoviska, plenum ÚS, velký senát NS, rozšířený senát NSS. */
+  /** Of them: stanoviska, plenum ÚS, velký senát NS, rozšířený senát NSS — less those naming it in an odlišné stanovisko only. */
   top: number;
+  /** Of them: decisions that name it in their odlišné stanovisko only (absent from an API that predates it). */
+  dissentOnly?: number;
 }
 
 interface DecisionPageJson extends Omit<MirrorDecision, "text"> {
@@ -524,8 +528,10 @@ export interface MirrorCitations {
     total: number;
     bySource?: Partial<Record<MirrorCourt, number>>;
     top?: number;
+    /** How many of `total` name it in their odlišné stanovisko only; such a hit carries dissentOnly (both absent from an API that predates them). */
+    dissentOnly?: number;
     order?: "newest" | "courts";
-    hits: Array<MirrorLinkedDecision & { mentions: number; excerpt?: string }>;
+    hits: Array<MirrorLinkedDecision & { mentions: number; excerpt?: string; dissentOnly?: boolean }>;
   };
 }
 

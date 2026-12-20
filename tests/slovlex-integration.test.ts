@@ -64,15 +64,14 @@ describe("Slovensko (slov-lex.sk) integration", () => {
     if (ids.includes("zotero")) expect(ids.at(-1)).toBe("zotero");
   });
 
-  it("the server instructions carry the three sk_ lanes and keep them off Czech research", () => {
+  it("the server instructions keep the sk_ tools off Czech research", () => {
+    // The three sk_ lanes are in the tools' descriptions and the manual's Slovensko part; the instructions
+    // (short since 12/2026, clients cut them) keep the one rule that must hold without either.
     for (const zotero of [false, true]) {
       const text = buildInstructions(zotero);
       expect(text.split("\n")[0]).toMatch(/^Czech, Slovak & EU legal research server/);
-      expect(text).toMatch(/^- Slovak legislation .*sk_predpis_search → sk_predpis_get_act .*→ sk_predpis_get_text/m);
-      expect(text).toMatch(/^- Slovak legislative process .*sk_lp_search → sk_lp_get_process .*→ sk_lp_get_text/m);
-      expect(text).toMatch(/^- Slovak case law: sk_judikatura_search .*→ sk_judikatura_get_decision/m);
-      expect(text).toContain("never as a default lane of Czech research");
-      expect(text).toContain("Ústavný súd SR");
+      expect(text).toMatch(/^JURISDICTION — a legal question is about Czech law .*unless the user explicitly names Slovakia or Slovak law — then the sk_\* tools; without that, never call sk_\* tools\.$/m);
+      expect(text).toContain("(Slovak when named)");
     }
   });
 });

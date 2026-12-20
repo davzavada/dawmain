@@ -143,6 +143,25 @@ export function justiceSearchText(
   ].join("\n");
 }
 
+/**
+ * A query that is one "quoted phrase" and nothing else, for the live portal:
+ * asked as its phrase mode (match: "phrase"), without the marks. The Dawmain
+ * database reads words in quotation marks as a phrase
+ * (src/mirror/api/boolean.ts, quotedQuery); the same call answered by the
+ * court during an outage has to mean the same, and the portal's own way to
+ * ask for a phrase is this mode — whether it also reads quotation marks in
+ * "all words" is not documented. A phrase with further words has no form the
+ * portal takes and goes as written; any_word and phrase stay as asked. Pure.
+ */
+export function quotedAsPhrase<M extends string>(query: string | undefined, match: M): { query: string | undefined; match: M | "phrase" } {
+  const marks = /["„“”‟«»]/;
+  const text = query?.trim() ?? "";
+  // Plain string tests, not one pattern over the whole query: its length is not bounded here.
+  if (match !== "all_words" || text.length < 3 || !marks.test(text[0]) || !marks.test(text[text.length - 1])) return { query, match };
+  const inner = text.slice(1, -1).trim();
+  return inner && !marks.test(inner) ? { query: inner, match: "phrase" } : { query, match };
+}
+
 export function registerJustice(server: McpServer): void {
   server.registerTool(
     "justice_search",
@@ -258,10 +277,11 @@ export function registerJustice(server: McpServer): void {
         const defaultFrom = defaultDecidedFrom({ date_from, date_to, published_from, published_to, case_number });
         assertDateRange("rozhodnuti.justice.cz", date_from, date_to);
         assertDateRange("rozhodnuti.justice.cz", published_from, published_to, "published");
+        const asked = quotedAsPhrase(query, match);
         const result = await searchJustice(
           {
-            query,
-            match,
+            query: asked.query,
+            match: asked.match,
             caseNumber: case_number,
             courtCodes: court_codes,
             types,

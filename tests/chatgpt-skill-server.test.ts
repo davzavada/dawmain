@@ -32,7 +32,8 @@ describe("the instructions ChatGPT gets", () => {
   it.each([true, false])("are a short orientation that names the skill, never dawmain_guide (zotero: %s)", (zotero) => {
     const text = buildInstructions(zotero, "hinted");
     expect(text.length).toBeLessThan(SKILL_INSTRUCTIONS_MAX_CHARS);
-    expect(text.length).toBeLessThan(buildInstructions(zotero).length / 4);
+    // Claude's instructions are short too since 12/2026 (PLAIN_INSTRUCTIONS_MAX_CHARS); ChatGPT's stay the shorter.
+    expect(text.length).toBeLessThan(buildInstructions(zotero).length);
     expect(text).not.toMatch(/dawmain_guide/);
     expect(text).toContain("MANUAL — the dawmain-reserse skill of the Dawmain plugin is the research manual");
     expect(text).toContain("The last line of a search answer names the ones this account has");
@@ -61,11 +62,12 @@ describe("the instructions ChatGPT gets", () => {
     }
   });
 
-  it("leave every other client the full instructions", () => {
+  it("leave every other client its own instructions, with dawmain_guide as the manual", () => {
     const plain = buildInstructions(true);
     expect(buildInstructions(true, "plain")).toBe(plain);
-    expect(plain).toContain("call dawmain_guide ONCE per legal research");
-    expect(plain.length).toBeGreaterThan(10_000);
+    expect(plain).not.toBe(buildInstructions(true, "hinted"));
+    expect(plain).toContain("call dawmain_guide ONCE per conversation");
+    expect(plain).not.toContain("dawmain-reserse skill");
   });
 
   it("reach ChatGPT on initialize, and only ChatGPT", async () => {
@@ -73,7 +75,7 @@ describe("the instructions ChatGPT gets", () => {
     const chatGpt = await rpc(init, "openai-mcp/1.0.0");
     expect(String(chatGpt.result?.instructions)).toContain("the dawmain-reserse skill of the Dawmain plugin is the research manual");
     const claude = await rpc(init, "Claude-User");
-    expect(String(claude.result?.instructions)).toContain("call dawmain_guide ONCE per legal research");
+    expect(String(claude.result?.instructions)).toContain("call dawmain_guide ONCE per conversation");
   });
 });
 

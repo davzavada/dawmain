@@ -62,6 +62,34 @@ describe("formatCitations", () => {
     expect(text).toContain("More: offset: 1 (same arguments).");
   });
 
+  // Audit 12/2026 (L4-2): 7 Afs 57/2011 names 1 Afs 107/2004 in a dissenting judge's stanovisko alone and stood
+  // in the citator as a decision of the court taking it up.
+  it("a decision that names it only in its odlišné stanovisko is marked, said in the count and comes as the mirror put it — last", () => {
+    const links: MirrorCitations = {
+      cites: [],
+      citedBy: {
+        total: 3,
+        bySource: { nss: 3 },
+        top: 0,
+        dissentOnly: 1,
+        order: "courts",
+        hits: [
+          { source: "nss", id: "11", caseNumber: "2 Afs 1/2012", court: "Nejvyšší správní soud", form: "rozsudek", date: "2012-05-01", mentions: 1 },
+          { source: "nss", id: "22", caseNumber: "7 Afs 57/2011", court: "Nejvyšší správní soud", form: "rozsudek", date: "2013-01-10", mentions: 2, dissentOnly: true },
+        ],
+      },
+    };
+    const text = formatCitations(links, { source: "nss", id: "X1", direction: "cited_by", limit: 20, offset: 0 });
+    expect(text).toContain(
+      "Cited by 3 decisions (NSS 3; none of them a stanovisko, plenum, velký or rozšířený senát). 1 of the 3 names it only in an odlišné stanovisko (a dissenting judge, not the court) — marked below, listed last and not counted among the stanoviska, plenum, velký or rozšířený senát.",
+    );
+    const lines = text.split("\n");
+    expect(lines.find((line) => line.startsWith("1. "))).not.toContain("odlišné stanovisko");
+    expect(lines.find((line) => line.startsWith("2. "))).toContain("7 Afs 57/2011 (rozsudek, 2013-01-10) → caselaw_get_decision source: nss, id: 22 · names it 2× · ⚠ only in an odlišné stanovisko, not in the court's reasoning");
+    // An API that predates the mark, or a decision nobody names in a dissent alone: nothing is said.
+    expect(formatCitations(LINKS, { source: "ns", id: "X1", direction: "cited_by", limit: 2, offset: 0 })).not.toContain("odlišné stanovisko");
+  });
+
   it("warns when a decision of another court carries the same značka", () => {
     const text = formatCitations(
       {

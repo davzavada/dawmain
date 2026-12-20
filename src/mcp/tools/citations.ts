@@ -89,13 +89,19 @@ export function formatCitations(links: MirrorCitations, view: CitationsView): st
     } else {
       const first = view.offset + 1;
       const last = view.offset + hits.length;
-      const { bySource, top } = links.citedBy;
+      const { bySource, top, dissentOnly } = links.citedBy;
       const courts = bySource ? citedByCourts(bySource) : "";
       const topNote = typeof top === "number" ? (top ? `; ${top} of them a stanovisko, the plenum of the ÚS, a velký senát of the NS or a rozšířený senát of the NSS` : "; none of them a stanovisko, plenum, velký or rozšířený senát") : "";
-      lines.push(`Cited by ${total} decision${total === 1 ? "" : "s"}${scope}${courts ? ` (${courts}${topNote})` : ""}.`);
+      // A mention by a dissenting judge alone is not the court taking the decision up: said in the count
+      // (the mirror leaves such decisions out of `top`), on the hit, and they come after the others.
+      const dissentNote = dissentOnly
+        ? ` ${dissentOnly} of the ${total} name${dissentOnly === 1 ? "s" : ""} it only in an odlišné stanovisko (a dissenting judge, not the court) — marked below, listed last and not counted among the stanoviska, plenum, velký or rozšířený senát.`
+        : "";
+      lines.push(`Cited by ${total} decision${total === 1 ? "" : "s"}${scope}${courts ? ` (${courts}${topNote})` : ""}.${dissentNote}`);
       lines.push(`${hits.length ? `${first}–${last}` : "None on this page"} — ${orderLabel(links.citedBy.order)}; under each, its text where it first names the decision:`);
       hits.forEach((hit, i) => {
-        lines.push(`${view.offset + i + 1}. ${decisionLine(hit)}${hit.mentions > 1 ? ` · names it ${hit.mentions}×` : ""}${citingPassage(hit.excerpt)}`);
+        const where = hit.dissentOnly ? " · ⚠ only in an odlišné stanovisko, not in the court's reasoning" : "";
+        lines.push(`${view.offset + i + 1}. ${decisionLine(hit)}${hit.mentions > 1 ? ` · names it ${hit.mentions}×` : ""}${where}${citingPassage(hit.excerpt)}`);
       });
       if (last < total) lines.push(`More: offset: ${last} (same arguments).`);
     }

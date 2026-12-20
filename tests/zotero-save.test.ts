@@ -149,7 +149,9 @@ describe("zotero_save — registration and texts", () => {
   it("the server instructions and the read tools no longer call Zotero read-only", () => {
     const instructions = buildInstructions(true);
     expect(instructions).not.toMatch(/Zotero library,? read-only|Zotero library \(read-only\)/);
-    expect(instructions).toMatch(/zotero_save = ONE new item in the personal library \(create only/);
+    // The instructions no longer list the zotero_* tools one by one (12/2026); that zotero_save creates ONE item is its description's to say.
+    expect(instructions).not.toMatch(/read-only/i);
+    expect(String(tools.zotero_save.config.description)).toMatch(/one new item into the user.s PERSONAL Zotero library/i);
     expect(String(tools.zotero_search.config.description)).not.toContain("read-only");
   });
 });

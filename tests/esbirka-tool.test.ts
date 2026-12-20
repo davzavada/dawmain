@@ -136,7 +136,7 @@ describe("esbirka_get_text section read", () => {
     serve();
     const handler = await getTextTool();
     const text = (await handler({ ...base, section: "29" })).content[0].text;
-    expect(text.startsWith("/sb/2012/89/2026-01-01 § 29 — in force 2026-01-01 – (open) (AKTUALNI) (via scan):")).toBe(true);
+    expect(text.startsWith("/sb/2012/89/2026-01-01 § 29 — in force 2026-01-01 – (open) (AKTUALNI):")).toBe(true);
   });
 
   it("the continuation of a long section repeats section and date (finding 10)", async () => {
