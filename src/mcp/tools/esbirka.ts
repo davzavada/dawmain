@@ -2,20 +2,42 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { READ_ONLY, assertDateRange, isoDate, rangeContinuationHint, toolFailure } from "./shared";
 import {
+  NOT_FOUND_HINT,
+  actNamed,
   buildStaleUrl,
   futureVersions,
   getAct,
   getActExtent,
+  getActOverview,
   getActText,
   getHistory,
   getSection,
+  getSectionContext,
+  notFoundIn,
   parseSectionLabel,
   resolveVersionForRead,
   searchActs,
+  sectionSegment,
   type ActVersion,
+  type EsbirkaContext,
+  type GroupHeading,
+  type SectionContext,
+  type SectionLabel,
   type SectionPlace,
   type SectionResult,
 } from "@/src/sources/esbirka";
+import {
+  contextClause,
+  contextLines,
+  elsewhereNote,
+  groupedContextLines,
+  implementingLines,
+  originLegend,
+  repealLine,
+  sameProvision,
+  wordingOriginSuffix,
+  type ContextOptions,
+} from "./esbirka-context";
 import { DOC_PAGE_CHARS, charPage, snippet } from "@/src/sources/shared/text";
 import { SourceError } from "@/src/sources/shared/errors";
 import { todayIso } from "@/src/sources/slovlex-base";
@@ -104,11 +126,16 @@ const READ_WHOLE_MAX_PAGES = 2;
 
 const GOVERNED_ELSEWHERE = "the common provisions that close its část / hlava / díl, definitions, exceptions";
 
-/** "It sits in část 2, hlava 4 „ZNALECKÝ POSUDEK“ (§ 39 – § 61)." */
-function placeSentence(place: SectionPlace | null | undefined): string {
-  if (!place) return "";
-  const span = place.first && place.last ? (place.first === place.last ? ` (${place.first} alone)` : ` (${place.first} – ${place.last})`) : "";
-  return ` It sits in ${place.path}${place.heading ? ` „${place.heading}“` : ""}${span}.`;
+/**
+ * "It sits in část 2, hlava 4 „ZNALECKÝ POSUDEK“ (§ 39 – § 61). The group
+ * heading nearest above it: „Odevzdání bytu“ (it stands over § 2242)." The
+ * group heading is said by where it stands, not by what it covers: e-Sbírka
+ * does not say where a group of §§ ends. Pure.
+ */
+export function placeSentence(place: SectionPlace | null | undefined, group?: GroupHeading | null): string {
+  const span = place?.first && place.last ? (place.first === place.last ? ` (${place.first} alone)` : ` (${place.first} – ${place.last})`) : "";
+  const where = place ? ` It sits in ${place.path}${place.heading ? ` „${place.heading}“` : ""}${span}.` : "";
+  return `${where}${group ? ` The group heading nearest above it: „${group.heading}“ (it stands over ${group.over}).` : ""}`;
 }
 
 /**
@@ -127,6 +154,7 @@ export async function withActAround(
   sectionText: string,
   place?: SectionPlace | null,
   footnotes?: string[] | null,
+  group?: GroupHeading | null,
 ): Promise<{ body: string; whole: boolean; actChars?: number }> {
   // The footnotes the provisions refer to stand at the act's end — with the
   // whole act they are in it already; otherwise they follow the provisions.
@@ -153,7 +181,7 @@ export async function withActAround(
       actChars: chars,
     };
   }
-  const where = placeSentence(place);
+  const where = placeSentence(place, group);
   const ends =
     place?.first && place.last && place.first !== place.last
       ? ` When the question is who or what ${shown} applies to, read at least where that ${place.unit.split(" ")[0]} opens and closes (${place.first}, ${place.last}).`
@@ -199,10 +227,18 @@ export function footnoteBlock(footnotes: string[] | null | undefined): string {
  */
 export function notInForceNote(version: ActVersion | null, date: string | undefined, today: string = todayIso()): string | null {
   if (!version) return null;
-  if (version.repealed) {
+  // e-Sbírka gives the day of a repeal in advance (54 acts in 12/2026, most to 2027-01-01): until that day the act is law.
+  const repealComing = version.repealed && version.repealed.slice(0, 10) > today ? repealLine(version.repealed, version.repealedBy, today, version.actEffectiveFrom) : null;
+  if (version.repealed && !repealComing) {
     const by = version.repealedBy ? ` (by ${version.repealedBy})` : "";
     return `⚠ This act is REPEALED${by} — no longer law since ${version.repealed}. The text below is ${date ? `its wording on ${date}` : "its last wording"}; cite it only for facts governed by it.`;
   }
+  const rest = notYetOrPastNote(version, date, today);
+  return [rest, repealComing].filter(Boolean).join("\n") || null;
+}
+
+/** notInForceNote for an act that is not repealed today. Pure. */
+function notYetOrPastNote(version: ActVersion, date: string | undefined, today: string): string | null {
   const effective = version.actEffectiveFrom;
   if (effective && (date ?? today) < effective) {
     if (!date) return `⚠ This act is not in force yet (effective ${effective}). The text below is its published wording.`;
@@ -338,6 +374,39 @@ function futureDiffNote(future: string[], diff: FutureDiff | null): string | nul
   );
 }
 
+/** "§ 52" / "čl. 10": a provision as the answer names it. Pure. */
+function shownLabel(label: SectionLabel): string {
+  return label.kind === "paragraph" ? `§ ${label.value}` : `čl. ${label.value}`;
+}
+
+/** What the context of one provision is judged against: the day, the wording the copy read, and whether the act is repealed by that day. Pure. */
+function contextOptions(context: EsbirkaContext, version: ActVersion | null): ContextOptions {
+  const repealed = Boolean(version?.repealed && version.repealed.slice(0, 10) <= context.today);
+  return { today: context.today, version: context.version, lastFrom: context.wordings.lastFrom, ...(repealed ? { repealed } : {}) };
+}
+
+/** The context's entry for one provision; undefined when the copy did not follow it. Pure. */
+function contextOf(context: EsbirkaContext | null, label: SectionLabel | null): SectionContext | undefined {
+  if (!context || !label) return undefined;
+  const segment = sectionSegment(label);
+  return context.sections.find((section) => section.segment === segment);
+}
+
+/**
+ * A NOT_FOUND of one provision, said as what is the case: the provision was
+ * in the act until a day, comes with a later wording, or was never in it
+ * (elsewhereNote) — after the message that names the act and the wording
+ * looked in. Without the copy's context the error stays as it came. Any
+ * other error is returned untouched.
+ */
+function explainMissing(error: unknown, context: EsbirkaContext | null, label: SectionLabel | null, staleUrl: string, version: ActVersion | null): unknown {
+  if (!(error instanceof SourceError) || error.kind !== "NOT_FOUND" || !context || !label) return error;
+  const note = elsewhereNote(contextOf(context, label), shownLabel(label), context);
+  if (!note) return error;
+  const wording = versionLabel(version);
+  return new SourceError("e-Sbírka", "NOT_FOUND", `${notFoundIn(shownLabel(label), staleUrl, version)}${wording ? `, the wording ${wording}` : ""}. ${note.message}`, note.hint);
+}
+
 export function registerEsbirka(server: McpServer): void {
   server.registerTool(
     "esbirka_search",
@@ -448,24 +517,36 @@ export function registerEsbirka(server: McpServer): void {
     async ({ year, number, collection, date }) => {
       try {
         const staleUrl = buildStaleUrl(collection, year, number, date);
-        const [detail, history] = await Promise.all([
+        // The overview comes from the database's copy alone (the acts that made each wording, the implementing
+        // regulations): e-Sbírka's API has no such answer, so without the copy those lines are simply not there.
+        const [detail, history, overview] = await Promise.all([
           getAct(staleUrl, true),
           getHistory(buildStaleUrl(collection, year, number)).catch(() => []),
+          getActOverview(collection, year, number),
         ]);
         const versions = history.map(({ staleUrl: _ignored, ...rest }) => rest);
         const output = { ...detail, staleUrl: detail.staleUrl || staleUrl, versions };
-        const versionLines = versions
-          .slice(0, 30)
-          .map((v) => `  • od ${v.datumUcinnostiOd ?? "?"}${v.datumUcinnostiDo ? ` do ${v.datumUcinnostiDo}` : ""}${v.typZneni ? ` (${v.typZneni})` : ""}`);
+        const keyOf = (url: string | undefined): string => /\/(\d{4}-\d{2}-\d{2})$/.exec(url ?? "")?.[1] ?? "";
+        const versionLine = (v: (typeof versions)[number], key: string): string =>
+          `  • od ${v.datumUcinnostiOd ?? "?"}${v.datumUcinnostiDo ? ` do ${v.datumUcinnostiDo}` : ""}${v.typZneni ? ` (${v.typZneni})` : ""}${wordingOriginSuffix(overview?.origins[key])}`;
+        const keys = history.slice(0, 30).map((v) => keyOf(v.staleUrl));
+        const versionLines = versions.slice(0, 30).map((v, i) => versionLine(v, keys[i]));
+        // The wording asked for by 'date', when it is older than the thirty listed: its own line, with the acts that made it.
+        const askedKey = date ? keyOf(output.staleUrl) : "";
+        const askedAt = askedKey ? history.findIndex((v) => keyOf(v.staleUrl) === askedKey) : -1;
+        const askedLine = askedAt >= 30 ? `\n  the wording asked for (date: "${date}"):\n${versionLine(versions[askedAt], askedKey)}` : "";
+        const legend = originLegend(overview?.origins, askedLine ? [...keys, askedKey] : keys);
         const text = [
           `${detail.nazev}`,
+          repealLine(detail.datumZruseni, detail.rusiciDokument, todayIso(), detail.datumUcinnostiOd),
           detail.uplnaCitace ? `Citace: ${detail.uplnaCitace}` : null,
           detail.uplnaCitaceSNovelami ? `Citace se změnami: ${detail.uplnaCitaceSNovelami}` : null,
           `staleUrl: ${output.staleUrl}`,
           detail.datumUcinnostiOd ? `Účinnost od: ${detail.datumUcinnostiOd}` : null,
           versions.length
-            ? `Znění (${versions.length}, newest first):\n${versionLines.join("\n")}${versions.length > 30 ? `\n  … ${versions.length - 30} older versions not listed — pass 'date' for the one in force then` : ""}`
+            ? `Znění (${versions.length}, newest first):\n${versionLines.join("\n")}${versions.length > 30 ? `\n  … ${versions.length - 30} older versions not listed — pass 'date' for the one in force then` : ""}${askedLine}${legend ? `\n  ${legend}` : ""}`
             : null,
+          ...implementingLines(overview?.implementing),
           `Portál: https://e-sbirka.gov.cz${output.staleUrl}`,
           `Text: use esbirka_get_text with the same identifiers${date ? "" : " (add 'date' for a historical version)"}.`,
         ]
@@ -526,6 +607,7 @@ export function registerEsbirka(server: McpServer): void {
           // header and one future-version warning for all of them.
           const version = await resolveVersionForRead(collection, year, number, date);
           const futureRun = pendingVersions(version, collection, year, number);
+          const staleUrl = version?.staleUrl ?? buildStaleUrl(collection, year, number, date);
           const results = new Map<string, SectionResult | null>();
           const readAll = async (wanted: string[]) => {
             for (let i = 0; i < wanted.length; i += 3) {
@@ -564,19 +646,46 @@ export function registerEsbirka(server: McpServer): void {
             if (result.footnotes === null) footnotesUnread = true;
             for (const note of result.footnotes ?? []) if (!footnotes.includes(note)) footnotes.push(note);
           }
-          const future = await futureRun;
+          // One question to the copy for all of them, the lettered ones between included.
+          const parsed = new Map(ordered.map((label) => [label, parseSectionLabel(label)]));
+          const [future, context] = await Promise.all([
+            futureRun,
+            getSectionContext(collection, year, number, version?.date, [...parsed.values()].filter((label): label is SectionLabel => label !== null)),
+          ]);
+          // Where each provision that is not there is to be found — said only where the copy followed it.
+          const elsewhere = missing.flatMap((label) => {
+            const wanted = parsed.get(label) ?? null;
+            const note = wanted && context ? elsewhereNote(contextOf(context, wanted), shownLabel(wanted), context) : null;
+            return note ? [`${shownLabel(wanted!)}: ${note.message} ${note.hint}`] : [];
+          });
           if (!texts.length) {
-            throw new SourceError("e-Sbírka", "NOT_FOUND", `None of ${labels.join(", ")} was found in this act and time version.`, "Verify the sections exist in this act and time version, or fetch the whole act page by page (omit 'section').");
+            const wording = versionLabel(version);
+            throw new SourceError(
+              "e-Sbírka",
+              "NOT_FOUND",
+              `None of ${labels.join(", ")} is in ${actNamed(staleUrl, version)}${wording ? `, the wording ${wording}` : ""}.${elsewhere.length ? ` ${elsewhere.join(" ")}` : ""}`,
+              NOT_FOUND_HINT,
+            );
           }
-          const staleUrl = version?.staleUrl ?? buildStaleUrl(collection, year, number, date);
           const paged = charPage(texts.join("\n\n"), page);
           const header = [`${staleUrl} ${ordered.filter((label) => !missing.includes(label)).join(", ")}`, versionLabel(version)].filter(Boolean).join(" — ");
-          const diff = future.length ? await compareWithFuture(future, collection, year, number, read) : null;
+          // The copy's context for every provision read, or the comparison with the future version as before: half a
+          // context would leave it open whether the provisions it is silent on change.
+          const clauses: Array<{ shown: string; clause: string }> = [];
+          for (const { label, text } of context ? read : []) {
+            const wanted = parsed.get(label) ?? null;
+            const about = contextOf(context, wanted);
+            const clause = wanted && about && sameProvision(about, text) ? contextClause(about, contextOptions(context!, version)) : null;
+            if (wanted && clause) clauses.push({ shown: shownLabel(wanted), clause });
+          }
+          const placed = clauses.length === read.length ? groupedContextLines(clauses) : null;
+          const diff = !placed && future.length ? await compareWithFuture(future, collection, year, number, read) : null;
           const note = [
             notInForceNote(version, date),
-            futureDiffNote(future, diff),
+            ...(placed ?? [futureDiffNote(future, diff)]),
             between.length ? `${between.join(", ")} ${between.length > 1 ? "lie" : "lies"} between the sections asked for — included.` : "",
             missing.length ? `Not in this act and time version: ${missing.join(", ")}.` : "",
+            ...elsewhere,
           ]
             .filter(Boolean)
             .join("\n");
@@ -616,10 +725,16 @@ export function registerEsbirka(server: McpServer): void {
           // at all — getSection rejects it before any I/O.
           const label = parseSectionLabel(section);
           const version = label ? await resolveVersionForRead(collection, year, number, date) : null;
+          // Where the provision stands in time, asked of the copy beside the read (it never rejects, and waits no
+          // longer than its own limit). A provision that is not there is answered from it too.
+          const contextRun = label ? getSectionContext(collection, year, number, version?.date, [label]) : Promise.resolve(null);
           const [result, future] = await Promise.all([
-            getSection(collection, year, number, date, section, label ? { version } : undefined),
+            getSection(collection, year, number, date, section, label ? { version } : undefined).catch(async (error: unknown) => {
+              throw explainMissing(error, await contextRun, label, version?.staleUrl ?? buildStaleUrl(collection, year, number, date), version);
+            }),
             pendingVersions(version, collection, year, number),
           ]);
+          const context = await contextRun;
           const staleUrl = result.version?.staleUrl ?? buildStaleUrl(collection, year, number, date);
           const paged = charPage(result.text, page);
           const output = {
@@ -635,14 +750,18 @@ export function registerEsbirka(server: McpServer): void {
             has_more: paged.has_more,
             text: paged.text,
           };
-          const shown = label ? (label.kind === "paragraph" ? `§ ${label.value}` : `čl. ${label.value}`) : section;
+          const shown = label ? shownLabel(label) : section;
           const header = [`${staleUrl} ${shown}`, versionLabel(result.version)].filter(Boolean).join(" — ");
-          const diff = future.length ? await compareWithFuture(future, collection, year, number, [{ label: shown, text: result.text }]) : null;
-          const note = [notInForceNote(result.version, date), futureDiffNote(future, diff)].filter(Boolean).join("\n");
+          // The copy's context only for the very text read (sameProvision); it says what the future wordings do to
+          // the provision, so the comparison with the future version is then not run.
+          const about = contextOf(context, label);
+          const placed = context && about && sameProvision(about, result.text) ? contextLines(about, shown, contextOptions(context, result.version)) : null;
+          const diff = !placed?.future && future.length ? await compareWithFuture(future, collection, year, number, [{ label: shown, text: result.text }]) : null;
+          const note = [notInForceNote(result.version, date), ...(placed?.lines ?? []), placed?.future ? null : futureDiffNote(future, diff)].filter(Boolean).join("\n");
           // The next window repeats the section (and the date): "page: 2" alone
           // would read page 2 of the WHOLE act — of today's version, without date.
           const locator = [`section: ${JSON.stringify(section)}`, date ? `date: "${date}"` : ""].filter(Boolean).join(", ");
-          const around = paged.total_pages === 1 ? await withActAround(staleUrl, shown, paged.text, result.place, result.footnotes) : null;
+          const around = paged.total_pages === 1 ? await withActAround(staleUrl, shown, paged.text, result.place, result.footnotes, result.group) : null;
           return {
             content: [
               {

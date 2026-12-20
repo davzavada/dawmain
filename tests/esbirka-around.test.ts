@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sectionPlace, type EsbirkaFragment } from "@/src/sources/esbirka";
+import { groupHeading, sectionPlace, type EsbirkaFragment } from "@/src/sources/esbirka";
 
 /**
  * What esbirka_get_text puts around a section. The case behind it: asked
@@ -163,6 +163,93 @@ describe("esbirka_get_text: a section of a longer act says where it sits", () =>
     expect(text).toContain("Only § 44 is quoted, of a long act.");
     expect(text).toContain("It sits in část 2, hlava 4 „ZNALECKÝ POSUDEK“ (§ 39 – § 61).");
     expect(text).not.toContain(SECTION_61);
+  });
+});
+
+/** The decree with a heading over a group of §§ of hlava IV, standing right above § 44 (e-Sbírka's Nadpis_nad: a fragment of the hlava, of no §). */
+function withGroupHeading(raw: Raw[]): Raw[] {
+  const at = raw.findIndex((f) => f.kodTypuFragmentu === "Paragraf" && f.eli.endsWith("/par_44"));
+  const heading: Raw = { kodTypuFragmentu: "Nadpis_nad", zkracenaCitace: `Část 2 Hlava 4 ${CITE}`, xhtml: "Osoby podílející se na posudku", eli: `${ACT}/cast_2/hlava_4/frag_9` };
+  return [...raw.slice(0, at), heading, ...raw.slice(at)];
+}
+
+describe("esbirka_get_text: the heading over a group of §§ (audit 12/2026)", () => {
+  it("names the group heading nearest above the § and the § it stands over, for the § under it and for a later one of the group", async () => {
+    serve(withGroupHeading(decree("", [25, 2_200])));
+    const handler = await getTextTool();
+    const first = (await handler({ ...base, section: "§ 44" })).content[0].text;
+    expect(first).toContain("It sits in část 2, hlava 4 „ZNALECKÝ POSUDEK“ (§ 39 – § 61). The group heading nearest above it: „Osoby podílející se na posudku“ (it stands over § 44).");
+    const later = (await handler({ ...base, section: "§ 50" })).content[0].text;
+    expect(later).toContain("The group heading nearest above it: „Osoby podílející se na posudku“ (it stands over § 44).");
+  });
+
+  it("says nothing of a group for a § above the heading, in another unit, or in an act that has none", async () => {
+    serve(withGroupHeading(decree("", [25, 2_200])));
+    const handler = await getTextTool();
+    for (const section of ["§ 39", "§ 38", "§ 62"]) {
+      const text = (await handler({ ...base, section })).content[0].text;
+      expect(text).toContain(`Only ${section} is quoted.`);
+      expect(text).not.toContain("group heading");
+    }
+    vi.resetModules();
+    serve(decree("", [25, 2_200]));
+    const plain = (await (await getTextTool())({ ...base, section: "§ 44" })).content[0].text;
+    expect(plain).toContain("It sits in část 2, hlava 4 „ZNALECKÝ POSUDEK“ (§ 39 – § 61). Provisions elsewhere");
+    expect(plain).not.toContain("group heading");
+  });
+
+  it("is in the text itself when the short act follows whole — no sentence about it then", async () => {
+    serve(withGroupHeading(decree()));
+    const text = (await (await getTextTool())({ ...base, section: "§ 44" })).content[0].text;
+    expect(text).toContain("WHOLE ACT");
+    expect(text).toContain("Osoby podílející se na posudku");
+    expect(text).not.toContain("group heading");
+  });
+});
+
+describe("groupHeading", () => {
+  const fragments = (raw: Raw[]): EsbirkaFragment[] => raw.map((f) => ({ text: f.xhtml.replace(/<[^>]+>/g, ""), zkracenaCitace: f.zkracenaCitace, kodTypuFragmentu: f.kodTypuFragmentu, eli: f.eli }));
+  const hitOf = (list: EsbirkaFragment[], label: string) => list.findIndex((f) => f.kodTypuFragmentu === "Paragraf" && f.eli?.endsWith(`/par_${label}`));
+
+  it("finds the heading in the §'s own unit, with the § it stands over", () => {
+    const list = fragments(withGroupHeading(decree()));
+    expect(groupHeading(list, hitOf(list, "44"))).toEqual({ heading: "Osoby podílející se na posudku", over: "§ 44" });
+    expect(groupHeading(list, hitOf(list, "61"))).toEqual({ heading: "Osoby podílející se na posudku", over: "§ 44" });
+    expect(groupHeading(list, hitOf(list, "39"))).toBeNull();
+    expect(groupHeading(list, hitOf(list, "62"))).toBeNull();
+  });
+
+  it("does not take a heading across a unit nested between it and the §, nor one the fragments read do not reach", () => {
+    const list = fragments(withGroupHeading(decree()));
+    // A díl opens between the heading and § 50: the heading stands over the §§ before the díl, not over those in or after it.
+    const at = hitOf(list, "50");
+    const nested: EsbirkaFragment = { text: "Díl 1", kodTypuFragmentu: "Dil", zkracenaCitace: `Část 2 Hlava 4 Díl 1 ${CITE}`, eli: `${ACT}/cast_2/hlava_4/dil_1` };
+    const split = [...list.slice(0, at), nested, ...list.slice(at)];
+    expect(groupHeading(split, hitOf(split, "50"))).toBeNull();
+    expect(groupHeading(split, hitOf(split, "44"))).toEqual({ heading: "Osoby podílející se na posudku", over: "§ 44" });
+    // Read from § 50 on: what stands above it was not read.
+    const tail = list.slice(at);
+    expect(groupHeading(tail, 0)).toBeNull();
+    // Not a §.
+    expect(groupHeading(list, 0)).toBeNull();
+  });
+
+  it("names no group heading for a § with a heading of its own, nor for the §§ after it", () => {
+    const list = fragments(withGroupHeading(decree()));
+    // § 50 gets a heading of its own (e-Sbírka's Nadpis_pod, a fragment of the §): the group over § 44 ends before it,
+    // as „Základní ustanovení“ over § 2235 of the Civil Code is not the heading of § 2239 „Zakázaná ujednání“.
+    const at = hitOf(list, "50");
+    const own: EsbirkaFragment = { text: "Zvláštní náležitosti", kodTypuFragmentu: "Nadpis_pod", zkracenaCitace: `§ 50 ${CITE}`, eli: `${ACT}/cast_2/hlava_4/par_50/frag_8` };
+    const headed = [...list.slice(0, at + 1), own, ...list.slice(at + 1)];
+    expect(groupHeading(headed, hitOf(headed, "50"))).toBeNull();
+    expect(groupHeading(headed, hitOf(headed, "61"))).toBeNull();
+    // The § right under the group heading keeps it — and so does § 50 as long as it has no heading of its own.
+    expect(groupHeading(headed, hitOf(headed, "44"))).toEqual({ heading: "Osoby podílející se na posudku", over: "§ 44" });
+    expect(groupHeading(list, hitOf(list, "50"))).toEqual({ heading: "Osoby podílející se na posudku", over: "§ 44" });
+    // The § under the group heading with a heading of its own: the group heading is not said to be its.
+    const first = hitOf(list, "44");
+    const under: EsbirkaFragment = { ...own, zkracenaCitace: `§ 44 ${CITE}`, eli: `${ACT}/cast_2/hlava_4/par_44/frag_8` };
+    expect(groupHeading([...list.slice(0, first + 1), under, ...list.slice(first + 1)], first)).toBeNull();
   });
 });
 

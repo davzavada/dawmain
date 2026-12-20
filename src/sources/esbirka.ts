@@ -1,4 +1,5 @@
 import { getEsbirkaApiBase, getEsbirkaApiKey } from "@/src/mcp/config";
+import type { EsbirkaContext, EsbirkaOverview } from "@/src/mirror/api/esbirka-context";
 import { MirrorRefusal, getMirrorEsbirka, mirrorConfigured } from "./mirror";
 import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
@@ -736,6 +737,56 @@ export interface SectionPlace {
 
 const UNIT_NAMES: Record<string, string> = { cast: "část", hlava: "hlava", dil: "díl", oddil: "oddíl", pododdil: "pododdíl" };
 
+/** The heading that stands above a group of §§ ("Odevzdání bytu" over § 2242 – § 2245 of the Civil Code). */
+export interface GroupHeading {
+  heading: string;
+  /** The § it stands right over: "§ 2242". */
+  over: string;
+}
+
+/**
+ * The group heading nearest above the § whose first fragment is
+ * `fragments[hit]`: e-Sbírka's fragment of the type Nadpis_nad in the same
+ * unit as the §, with no other unit between. Such a heading belongs to no §
+ * — its designation is the unit's — so a § read alone came without it: § 2243
+ * of the Civil Code without „Odevzdání bytu“, § 1970 without „Prodlení
+ * dlužníka“ (audit 12/2026; the code has 336 of them over 3 106 §§). How far
+ * a group reaches the data do not say, so the answer names the § the heading
+ * stands over and leaves the rest to the reader — and names no heading at
+ * all once a § with a heading of its own stands between it and the § read,
+ * or the § read has one: a § with its own heading is not of the group
+ * („Základní ustanovení“ over § 2235 is not the heading of § 2239 „Zakázaná
+ * ujednání“, nor „Náležitosti rozhodnutí“ over § 68 of the správní řád that
+ * of § 71 „Lhůty pro vydání rozhodnutí“). Null when there is none, or when
+ * the fragments read do not reach back to where the unit begins. Pure.
+ */
+export function groupHeading(fragments: EsbirkaFragment[], hit: number): GroupHeading | null {
+  const eli = fragments[hit]?.eli;
+  if (!eli || !/\/par_[^/]+$/.test(eli)) return null;
+  const parent = eli.slice(0, eli.lastIndexOf("/"));
+  const parentOf = (fragment: EsbirkaFragment) => fragment.eli?.slice(0, fragment.eli.lastIndexOf("/"));
+  for (let i = hit - 1; i >= 0; i--) {
+    const fragment = fragments[i];
+    // Before the unit's own first fragment: the unit has no group heading above the §.
+    if (!fragment.eli?.startsWith(`${parent}/`)) return null;
+    // A unit nested between the heading and the §: the heading is not the §'s.
+    if (/^(?:cast|hlava|dil|oddil|pododdil)_/.test(fragment.eli.slice(parent.length + 1))) return null;
+    if (fragment.kodTypuFragmentu !== "Nadpis_nad" || parentOf(fragment) !== parent) continue;
+    // A heading of its own on a § from the heading down to the end of the § read: the group does not reach it.
+    for (let j = i + 1; j < fragments.length; j++) {
+      const below = fragments[j];
+      if (j > hit && !below.eli?.startsWith(`${eli}/`)) break;
+      const heading = below.kodTypuFragmentu === "Nadpis_pod" || below.kodTypuFragmentu === "Nadpis_nad";
+      // Right under a § of this unit: ".../par_2239/frag_7991077".
+      if (heading && below.eli?.startsWith(`${parent}/par_`) && below.eli.slice(parent.length + 1).split("/").length === 2) return null;
+    }
+    const next = fragments.slice(i + 1, hit + 1).find((f) => f.kodTypuFragmentu === "Paragraf" && parentOf(f) === parent);
+    const cited = next?.zkracenaCitace ? CITED_SECTION_RE.exec(next.zkracenaCitace) : null;
+    return fragment.text && cited ? { heading: fragment.text, over: `§ ${Number(cited[1])}${cited[2].toLowerCase()}` } : null;
+  }
+  return null;
+}
+
 /**
  * The place of the § whose first fragment is `fragments[hit]`. `fragments`
  * are the consecutive fragment pages read around it; `opensAct` / `closesAct`
@@ -804,6 +855,8 @@ export function sectionPlace(fragments: EsbirkaFragment[], hit: number, opensAct
 export interface ActVersion {
   /** Canonical staleUrl of the version, e.g. "/sb/2012/89/2026-01-01". */
   staleUrl: string;
+  /** The act's title as promulgated ("Zákon občanský zákoník") — a wrong year or number shows in it at once. */
+  title?: string;
   /** The version's key date ("2026-01-01"; "0000-00-00" = as announced). */
   date?: string;
   /** In force from / until (until absent = open-ended). */
@@ -844,6 +897,7 @@ export async function resolveVersion(
   const key = /\/(\d{4}-\d{2}-\d{2})$/.exec(staleUrl)?.[1];
   return {
     staleUrl,
+    ...(detail.nazev ? { title: detail.nazev } : {}),
     ...(key ? { date: key } : {}),
     ...(detail.datumUcinnostiZneniOd ? { from: detail.datumUcinnostiZneniOd } : {}),
     ...(detail.datumUcinnostiZneniDo ? { to: detail.datumUcinnostiZneniDo } : {}),
@@ -1200,8 +1254,9 @@ function scanPage(fragments: EsbirkaFragment[], sectionRe: RegExp): ScannedPage 
  * Where the wanted § can still be, judged from the pages read so far, when
  * none of them holds it: the unread pages between the last one wholly below
  * it and the first one wholly above it; or, when there are none, why it does
- * not exist; or null when the §§ read do not run in order — then only a
- * linear scan is safe. Pure.
+ * not exist (in words fit for the answer: where its number would put it among
+ * the act's §§, never how the text was loaded); or null when the §§ read do
+ * not run in order — then only a linear scan is safe. Pure.
  */
 function placeAmong(pages: Map<number, ScannedPage>, target: SectionKey, totalPages: number): number[] | string | null {
   const keyed = [...pages.entries()].filter(([, page]) => page.min && page.max).sort(([a], [b]) => a - b);
@@ -1217,7 +1272,7 @@ function placeAmong(pages: Map<number, ScannedPage>, target: SectionKey, totalPa
       hi = u;
       break;
     } else {
-      return `it would sit on fragment page ${u + 1} (${showKey(page.min!)} – ${showKey(page.max!)}), which does not hold it`;
+      return `it would stand among ${showKey(page.min!)} – ${showKey(page.max!)}, and is not there`;
     }
   }
   if (lo < 0) return null;
@@ -1226,8 +1281,8 @@ function placeAmong(pages: Map<number, ScannedPage>, target: SectionKey, totalPa
   if (unread.length) return unread;
   const below = showKey(pages.get(lo)!.max!);
   return hi === totalPages
-    ? `the act's last § is ${below} (fragment page ${lo + 1} of ${totalPages})`
-    : `it would sit between ${below} (fragment page ${lo + 1}) and ${showKey(pages.get(hi)!.min!)} (page ${hi + 1})`;
+    ? `the act's last § is ${below}`
+    : `it would stand between ${below} and ${showKey(pages.get(hi)!.min!)}, and is not there`;
 }
 
 /** Up to `count` of `pages`, spread evenly — each round of the search narrows the gap several-fold. Pure. */
@@ -1238,10 +1293,12 @@ function spread(pages: number[], count: number): number[] {
 
 interface SectionScan {
   text: string | null;
-  /** What was searched — for the NOT_FOUND message. */
-  searched: string;
+  /** Why the § is not there, where the order of the act's §§ shows it ("the act's last § is § 1100") — for the NOT_FOUND message. */
+  absent?: string;
   /** Where the § sits in the act — absent for a § outside any část/hlava/díl. */
   place?: SectionPlace | null;
+  /** The group heading nearest above the §, when the fragments read show one. */
+  group?: GroupHeading | null;
   /** §§ of the same number with a letter that follow it at once: § 77 → ["77a", "77b"]. */
   lettered?: string[];
   /** The footnotes the § refers to, as the act prints them ("1) Směrnice …"); null when they could not be read. */
@@ -1330,14 +1387,7 @@ async function getSectionViaScan(staleUrl: string, paragraph: string): Promise<S
     }
   }
 
-  const coverage = () =>
-    pages.size >= totalPages ? `all ${totalPages} fragment pages` : `${pages.size} of its ${totalPages} fragment pages`;
-  if (anchor === undefined) {
-    return {
-      text: null,
-      searched: absent ? `its §§ run in order and ${absent}; read ${coverage()}` : `searched ${coverage()}`,
-    };
-  }
+  if (anchor === undefined) return { text: null, ...(absent ? { absent } : {}) };
 
   let from = anchor;
   while (from > 0) {
@@ -1383,6 +1433,7 @@ async function getSectionViaScan(staleUrl: string, paragraph: string): Promise<S
     around.push(...page.fragments);
   }
   const place = hit === -1 ? null : sectionPlace(around, hit, lo === 0, hi === totalPages - 1);
+  const group = hit === -1 ? null : groupHeading(around, hit);
   const lettered = target && !target.suffix && lastHit !== -1 ? letteredAfter(around, lastHit, target.num) : [];
   let footnotes: string[] | null = [];
   if (wanted.length) {
@@ -1392,7 +1443,7 @@ async function getSectionViaScan(staleUrl: string, paragraph: string): Promise<S
       footnotes = null;
     }
   }
-  return { text: parts.join("\n") || null, searched: `searched ${coverage()}`, place, lettered, footnotes };
+  return { text: parts.join("\n") || null, place, group, lettered, footnotes };
 }
 
 /**
@@ -1479,6 +1530,8 @@ export interface SectionResult {
   via: "sparql" | "scan" | "text";
   /** Where the § sits in the act — only the scan knows, and only for a § inside a část/hlava/díl. */
   place?: SectionPlace | null;
+  /** The group heading nearest above the § („Odevzdání bytu“ over § 2242), when the fragments read show one. */
+  group?: GroupHeading | null;
   /** §§ of the same number with a letter that follow at once (§ 77 → "77a", "77b"). */
   lettered?: string[];
   /** The footnotes the § refers to; null when they could not be read. */
@@ -1519,12 +1572,7 @@ export async function getSection(
   if (label.kind === "article") {
     const found = await getArticle(staleUrl, label.value);
     if (found) return { text: found.text, via: found.via, version };
-    throw new SourceError(
-      SOURCE,
-      "NOT_FOUND",
-      `Article čl. ${label.value} was not found in ${staleUrl} (searched the first ${ARTICLE_SCAN_MAX_PAGES} fragment pages for its designation and for its "Čl. ${label.value}" heading).`,
-      "Verify the article exists in this act and time version, or read the act page by page (omit 'section').",
-    );
+    throw new SourceError(SOURCE, "NOT_FOUND", `${notFoundIn(`čl. ${label.value}`, staleUrl, version)}.`, NOT_FOUND_HINT);
   }
 
   const paragraph = label.value;
@@ -1567,12 +1615,86 @@ export async function getSection(
     scanned = await scan;
   }
   if (scanned.text) {
-    return { text: scanned.text, via: "scan", version, place: scanned.place, lettered: scanned.lettered, footnotes: scanned.footnotes };
+    return { text: scanned.text, via: "scan", version, place: scanned.place, group: scanned.group, lettered: scanned.lettered, footnotes: scanned.footnotes };
   }
-  throw new SourceError(
-    SOURCE,
-    "NOT_FOUND",
-    `Section § ${paragraph} was not found in ${staleUrl} (${scanned.searched}).`,
-    "Verify the section exists in this act and time version, or fetch the whole act page by page (omit 'section').",
+  throw new SourceError(SOURCE, "NOT_FOUND", `${notFoundIn(`§ ${paragraph}`, staleUrl, version)}${scanned.absent ? ` — ${scanned.absent}` : ""}.`, NOT_FOUND_HINT);
+}
+
+/**
+ * "§ 2235 is not in /sb/2013/89/0000-00-00 („Sdělení Ministerstva práce …“)".
+ * The act's own title stands in the message: 89/2013 Sb. asked for instead
+ * of 89/2012 Sb. is a notice on the average wage, and the bare address did
+ * not show it (audit 12/2026). Nothing about how the text was loaded — the
+ * message used to count fragment pages. Pure.
+ */
+export function notFoundIn(shown: string, staleUrl: string, version: ActVersion | null): string {
+  return `${shown} is not in ${actNamed(staleUrl, version)}`;
+}
+
+/** "/sb/2012/89/2026-01-01 („Zákon občanský zákoník“)": the version's address with the act's title, where the detail gave one. Pure. */
+export function actNamed(staleUrl: string, version: ActVersion | null): string {
+  return `${staleUrl}${version?.title ? ` („${version.title.replace(/\s+/g, " ").trim()}“)` : ""}`;
+}
+
+export const NOT_FOUND_HINT =
+  "Check the act's year and number against its title; a provision repealed or added by an amendment stands in another time version (esbirka_get_act lists them — pass 'date'). To see what the act holds, read it page by page (omit 'section').";
+
+// ---------- what stands around a provision in time (the copy only) ----------
+
+export type { AmendingAct, ContextPart, EsbirkaContext, EsbirkaOverview, SectionChange, SectionContext, WordingOrigin } from "@/src/mirror/api/esbirka-context";
+
+/** How long a read waits for its context: past that the text goes without it. */
+const CONTEXT_WAIT_MS = 4_000;
+const contextCache = new TtlCache<unknown>(DOCUMENT_TTL_MS, 120);
+
+/** "§ 52" → "par_52", "čl. II" → "cl_2": a provision as the copy's nodes name it. Pure. */
+export function sectionSegment(label: SectionLabel): string {
+  return label.kind === "paragraph" ? `par_${label.value.toLowerCase()}` : `cl_${articleSegment(label.value)}`;
+}
+
+/**
+ * One read of the copy that only adds to an answer: null when there is no
+ * copy, when it does not hold the thing, when it failed or took too long.
+ * Unlike the reads above nothing is noted and the API is not asked — it has
+ * no such answer; the lines built from this are then simply absent.
+ */
+async function fromCopyOnly<T>(path: string): Promise<T | null> {
+  if (!mirrorConfigured()) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), CONTEXT_WAIT_MS);
+  });
+  const read = contextCache.through(memoKey("esbirka-context", [path]), () => getMirrorEsbirka(path)).then(
+    (json) => json as T | null,
+    () => null,
   );
+  try {
+    return await Promise.race([read, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Where the provisions `labels` stand in time, for the version read (its key
+ * date): since when each reads as it does, when it changed, the acts that
+ * made those wordings, where a provision the version lacks is to be found
+ * (src/mirror/api/esbirka-context.ts). Null without the copy, for the
+ * as-announced wording, and whenever the copy cannot say.
+ */
+export async function getSectionContext(
+  collection: string,
+  year: number,
+  number: number,
+  versionKey: string | undefined,
+  labels: SectionLabel[],
+): Promise<EsbirkaContext | null> {
+  if (!versionKey || versionKey === "0000-00-00" || !labels.length) return null;
+  const qs = new URLSearchParams({ date: versionKey, sections: [...new Set(labels.map(sectionSegment))].join(",") });
+  return fromCopyOnly<EsbirkaContext>(`/acts/${collection}/${year}/${number}/context?${qs}`);
+}
+
+/** The acts that made each wording of an act, and its implementing regulations; null without the copy. */
+export async function getActOverview(collection: string, year: number, number: number): Promise<EsbirkaOverview | null> {
+  return fromCopyOnly<EsbirkaOverview>(`/acts/${collection}/${year}/${number}/overview`);
 }

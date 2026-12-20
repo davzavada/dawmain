@@ -102,6 +102,20 @@ describe("esbirka_get_text section read", () => {
     expect(events.filter((e) => e.kind === "detail" && e.at === "start")).toHaveLength(2);
   });
 
+  it("without the database's copy says nothing of the §'s history — e-Sbírka's API has no such answer", async () => {
+    serve();
+    const handler = await getTextTool();
+    const text = (await handler({ ...base, section: "§ 29" })).content[0].text;
+    expect(text).toContain("(1) Text 29/1.");
+    expect(text).not.toMatch(/has read this way|That wording of the act|transitional provisions|Earlier changes|group heading/);
+    const several = (await handler({ ...base, section: "§ 28-30" })).content[0].text;
+    expect(several).not.toMatch(/unchanged since|this wording since/);
+    // A § that is not there names the act and stops: where the § went is the copy's to say.
+    const missing = (await handler({ ...base, section: "§ 31" })).content[0].text;
+    expect(missing).toContain("§ 31 is not in /sb/2012/89/2026-01-01 („Zákon občanský zákoník“)");
+    expect(missing).not.toMatch(/had it last|comes into the act|No wording of this act|fragment page/);
+  });
+
   it("says which of the sections read differ in the published future version", async () => {
     // § 29 gets a second paragraph from 2027, § 30 is repealed, § 28 stays.
     serve({ future: [...fragmentsOf(["28"]), ...fragmentsOf(["29"], 2)] });
