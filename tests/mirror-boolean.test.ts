@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BooleanSyntaxError, PROXIMITY_WORDS, booleanSql, hasOperators, parseBoolean, positiveText } from "@/src/mirror/api/boolean";
+import { BooleanSyntaxError, PROXIMITY_WORDS, booleanSql, hasOperators, parseBoolean, positiveText, quotedQuery } from "@/src/mirror/api/boolean";
 import { UnsupportedSearch, searchDecisions } from "@/src/mirror/api/queries";
 
 /**
@@ -23,6 +23,25 @@ describe("hasOperators", () => {
     for (const query of ["výpověď z nájmu bytu", '"náhrada újmy" pozůstalým', "or not and near", '"A NOT B (x*)" výklad', "„smluvní pokuta“ moderace"]) {
       expect(hasOperators(query), query).toBe(false);
     }
+  });
+});
+
+describe("quotedQuery", () => {
+  it("a query without operators: every closed pair of quotation marks a phrase, the bare words ANDed beside it", () => {
+    expect(quotedQuery('"pravidlo podnikatelského úsudku"')).toEqual({ kind: "phrase", text: "pravidlo podnikatelského úsudku" });
+    expect(quotedQuery("péče „řádného  hospodáře“ jednatel")).toEqual({
+      kind: "and",
+      nodes: [{ kind: "words", text: "péče" }, { kind: "phrase", text: "řádného hospodáře" }, { kind: "words", text: "jednatel" }],
+    });
+  });
+
+  it("null without a closed pair holding a word: plain words, empty marks, a mark without its pair", () => {
+    for (const query of ["výpověď z nájmu bytu", '""  nájem', '"náhrada újmy pozůstalým', "nájem \"", ""]) expect(quotedQuery(query), query).toBeNull();
+    // One pair closed, one mark left over: the pair is a phrase, the rest plain words.
+    expect(quotedQuery('"smluvní pokuta" moderace "soudem')).toEqual({
+      kind: "and",
+      nodes: [{ kind: "phrase", text: "smluvní pokuta" }, { kind: "words", text: "moderace soudem" }],
+    });
   });
 });
 
@@ -150,11 +169,89 @@ describe("searchDecisions with operators", () => {
     expect(result.terms.join(" ")).not.toContain("naj");
   });
 
-  it("plain words and phrases keep the ordinary search", async () => {
+  // Audit 12/2026 (L3-1): quotation marks without an operator went to the index as they stood, whose
+  // tokenizer drops them — NS "pravidlo podnikatelského úsudku" answered 102 decisions, 5 hold the phrase.
+  it("words in quotation marks without an operator are a phrase: ONE statement, and nothing found stays nothing", async () => {
     const { db, calls } = capture();
-    await searchDecisions(db as never, { q: '"náhrada újmy" pozůstalým', sources: ["ns"], bm25: true });
-    expect(calls[0].text).toContain("t.body &&& $1::text");
-    expect(calls[0].text).not.toContain("###");
+    const result = await searchDecisions(db as never, { q: '"pravidlo podnikatelského úsudku"', sources: ["ns"], limit: 5, bm25: true });
+    // The capture answers no rows: the plain search would now ask again with "any word".
+    expect(calls).toHaveLength(1);
+    expect(calls[0].text).toContain("$1::text IS NOT NULL AND t.body ### $4::text");
+    expect(calls[0].text).not.toContain("&&&");
+    expect(calls[0].params[3]).toBe("pravidlo podnikatelského úsudku");
+    expect(result).toMatchObject({ hits: [], channel: "and", phrase: true });
+  });
+
+  it("a quoted phrase with further bare words is the phrase AND the words, in Czech quotation marks too", async () => {
+    for (const q of ['"náhrada újmy" pozůstalým', "„náhrada újmy“ pozůstalým"]) {
+      const { db, calls } = capture();
+      const result = await searchDecisions(db as never, { q, sources: ["ns"], bm25: true });
+      expect(calls, q).toHaveLength(1);
+      expect(calls[0].text, q).toContain("(t.body ### $4::text AND t.body &&& $5::text)");
+      expect(calls[0].params.slice(3, 5), q).toEqual(["náhrada újmy", "pozůstalým"]);
+      expect(result.phrase, q).toBe(true);
+    }
+  });
+
+  it("plain words keep the ordinary search (every word, then any); a quotation mark without its pair is no phrase", async () => {
+    for (const q of ["výpověď z nájmu bytu", '"náhrada újmy pozůstalým']) {
+      const { db, calls } = capture();
+      const result = await searchDecisions(db as never, { q, sources: ["ns"], bm25: true });
+      expect(calls, q).toHaveLength(2);
+      expect(calls[0].text, q).toContain("t.body &&& $1::text");
+      expect(calls[1].text, q).toContain("t.body ||| $1::text");
+      expect(calls.map((c) => c.text).join("\n"), q).not.toContain("###");
+      expect(result.phrase, q).toBeUndefined();
+    }
+  });
+
+  it("match 'any' is the caller's own loose reading: the phrase — still a phrase — or any other word, and no claim of exactness", async () => {
+    const { db, calls } = capture();
+    const result = await searchDecisions(db as never, { q: '"smluvní pokuta" moderace soudem', match: "any", bm25: true });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].text).toContain("(t.body ### $4::text OR t.body ||| $5::text)");
+    expect(calls[0].params.slice(3, 5)).toEqual(["smluvní pokuta", "moderace soudem"]);
+    expect(result.phrase).toBeUndefined();
+  });
+
+  it("the phrase holds in the výroky and beside an identifier as well — no path loosens it", async () => {
+    // in=vyrok over its BM25 index: the phrase operator on the výrok's body.
+    const indexed = capture();
+    const verdicts = await searchDecisions(indexed.db as never, { q: '"smluvní pokuta" moderace', in: "vyrok", verdictBm25: true, bm25: true });
+    expect(indexed.calls).toHaveLength(1);
+    expect(indexed.calls[0].text).toContain("(v.body ### $3::text AND v.body &&& $4::text)");
+    expect(verdicts).toMatchObject({ channel: "and", phrase: true });
+    // Without that index the výroky are scanned for the phrase as written, its marks left out.
+    const scanned = capture();
+    await searchDecisions(scanned.db as never, { q: '"smluvní pokuta" moderace', in: "vyrok", bm25: true });
+    expect(scanned.calls).toHaveLength(1);
+    expect(scanned.calls[0].params).toContainEqual(["%smluvní pokuta%", "%moderace%"]);
+    // With a spisová značka the chunk channels answer: BM25's candidates by the phrase, one round each.
+    const cited = capture();
+    const withCase = await searchDecisions(cited.db as never, { q: '"smluvní pokuta" 31 Cdo 927/2016', bm25: true });
+    expect(cited.calls[0].text).toContain("t.body ### $2::text");
+    expect(cited.calls.map((c) => c.text).join("\n")).not.toContain("|||");
+    expect(cited.calls).toHaveLength(2);
+    expect(withCase).toMatchObject({ channel: "and", phrase: true });
+  });
+
+  // Review of the audit fix (12/2026): the identifiers are taken out of the words before they are searched,
+  // so this phrase was asked as "náhrada škody podle občanského zákoníku" — side by side in no decision —
+  // and the empty answer said no decision holds the phrase.
+  it("a phrase with an identifier inside its quotation marks is not asked as the words around it: the ordinary reading stays", async () => {
+    for (const q of ['"náhrada škody podle § 2910 občanského zákoníku"', "„rozsudek sp. zn. 21 Cdo 1234/2010 ze dne“ výpověď"]) {
+      const { db, calls } = capture();
+      const result = await searchDecisions(db as never, { q, bm25: true });
+      expect(calls.map((c) => c.text).join("\n"), q).not.toContain("###");
+      // Every word, then any: nothing found is not passed off as "no decision holds the phrase".
+      expect(calls.map((c) => c.text).join("\n"), q).toContain("|||");
+      expect(result.phrase, q).toBeUndefined();
+    }
+    // A phrase that stands beside the identifier, whole, is still required as a phrase.
+    const { db, calls } = capture();
+    const beside = await searchDecisions(db as never, { q: '"smluvní pokuta" § 2048 moderace', bm25: true });
+    expect(calls[0].text).toContain("(t.body ### $2::text AND t.body &&& $3::text)");
+    expect(beside.phrase).toBe(true);
   });
 
   it("what it cannot answer is refused with the reason (HTTP 400), so the caller can fall back", async () => {

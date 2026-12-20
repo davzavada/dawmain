@@ -160,7 +160,7 @@ describe("esbirka_get_text: a section of a longer act says where it sits", () =>
     serve(decree(), 3);
     const handler = await getTextTool();
     const text = (await handler({ ...base, section: "§ 44" })).content[0].text;
-    expect(text).toContain("Only § 44 is quoted, of a long act (3 e-Sbírka fragment pages).");
+    expect(text).toContain("Only § 44 is quoted, of a long act.");
     expect(text).toContain("It sits in část 2, hlava 4 „ZNALECKÝ POSUDEK“ (§ 39 – § 61).");
     expect(text).not.toContain(SECTION_61);
   });

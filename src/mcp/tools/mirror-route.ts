@@ -244,10 +244,28 @@ function previewLines(hits: MirrorHit[], readTop: number, withSource: boolean): 
   ];
 }
 
-/** What a variant found: its hits, and whether any decision held ALL its words ("or" = none did). */
+/** What a variant found: its hits, whether any decision held ALL its words ("or" = none did), and whether its quoted words were required as a phrase. */
 interface VariantCount {
   hits: number;
   anyWord: boolean;
+  phrase: boolean;
+}
+
+/**
+ * What the reader is told when a variant put words in quotation marks. The
+ * mirror says itself that it required them as a phrase (`phrase` of its
+ * answer), so nothing is claimed for an API that still read them as words.
+ * An empty list is then the answer: the reader has to know it was not
+ * widened to the separate words, or it tries the same phrase again.
+ */
+const PHRASE_NOTE =
+  "Words in quotation marks were searched as a phrase — side by side, in that order, in any inflection — with the query's other words beside it; nothing was loosened to the separate words.";
+const PHRASE_EMPTY =
+  'No decision in the mirror holds the "phrase" in quotation marks (its words side by side, in that order, in any inflection) with the query\'s other words — the search was NOT loosened to the separate words. Drop the quotation marks to search the words anywhere in the text, or try another wording of the phrase.';
+const NO_HITS = "No hits in the mirror — broaden the query or add variants.";
+
+function askedPhrase(perVariant: Array<VariantCount | null>): boolean {
+  return perVariant.some((v) => v?.phrase);
 }
 
 /** "5 · 5 any-word · ✗" — per variant, in the order searched. */
@@ -262,9 +280,17 @@ function perVariantNote(perVariant: Array<VariantCount | null>): string {
  * that share one common word with the question. The reader has to know, or it
  * reads fifteen strays as the case law.
  */
-function countNote(shown: number, limit: number, perVariant: Array<VariantCount | null>): string {
+function countNote(shown: number, limit: number, perVariant: Array<VariantCount | null>, byDate = false): string {
   const answered = perVariant.filter((v): v is VariantCount => v !== null);
-  const full = shown >= limit ? `the best ${shown} (there may be more — narrow rather than page)` : `${shown}`;
+  // `byDate` (us_search without sort: "relevance"): the mirror took the NEWEST matches, not the best —
+  // "the best 20" over such a list sent readers to a recent usnesení as the leading decision (12/2026).
+  const full = byDate
+    ? shown >= limit
+      ? `the newest ${shown} of the decisions that match — by date, NOT by relevance (sort: "relevance" puts the best match first; there may be more — narrow rather than page)`
+      : `${shown}${shown > 1 ? ', newest first (sort: "relevance" ranks them)' : ""}`
+    : shown >= limit
+      ? `the best ${shown} (there may be more — narrow rather than page)`
+      : `${shown}`;
   const allAnyWord = shown > 0 && answered.length > 0 && answered.every((v) => v.anyWord || !v.hits);
   return `${full}${allAnyWord ? " ⚠ no decision holds ALL the words — these hold SOME; use fewer, more distinctive words or a \"phrase\"" : ""}`;
 }
@@ -309,7 +335,7 @@ async function searchVariants(
     if (result.status === "fulfilled") {
       if (typeof result.value.total === "number") total = result.value.total;
       lists.push(result.value.hits);
-      perVariant.push({ hits: result.value.hits.length, anyWord: result.value.channel === "or" });
+      perVariant.push({ hits: result.value.hits.length, anyWord: result.value.channel === "or", phrase: result.value.phrase === true });
     } else {
       perVariant.push(null);
       const reason = result.reason instanceof SourceError ? result.reason.message : String(result.reason);
@@ -572,13 +598,15 @@ async function caselawSearch(args: Args, live?: LiveCall): Promise<MirrorAnswer>
     for (const lane of settled) if (lane.ok && lane.hits[rank]) items.push(lane.hits[rank]);
   }
   const cjeuText = cjeu ? liveText(await cjeu) : null;
+  const quotedPhrase = settled.some((lane) => lane.ok && askedPhrase(lane.perVariant));
   return text([
     MIRROR_NOTE,
     `Variants searched in parallel: ${variants.map((v) => `"${v}"`).join(", ")}${act && provision ? ` — among the decisions citing ${"cite" in applies ? applies.cite : `${applies.provision} of ${applies.act}`}` : ""}`,
     ...statusLines,
+    ...(items.length && quotedPhrase ? [PHRASE_NOTE] : []),
     ...(wantsEu && !cjeuText ? ["– SDEU: did not answer just now — search it with sdeu_search."] : []),
     "",
-    ...(items.length ? items.map((hit, i) => hitLine(hit, i, true, i >= readTop)) : ["No hits in the mirror — broaden the query or add variants."]),
+    ...(items.length ? items.map((hit, i) => hitLine(hit, i, true, i >= readTop)) : [quotedPhrase ? PHRASE_EMPTY : NO_HITS]),
     ...previewLines(items, readTop, true),
     ...(items.length ? ["", HIT_LEGEND] : []),
     ...(cjeuText ? ["", "── SDEU — answered live by the court (its own numbering; read with sdeu_get_document):", cjeuText] : []),
@@ -897,17 +925,19 @@ async function courtSearch(name: string, args: Args): Promise<MirrorAnswer> {
   const listing = !variants.length && typeof run.total === "number";
   const head = listing
     ? `${spec.court.toUpperCase()}: ${run.total} decision${run.total === 1 ? "" : "s"}, newest first${_newestBy === "published" ? " by the day of publication" : ""}${hits.length ? ` — ${first}–${last}` : ""}`
-    : `${spec.court.toUpperCase()}: ${countNote(hits.length, page.limit, run.perVariant)}${page.offset ? ` — hits ${first}–${last}` : ""}${
+    : `${spec.court.toUpperCase()}: ${countNote(hits.length, page.limit, run.perVariant, _sort === "newest")}${page.offset ? ` — hits ${first}–${last}` : ""}${
         variants.length > 1 ? ` (per variant: ${perVariantNote(run.perVariant)})` : ""
       }`;
   const more = listing ? last < (run.total as number) : hits.length >= page.limit;
+  const quotedPhrase = askedPhrase(run.perVariant);
   return text([
     MIRROR_NOTE,
     `${head}${run.failures.length ? ` ⚠ ${run.failures.join("; ")}` : ""}`,
+    ...(hits.length && quotedPhrase ? [PHRASE_NOTE] : []),
     "",
     ...(hits.length
       ? hits.map((hit, i) => hitLine(hit, page.offset + i, false, i >= readTop || listing))
-      : [page.offset ? "No further hits — the list ends before this page." : listing ? "No decision in the mirror passes these filters." : "No hits in the mirror — broaden the query or add variants."]),
+      : [page.offset ? "No further hits — the list ends before this page." : listing ? "No decision in the mirror passes these filters." : quotedPhrase ? PHRASE_EMPTY : NO_HITS]),
     ...previewLines(hits, listing ? 0 : readTop, false),
     ...(more && hits.length ? [`More: ${page.next(hits.length)} (same arguments).`] : []),
     ...(hits.length ? ["", HIT_LEGEND] : []),
@@ -915,6 +945,9 @@ async function courtSearch(name: string, args: Args): Promise<MirrorAnswer> {
 }
 
 // ── *_get_decision ──────────────────────────────────────────────────────────
+
+/** Characters of the právní věta an outline carries (the whole of it comes with page 1). */
+const OUTLINE_SENTENCE_CHARS = 600;
 
 const COURT_NAMES: Array<[MirrorCourt, string]> = [
   ["us", "ÚS"],
@@ -975,7 +1008,9 @@ export function instanceLines(instances: MirrorInstances): string[] {
 export function citedByLine(citedBy: MirrorCitedBySummary, court: MirrorCourt, id: string): string {
   if (!citedBy.total) return "Citováno: žádné rozhodnutí v zrcadle je necituje.";
   const top = citedBy.top ? `; of them ${citedBy.top} stanovisko / plénum ÚS / velký senát NS / rozšířený senát NSS` : "";
-  return `Citováno: ${citedBy.total}× (${citedByCourts(citedBy.bySource)}${top}) → caselaw_citations source: ${court}, id: ${id}`;
+  // Not the court taking the decision up: the mirror leaves these out of `top` (src/mirror/api/citations.ts DISSENT_ONLY).
+  const dissent = citedBy.dissentOnly ? `; ${citedBy.dissentOnly} of the ${citedBy.total} only in an odlišné stanovisko` : "";
+  return `Citováno: ${citedBy.total}× (${citedByCourts(citedBy.bySource)}${top}${dissent}) → caselaw_citations source: ${court}, id: ${id}`;
 }
 
 /**
@@ -1050,23 +1085,49 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
   if (!decision.text) return missing("the Dawmain database has no text of this decision");
   const find = str(args.find);
   const asked = Math.max(1, num(args.page, 1));
+  const paragraphs = str(args.paragraphs);
+  const outline = args.outline === true;
+  const sentence = decision.legalSentence?.trim() || null;
   const paged = readDecision(
     decision.text,
     {
       page: asked,
       find,
-      paragraphs: str(args.paragraphs),
-      outline: args.outline === true,
+      paragraphs,
+      outline,
+      // The právní věta stands in the header of page 1 and counts into that page's limit.
+      headChars: sentence?.length ?? 0,
     },
     // The parts as the mirror stores them: for the obecné soudy the court's own, which the text does not show.
     decision.structure,
   );
   // A page past the end is not the last page again: the reader has it already.
-  if (!find && !args.paragraphs && args.outline !== true && "total_pages" in paged && asked > (paged.total_pages as number))
+  if (!find && !paragraphs && !outline && "total_pages" in paged && asked > (paged.total_pages as number))
     return invalid(`This decision has ${paged.total_pages} page${paged.total_pages === 1 ? "" : "s"} only — page ${asked} does not exist; page ${paged.total_pages} is its end.`);
   // For NS with 'find', the link opens the document scrolled to the term, as
   // the live tool's does (./ns.ts) — only when the term is there.
   const link = court === "ns" && find && paged.matches ? withHighlight(decision.url, [find]) : decision.url;
+  const gone = decision.goneAt ? `⚠ The court no longer publishes this decision (since ${decision.goneAt.slice(0, 10)}).` : null;
+  // The whole header once — with page 1 of a plain read, the rule the live ÚS tool has (./nalus.ts,
+  // firstRead). It came with every call: a find, one bod or the outline of a nález carried its právní
+  // věta again each time (ÚS up to 19 500 characters, NS 28 600; bod 20 of III. ÚS 808/22 is 290
+  // characters and its answer was 3 900 — 12/2026). The server keeps no memory of a conversation, so
+  // the rule goes by the kind of call, and every short header says how the whole one is asked for.
+  if (asked !== 1 || find || paragraphs || outline) {
+    const mark = decision.caseNumbers.length ? decision.caseNumbers.join("; ") : decision.caseNumber;
+    const facts = [decision.court, decision.date].filter(Boolean).join(", ");
+    // Cut between words where there is a space to cut at.
+    const space = sentence ? sentence.lastIndexOf(" ", OUTLINE_SENTENCE_CHARS) : -1;
+    const cut = sentence && sentence.length > OUTLINE_SENTENCE_CHARS ? sentence.slice(0, space > 0 ? space : OUTLINE_SENTENCE_CHARS) : null;
+    const brief = [
+      `${mark ? `Spisová značka: ${mark} — ` : ""}${facts ? `${facts} — ` : ""}${citeLink(link, link !== decision.url)}`,
+      // The outline is for screening: the start of the holding belongs to it, the whole of it to page 1.
+      outline && sentence ? `Právní věta${cut ? ` (first ${cut.length} of ${sentence.length} characters — whole in the header of page: 1)` : ""}: ${cut ? `${cut}…` : sentence}` : null,
+      gone,
+      `(Short header. The full one — soudci, výsledek, instance, ${sentence && !outline ? "právní věta, " : ""}who cites it — comes with page: 1 alone, without find, paragraphs or outline.)`,
+    ].filter(Boolean);
+    return text([MIRROR_NOTE, ...(brief as string[]), "", `${paged.text}${continuationHint(paged)}`]);
+  }
   const meta = [
     decision.caseNumbers.length ? `Spisová značka: ${decision.caseNumbers.join("; ")}` : decision.caseNumber ? `Spisová značka: ${decision.caseNumber}` : null,
     // Right under the značka it belongs on, not below a long právní věta.
@@ -1080,9 +1141,9 @@ async function getDecision(args: Args): Promise<MirrorAnswer> {
     decision.category ? `Kategorie: ${decision.category}` : null,
     decision.ecli ? `ECLI: ${decision.ecli}` : null,
     decision.published ? `Zveřejněno: ${decision.published}` : null,
-    decision.legalSentence ? `Právní věta: ${decision.legalSentence}` : null,
+    sentence ? `Právní věta: ${sentence}` : null,
     decision.citedBy ? citedByLine(decision.citedBy, court, decision.id) : null,
-    decision.goneAt ? `⚠ The court no longer publishes this decision (since ${decision.goneAt.slice(0, 10)}).` : null,
+    gone,
   ].filter(Boolean);
   return text([MIRROR_NOTE, ...(meta as string[]), "", `${paged.text}${continuationHint(paged)}`]);
 }

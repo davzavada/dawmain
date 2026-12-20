@@ -1,4 +1,4 @@
-import { buildTsQuery } from "@/src/files/text/analyze";
+import { STOPWORDS, buildTsQuery, foldWord, indexTerm, tokenize } from "@/src/files/text/analyze";
 import type { Queryable } from "../db/client";
 import {
   FRAGMENT_PAGE_SIZE,
@@ -12,7 +12,7 @@ import {
   type NodeRecord,
   type VersionRecord,
 } from "../esbirka/model";
-import { registryId } from "../esbirka/search-index";
+import { actNames, registryId, titleAsName } from "../esbirka/search-index";
 
 /**
  * Czech legislation from the mirror (migration 0030), answered in the shapes
@@ -186,25 +186,65 @@ export function actState(c: Pick<Candidate, "inForce" | "repealed" | "announcedO
 }
 
 /**
+ * Whether the query names the act: one of its names (its title when that is
+ * a name, "zákon o …", the short title, an alias) has every word among the
+ * query's words — "zákoník práce výpovědní doba" names the zákoník práce.
+ * name_tsv alone cannot tell: it holds the words of all the names together
+ * and was asked for ALL the query's words, so a name inside a longer query
+ * went unrecognised and the act sank under the most cited ones (audit
+ * 12/2026: the zákoník práce was not among the first five). Stems are
+ * compared whole, not as prefixes — a wrongly named act would lead the
+ * list, an unrecognised one only stays where it was. `terms` are the
+ * query's stems with their variants (buildTsQuery().terms). Pure.
+ */
+export function namedInQuery(names: string[], terms: string[]): boolean {
+  const asked = new Set(terms);
+  return names.some((name) => {
+    const stems = tokenize(name)
+      .filter((token) => !STOPWORDS.has(foldWord(token.lower)))
+      .map((token) => indexTerm(token.lower))
+      .filter(Boolean);
+    return stems.length > 0 && stems.every((stem) => asked.has(stem));
+  });
+}
+
+/**
  * Ranking, as a lawyer looks for an act: one the query names (its title or
- * short title is the query: "občanský zákoník", "zákoník práce", "OSŘ")
- * first; then acts in force before the others; then those the case law
- * cites most (the registry's counts); then the newer. Pure.
+ * short title is the query, or stands in it: "občanský zákoník", "zákoník
+ * práce výpovědní doba", "OSŘ") first; then acts in force before the
+ * others; then the Sbírka before the Úřední list (EU acts: 38 % of its
+ * versions in force, and no Czech lawyer's first answer); then an act with
+ * a name of its own before one that only amends others ("Zákon, kterým se
+ * mění …" repeats the words of every act it changes); then those the case
+ * law cites most (the registry's counts); then the newer. The citation
+ * count enters as its logarithm: as a sort key that orders exactly as the
+ * count does, and it is the form a later text-match score can be added to
+ * without 89 000 citations of one act outweighing every match. Pure.
  */
 export function rankCandidates(candidates: Candidate[], cited: Map<string, number> | undefined): Candidate[] {
-  const cites = (c: Candidate) => {
+  // The keys once per act, not once per comparison: up to 20 000 acts are sorted.
+  const keyed = candidates.map((c) => {
     const id = registryId(c.id);
-    return id ? (cited?.get(id) ?? 0) : 0;
-  };
-  return [...candidates].sort(
-    (a, b) =>
-      Number(b.named) - Number(a.named) ||
-      Number(b.inForce) - Number(a.inForce) ||
-      cites(b) - cites(a) ||
-      b.year - a.year ||
-      (Number(b.number) || 0) - (Number(a.number) || 0) ||
-      a.id.localeCompare(b.id),
-  );
+    return {
+      c,
+      sbirka: Number(!c.id.startsWith("ul")),
+      ownName: Number(titleAsName(c.title) !== null),
+      cites: Math.log1p(id ? (cited?.get(id) ?? 0) : 0),
+    };
+  });
+  return keyed
+    .sort(
+      (a, b) =>
+        Number(b.c.named) - Number(a.c.named) ||
+        Number(b.c.inForce) - Number(a.c.inForce) ||
+        b.sbirka - a.sbirka ||
+        b.ownName - a.ownName ||
+        b.cites - a.cites ||
+        b.c.year - a.c.year ||
+        (Number(b.c.number) || 0) - (Number(a.c.number) || 0) ||
+        a.c.id.localeCompare(b.c.id),
+    )
+    .map((k) => k.c);
 }
 
 /** Search the acts, answered as POST /rozsirena-vyhledavani: { pocetCelkem, seznam: [{ staleUrl, nazev, stavDokumentuSbirky }] }. */
@@ -218,9 +258,16 @@ export async function searchEsbirka(
   if (!tsq) return { pocetCelkem: 0, seznam: [] };
   const exclude = input.exclude?.trim() ? (buildTsQuery(input.exclude).or ?? buildTsQuery(input.exclude).and) : null;
   const phrase = input.match === "phrase";
+  const plain = buildTsQuery(input.q.replace(/["„“”]/g, " "));
   // The act's words carry no positions: a phrase is looked up there by its words, then in the fragments in a row.
-  const wordsTsq = phrase ? (buildTsQuery(input.q.replace(/["„“”]/g, " ")).and ?? tsq) : tsq;
-  // A phrase needs its words in a row in one fragment: the acts whose fragments have it.
+  const wordsTsq = phrase ? (plain.and ?? tsq) : tsq;
+  // Any of the query's words in the act's names: only such an act can be named by the query (namedInQuery).
+  const anyTsq = plain.or ?? plain.and ?? wordsTsq;
+  // A phrase needs its words in a row in one fragment: the acts whose fragments have it. Those are taken from the
+  // GIN index over the fragments' text first (`hit`, materialised). Asked as "a.id IN (SELECT act_id … WHERE tsv @@ …)"
+  // the planner went the other way round — through every fragment of every act with the words, 245 000 buffers and
+  // 17 s for „výpovědní doba“ (39 s for „zkušební doba“), over the 12 s a search gets; this way 0.4 s. The fragments
+  // found come along, so that the version to link to is settled without asking the index again.
   const { rows } = await db.query<{
     id: string;
     citation: string;
@@ -228,24 +275,35 @@ export async function searchEsbirka(
     year: number;
     number: string;
     named: boolean;
+    name_hit: boolean;
+    short_title: string | null;
+    aliases: string[] | null;
     in_force: boolean;
     repealed: boolean;
     announced_only: boolean;
+    hit_ids: string[] | null;
   }>(
     `WITH q AS (SELECT to_tsquery('simple', $1) AS tsq, CASE WHEN $2::text IS NULL THEN NULL ELSE to_tsquery('simple', $2) END AS ex,
-                       to_tsquery('simple', $4) AS words)
+                       to_tsquery('simple', $4) AS words, to_tsquery('simple', $5) AS anyword),
+          names AS (SELECT al.act_id, array_agg(al.alias) AS aliases FROM mirror.act_alias al GROUP BY al.act_id)
+          ${phrase ? ", hit AS MATERIALIZED (SELECT f.act_id, array_agg(f.id::text) AS ids FROM mirror.esb_fragment f WHERE f.tsv @@ to_tsquery('simple', $1) GROUP BY f.act_id)" : ""}
      SELECT a.id, a.citation, a.title, a.year, a.number,
             coalesce(a.name_tsv @@ q.words, false) AS named,
+            coalesce(a.name_tsv @@ q.anyword, false) AS name_hit,
+            a.meta->>'shortTitle' AS short_title, names.aliases,
             EXISTS (SELECT 1 FROM mirror.esb_version v WHERE v.act_id = a.id AND v.key <> '0000-00-00'
                     AND v.effective_from <= $3::date AND (v.effective_to IS NULL OR v.effective_to >= $3::date)) AS in_force,
             coalesce((a.meta->>'repealedOn') <= $3::text, false) AS repealed,
-            NOT EXISTS (SELECT 1 FROM mirror.esb_version v WHERE v.act_id = a.id AND v.key <> '0000-00-00') AS announced_only
-     FROM mirror.esb_act a, q
+            NOT EXISTS (SELECT 1 FROM mirror.esb_version v WHERE v.act_id = a.id AND v.key <> '0000-00-00') AS announced_only,
+            ${phrase ? "hit.ids" : "NULL::text[]"} AS hit_ids
+     FROM mirror.esb_act a CROSS JOIN q
+          ${phrase ? "JOIN hit ON hit.act_id = a.id" : ""}
+          LEFT JOIN names ON names.act_id = CASE WHEN a.collection IN ('sb', 'sm') AND a.number ~ '^[0-9]+$'
+                                                 THEN (CASE a.collection WHEN 'sb' THEN 'zak:' ELSE 'sm:' END) || (a.number::int)::text || '/' || a.year END
      WHERE a.words @@ q.words
        AND (q.ex IS NULL OR NOT a.words @@ q.ex)
-       ${phrase ? "AND a.id IN (SELECT f.act_id FROM mirror.esb_fragment f, q WHERE f.tsv @@ q.tsq)" : ""}
      LIMIT ${MAX_CANDIDATES + 1}`,
-    [tsq, exclude, today, wordsTsq],
+    [tsq, exclude, today, wordsTsq, anyTsq],
   );
   const candidates: Candidate[] = rows.map((r) => ({
     id: r.id,
@@ -253,42 +311,91 @@ export async function searchEsbirka(
     title: r.title,
     year: Number(r.year),
     number: r.number,
-    named: r.named,
+    // The query is the act's name (every word of it in the names), or the act's name stands in the query.
+    // A name standing inside a longer query names the act only while the act is in force: "o rodině", "o odpadech"
+    // are also the one-word names of repealed acts, and those must not climb over the act in force the words mean.
+    named: r.named || (r.in_force && r.name_hit && namedInQuery(actNames(r.title, r.short_title, r.aliases ?? []), plain.terms)),
     inForce: r.in_force,
     repealed: r.repealed,
     announcedOnly: r.announced_only,
   }));
   const ranked = rankCandidates(candidates.slice(0, MAX_CANDIDATES), cited);
   const page = ranked.slice(input.offset, input.offset + input.limit);
-  const seznam: Array<Record<string, unknown>> = [];
-  for (const c of page) {
-    const key = await shownVersion(db, c.id, phrase ? tsq : null, today);
+  const hits = new Map(rows.map((r) => [r.id, r.hit_ids]));
+  const shown = await shownVersions(
+    db,
+    page.map((c) => ({ id: c.id, fragments: phrase ? (hits.get(c.id) ?? []) : null })),
+    today,
+  );
+  const seznam: Array<Record<string, unknown>> = page.map((c) => {
+    const key = shown.get(c.id) ?? null;
     const state = actState(c);
-    seznam.push({ staleUrl: key ? staleUrlOf(c.id, key) : `/${c.id}`, nazev: c.title, ...(state ? { stavDokumentuSbirky: state } : {}) });
-  }
+    return { staleUrl: key ? staleUrlOf(c.id, key) : `/${c.id}`, nazev: c.title, ...(state ? { stavDokumentuSbirky: state } : {}) };
+  });
   return { pocetCelkem: candidates.length, seznam };
 }
 
 /**
- * The version a hit links to: the one in force today (else the last that
- * was, else the first to come). For a phrase, a version that has it: the one
- * in force if it does, else the newest that does.
+ * The version each hit of a page links to: the one in force today (else the
+ * last that was, else the first to come). For a phrase (`fragments`: those
+ * of the act that hold it), a version that has it: the one in force if it
+ * does, else the newest that does.
+ *
+ * The version in force is checked first, for the whole page in one join of
+ * its nodes with the fragments found; the other versions are read only for
+ * the acts whose wording in force has lost the phrase. Asked per act as
+ * "EXISTS (… fragment_id IN (hit))" for each version, the nodes of each
+ * version were read once per fragment found (esb_node has no index on
+ * fragment_id): 4.4 s for the zákoník práce alone (62 versions, 143
+ * fragments), several such acts on a page. Now 0.3 s for twenty codes, and
+ * 1.8 s for every version of the three acts with the most versions.
  */
-async function shownVersion(db: Queryable, actId: string, phraseTsq: string | null, today: string): Promise<string | null> {
-  const { rows } = await db.query<{ id: string; key: string; effective_from: string | null; effective_to: string | null; has: boolean }>(
-    phraseTsq
-      ? `WITH hit AS (SELECT id FROM mirror.esb_fragment WHERE act_id = $1 AND tsv @@ to_tsquery('simple', $2))
-         SELECT v.id::text, v.key, v.effective_from::text, v.effective_to::text,
-                EXISTS (SELECT 1 FROM mirror.esb_node n WHERE n.version_id = v.id AND n.fragment_id IN (SELECT id FROM hit)) AS has
-         FROM mirror.esb_version v WHERE v.act_id = $1`
-      : `SELECT v.id::text, v.key, v.effective_from::text, v.effective_to::text, true AS has FROM mirror.esb_version v WHERE v.act_id = $1`,
-    phraseTsq ? [actId, phraseTsq] : [actId],
+async function shownVersions(
+  db: Queryable,
+  acts: Array<{ id: string; fragments: string[] | null }>,
+  today: string,
+): Promise<Map<string, string | null>> {
+  const shown = new Map<string, string | null>();
+  if (!acts.length) return shown;
+  type Version = { id: string; key: string; from: string | null; to: string | null };
+  const { rows } = await db.query<{ act_id: string; id: string; key: string; effective_from: string | null; effective_to: string | null }>(
+    `SELECT v.act_id, v.id::text, v.key, v.effective_from::text, v.effective_to::text FROM mirror.esb_version v WHERE v.act_id = ANY($1::text[])`,
+    [acts.map((act) => act.id)],
   );
-  const versions = rows.map((r) => ({ key: r.key, from: r.effective_from, to: r.effective_to, has: r.has }));
-  const usual = pickVersion(versions, null, today);
-  if (!phraseTsq || usual?.has) return usual?.key ?? null;
-  const having = versions.filter((v) => v.has).sort((a, b) => (b.from ?? "").localeCompare(a.from ?? "") || b.key.localeCompare(a.key));
-  return having[0]?.key ?? usual?.key ?? null;
+  const versions = new Map<string, Version[]>();
+  for (const r of rows) {
+    const list = versions.get(r.act_id) ?? [];
+    list.push({ id: r.id, key: r.key, from: r.effective_from, to: r.effective_to });
+    versions.set(r.act_id, list);
+  }
+  const usual = new Map(acts.map((act) => [act.id, pickVersion(versions.get(act.id) ?? [], null, today)]));
+  const fragments = acts.flatMap((act) => act.fragments ?? []);
+  /** Which of these versions hold one of the fragments with the phrase. */
+  const holding = async (versionIds: string[]): Promise<Set<string>> => {
+    if (!versionIds.length || !fragments.length) return new Set();
+    const found = await db.query<{ id: string }>(
+      `SELECT DISTINCT n.version_id::text AS id FROM mirror.esb_node n
+       WHERE n.version_id = ANY($1::bigint[]) AND n.fragment_id = ANY($2::bigint[])`,
+      [versionIds, fragments],
+    );
+    return new Set(found.rows.map((r) => r.id));
+  };
+  const asked = acts.filter((act) => act.fragments !== null);
+  const inUsual = await holding(asked.flatMap((act) => usual.get(act.id)?.id ?? []));
+  const lacking = asked.filter((act) => !inUsual.has(usual.get(act.id)?.id ?? ""));
+  const inOthers = await holding(lacking.flatMap((act) => (versions.get(act.id) ?? []).filter((v) => v.id !== usual.get(act.id)?.id).map((v) => v.id)));
+  for (const act of acts) {
+    const current = usual.get(act.id) ?? null;
+    if (act.fragments === null || (current && inUsual.has(current.id))) {
+      shown.set(act.id, current?.key ?? null);
+      continue;
+    }
+    const having = (versions.get(act.id) ?? [])
+      .filter((v) => inOthers.has(v.id))
+      .sort((a, b) => (b.from ?? "").localeCompare(a.from ?? "") || b.key.localeCompare(a.key));
+    shown.set(act.id, having[0]?.key ?? current?.key ?? null);
+  }
+  return shown;
 }
 
 export { versionType };

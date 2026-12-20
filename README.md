@@ -11,10 +11,14 @@ Budu rád, pokud nástroj vyzkoušíte :)
 
 ## Jak to funguje?
 
-V oficiálních databázích server hledá živě - funguje jako nachytřený Google.
-Jen judikaturu českých soudů si pravidelně kopíruje do vlastní databáze, aby v
-ní hledal rychleji; odkazy vždy vedou na originál u soudu a když kopie
-neodpoví, ptá se soudu živě. Kdo má režim Pro, může připojit svou knihovnu Zotero
+Server hledá v oficiálních databázích - funguje jako nachytřený Google.
+České předpisy (e-Sbírka), judikaturu českých soudů, sněmovní tisky, katalog
+ODok a metodiky úřadů si pravidelně kopíruje do vlastní databáze (předpisy,
+judikaturu, tisky a katalog každý den, metodiky jednou týdně), aby v nich
+hledal rychleji; odkazy vždy vedou na originál a co v kopii chybí nebo když
+kopie neodpoví, čte ze zdroje živě. Živě se čte i právo EU (EUR-Lex, Soudní
+dvůr EU), infoSoud, slovenské právo, podklady ODok a katalog literatury.
+Kdo má režim Pro, může připojit svou knihovnu Zotero
 a nahrát vlastní soubory. Režim Pro je taky zdarma, jen je v testovacím
 provozu - napište mi případně e-mail o přístup (kontakt je na
 [webu](https://dawmain.davidzavada.cz)).

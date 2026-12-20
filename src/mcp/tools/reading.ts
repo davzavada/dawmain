@@ -49,10 +49,30 @@ function note(text: string, total: number): DocumentView {
   return { mode: "excerpt", text, page: 1, total_pages: 1, total_chars: total, has_more: false };
 }
 
+/** However long the header beside it, page 1 keeps at least this much of the text. */
+const MIN_FIRST_PAGE_CHARS = DOC_PAGE_CHARS / 5;
+
+/**
+ * Where the pages of a decision start when page 1 shares its limit with
+ * `headChars` of header — the právní věta, which the mirror's header prints
+ * with page 1 and which runs to 28 000 characters (NS; ÚS 19 500, 12/2026):
+ * added on top of a full page, the answer was a page and a half. Page 1 is
+ * shorter by the header, every later page is a full one; the breaks fall
+ * between paragraphs or words as pageStarts puts them, and the pages joined
+ * still give the text back. Without a header these are pageStarts' pages. Pure.
+ */
+export function decisionPageStarts(text: string, headChars = 0): number[] {
+  const first = Math.max(MIN_FIRST_PAGE_CHARS, DOC_PAGE_CHARS - Math.max(0, Math.floor(headChars)));
+  if (first >= DOC_PAGE_CHARS) return pageStarts(text);
+  if (text.length <= first) return [0];
+  const second = pageStarts(text, first)[1];
+  return [0, ...pageStarts(text.slice(second)).map((start) => start + second)];
+}
+
 /** The numbered paragraphs `spec` names ("24", "24-31"), whole, as many as one page holds. Pure. */
-export function readParagraphs(text: string, spec: string, stored?: Structure | null): DocumentView {
+export function readParagraphs(text: string, spec: string, stored?: Structure | null, headChars = 0): DocumentView {
   const m = /^\s*(\d{1,3})\s*(?:[-–]\s*(\d{1,3})\s*)?$/.exec(spec);
-  const pages = pageStarts(text).length;
+  const pages = decisionPageStarts(text, headChars).length;
   const whole = `page 1${pages > 1 ? ` of ${pages}` : ""}`;
   if (!m) return note(`"${spec}" is not a paragraph number or range — pass '24' or '24-31'.`, text.length);
   const paragraphs = structureFor(text, stored).paragraphs;
@@ -119,9 +139,9 @@ function bodyRange(paragraphs: Array<{ num: string; start: number }>, from: numb
  * does not start with page 1. Read from the text (deriveStructure), or the
  * mirror's stored parts where the caller has them. Pure.
  */
-export function readOutline(text: string, stored?: Structure | null): DocumentView {
+export function readOutline(text: string, stored?: Structure | null, headChars = 0): DocumentView {
   const { sections, paragraphs, headings } = structureFor(text, stored);
-  const pages = pageStarts(text).length;
+  const pages = decisionPageStarts(text, headChars).length;
   const whole = `page 1${pages > 1 ? `–${pages}` : ""}`;
   if (!sections.length && !headings.length && !paragraphs.length) {
     return note(`No parts the tool can tell apart in this decision (${size(text.length)}, ${pages} ${pages === 1 ? "page" : "pages"}) — locate a passage with find: "term", or read ${whole}.`, text.length);
@@ -166,13 +186,27 @@ function headingLines(
 /**
  * One entry point of the Czech *_get_decision tools: `outline` first, then `paragraphs`, then `find`, then the page.
  * `stored`: the decision's parts as the mirror holds them (offsets into this same `text`), where the caller has them.
+ * `headChars`: what the header prints beside page 1 and counts into its limit (decisionPageStarts) — the same
+ * number on every call for one decision, or its pages would not join.
  */
 export function readDecision(
   text: string,
-  opts: { page: number; find?: string; paragraphs?: string; outline?: boolean },
+  opts: { page: number; find?: string; paragraphs?: string; outline?: boolean; headChars?: number },
   stored?: Structure | null,
 ): DocumentView {
-  if (opts.outline) return readOutline(text, stored);
-  if (opts.paragraphs?.trim()) return readParagraphs(text, opts.paragraphs, stored);
+  if (opts.outline) return readOutline(text, stored, opts.headChars);
+  if (opts.paragraphs?.trim()) return readParagraphs(text, opts.paragraphs, stored, opts.headChars);
+  if (opts.headChars && !opts.find?.trim()) {
+    const starts = decisionPageStarts(text, opts.headChars);
+    const page = Math.min(Math.max(1, opts.page), starts.length);
+    return {
+      mode: "page",
+      text: text.slice(starts[page - 1], starts[page] ?? text.length),
+      page,
+      total_pages: starts.length,
+      total_chars: text.length,
+      has_more: page < starts.length,
+    };
+  }
   return pageOrExcerpt(text, opts.page, opts.find);
 }

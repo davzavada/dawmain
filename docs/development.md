@@ -333,7 +333,12 @@ proto v něm žije to, co se ladí často.
 Model ho dostane od konektoru samotného: instrukce serveru (ty čte na
 začátku každé konverzace se zapnutým konektorem, stejně jako popisy
 nástrojů) nesou spouštěcí fráze ze skillu a pokyn zavolat `dawmain_guide`
-jednou před první rešerší; nástroj vrátí návod (celý ~57 tis. znaků, ~15
+jednou za konverzaci, ve stejném kole jako první hledání; jeden § a jedno
+rozhodnutí podle značky se čtou rovnou, bez návodu. Instrukce pro Clauda
+mají nejvýš 3 900 znaků (`PLAIN_INSTRUCTIONS_MAX_CHARS`), protože klienti
+ukážou modelu jen prvních asi 4 096, a pravidla, jurisdikce, tři cesty,
+načítání nástrojů a úřední text jsou v prvních 2 000 (`tests/guide.test.ts`).
+Tabulku nástrojů už nenesou, je v popisech nástrojů a v návodu. Nástroj vrátí návod (celý ~57 tis. znaků, ~15
 tis. tokenů — zhruba jedna stránka rozsudku) ve verzi, která je nasazená.
 Účet bez Vlastních souborů, Zotera a UKAŽ — tedy většina — dostane návod
 bez jejich tří sekcí (~43 tis. znaků) s poznámkou tyto nástroje nevolat:
@@ -390,14 +395,18 @@ má, nese si vlastní kopii, kterou musí sám obnovovat.
   hlásí jako odmítnutí. Domino odmítá malé `Count`, takže se vždy žádá aspoň
   20 řádků a ořezává se lokálně.
 - Scan § v e-Sbírce je stropovaný 15 stránkami a končí hned po naplnění
-  limitu (SPARQL rychlá cesta v 2026-09 nevracela žádné fragmenty, takže § jde
-  v praxi přes scan; články se vyřezávají z textu podle řádku „Čl. N“, max. 20
-  stránek); hledání na justice.cz má 45s timeout a jen jeden pokus
+  limitu (články se vyřezávají z textu podle řádku „Čl. N“, max. 20 stránek).
+  Stránky fragmentů dnes dává zrcadlo, tedy kopie e-Sbírky v databázi
+  (`src/mirror/api/esbirka.ts`, ve tvaru odpovědi API); živého API se scan
+  ptá jen na to, co kopie nemá (předpis nebo znění od poslední noci, znění
+  bez načteného textu), a když kopie neodpoví. SPARQL rychlá cesta se zkouší
+  jen bez zrcadla (v 2026-09 nevracela žádné fragmenty, od té doby 403).
+  Hledání na justice.cz má 45s timeout a jen jeden pokus
   (neohraničený fulltext je nad výchozích 15 s).
 - Texty dokumentů se vracejí po stránkách 45 000 znaků (bezpečně pod limity klientů) — typické rozhodnutí
   v jedné odpovědi; delší texty nesou pokyn agentovi pokračovat bez ptaní.
 - Timeouty: výchozí 15 s/request; odchylky: NSS POST 25 s, psp.cz soubor 25 s, Cellar retrieval 25 s,
-  Cellar SPARQL 30 s, justice.cz hledání 45 s, e-Sbírka SPARQL 20 s, katalogy
+  Cellar SPARQL 30 s, justice.cz hledání 45 s, e-Sbírka SPARQL 4 s (jeden pokus, jen bez zrcadla), katalogy
   doktríny 20 s.
 - Délka volání: každé volání nástroje má strop 60 s (pro něj byly nástroje
   postavené na Vercelu a zůstává; Cloudflare před serverem ukončí každý
@@ -1112,3 +1121,44 @@ se přidá tam a na místě, kde se má zobrazit.
   Podmínky nebo Zásady, odpovídá za to, že sedí s tím, co kód dělá (lhůty
   výmazu, zpracovatelé), a změní s nimi i „Účinné od“.
 - Do logu jde, kdo změnil které pole a kolik znaků, nikdy text sám.
+
+## Revize 2026-12
+
+Opravy z revize před spuštěním (2026-12-19, větev
+`claude/revize-opravy-2026-12`), každá jedním řádkem. Testy:
+`tests/audit-fixes-2026-12-*.test.ts` a testy dotčených nástrojů.
+
+- **Judikatura, hledání fráze**: výraz v uvozovkách se hledá jako fráze i v
+  dotazu bez operátoru (dřív jako jednotlivá slova) a prázdný výsledek se
+  nerozvolňuje na jednotlivá slova.
+- **Předpisy, označení účinnosti**: předpis jen s vyhlášeným zněním, který je
+  dávno účinný, už nenese varování, že účinný není; znění k datu před
+  účinností se neoznačuje jako účinné; kde e-Sbírka účinnost neuvádí, žádná
+  se nedomýšlí.
+- **Předpisy, hledání fráze a řazení**: fráze odpovídá ze zrcadla v limitu
+  hledání a předpis jmenovaný v dotazu se řadí před předpisy, které jsou jen
+  často citované.
+- **Předpisy, poznámky pod čarou**: má-li předpis dvě poznámky téhož čísla,
+  vracejí se obě.
+- **Sněmovní tisky, čísla Sbírky**: číslo Sbírky se bere jen z kroku, který
+  zaznamenává vyhlášení; nedokončený návrh žádné nemá.
+- **Citace jen v odlišném stanovisku**: rozhodnutí, které věc jmenuje jen v
+  odlišném stanovisku, je v citacích označené, řadí se na konec a nepočítá
+  se mezi stanoviska, plénum a velké senáty.
+- **Řazení `us_search`**: výchozí řazení se nezměnilo, dotaz se slovy jde dál
+  podle data (změna výchozí hodnoty je změna schématu a čeká na kontrolu
+  OpenAI). Odpověď ale už nepíše „the best 20“: říká, že jde o nejnovější
+  shody, a jmenuje `sort: "relevance"`.
+- **Hlavička jednou**: plná hlavička rozhodnutí s právní větou jde jen se
+  stranou 1 prostého čtení; další strany, `find`, `paragraphs` a `outline`
+  mají jeden řádek. Právní věta se počítá do limitu strany 1.
+- **Instrukce pro Clauda**: nejvýš 3 900 znaků místo 16 727, tři cesty
+  (jeden §, jedno rozhodnutí, rešerše) v prvních 2 000; vlastní zdroje se
+  nenačítají předem; úřední text popsaný podle pravdy.
+- **Zastaralé texty**: `docs/connector-listing.md`, `README.md` a tento soubor
+  už netvrdí, že se všude hledá živě.
+- **Restart webu**: beze změny (`TimeoutStopSec=8`). Delší lhůta sama
+  nestačí: po SIGTERM Next zavře naslouchání a čeká na spojení, která
+  cloudflared drží otevřená, takže by restart pod provozem trval až do konce
+  lhůty. Chybí smyčka `closeIdleConnections()` po SIGTERM v
+  `instrumentation.ts`; je třeba ji vyzkoušet na sestaveném serveru.

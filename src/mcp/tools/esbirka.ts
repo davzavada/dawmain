@@ -18,6 +18,7 @@ import {
 } from "@/src/sources/esbirka";
 import { DOC_PAGE_CHARS, charPage, snippet } from "@/src/sources/shared/text";
 import { SourceError } from "@/src/sources/shared/errors";
+import { todayIso } from "@/src/sources/slovlex-base";
 
 /** MCP tools over the e-Sbírka client. Thin: schema → client call → shaping. */
 
@@ -170,7 +171,7 @@ export async function withActAround(
     };
   }
   return {
-    body: `${quoted}\n\n— Only ${shown} ${isAre} quoted, of a long act (${extent.fragmentPages} e-Sbírka fragment pages).${where} Provisions elsewhere in the act can govern ${isAre === "are" ? "them" : "it"} — ${GOVERNED_ELSEWHERE}.${ends} —`,
+    body: `${quoted}\n\n— Only ${shown} ${isAre} quoted, of a long act.${where} Provisions elsewhere in the act can govern ${isAre === "are" ? "them" : "it"} — ${GOVERNED_ELSEWHERE}.${ends} —`,
     whole: false,
   };
 }
@@ -185,17 +186,38 @@ export function footnoteBlock(footnotes: string[] | null | undefined): string {
 /**
  * A read without a date asks for the law of today. When the act is repealed,
  * or not in force yet, the version line alone ("MINULE") is easy to read past
- * — measured on § 409 of the obchodní zákoník. Pure.
+ * — measured on § 409 of the obchodní zákoník.
+ *
+ * Two labels were false (audit 12/2026). An act e-Sbírka holds only as
+ * promulgated (type VYHLASENE: 15 545 acts, every international treaty among
+ * them) was told "not in force yet" — the Convention, 209/1992 Sb. — though
+ * only ten of them take effect in the future: the type says which wording it
+ * is, the act's own effectiveness (actEffectiveFrom) says whether it is law.
+ * And a read by a date before that effectiveness (§ 2235 of the Civil Code on
+ * 2013-06-30) got no warning at all. Where e-Sbírka gives no effectiveness,
+ * nothing is said about it. `today` is the day in Prague. Pure.
  */
-export function notInForceNote(version: ActVersion | null, date: string | undefined): string | null {
+export function notInForceNote(version: ActVersion | null, date: string | undefined, today: string = todayIso()): string | null {
   if (!version) return null;
   if (version.repealed) {
     const by = version.repealedBy ? ` (by ${version.repealedBy})` : "";
     return `⚠ This act is REPEALED${by} — no longer law since ${version.repealed}. The text below is ${date ? `its wording on ${date}` : "its last wording"}; cite it only for facts governed by it.`;
   }
+  const effective = version.actEffectiveFrom;
+  if (effective && (date ?? today) < effective) {
+    if (!date) return `⚠ This act is not in force yet (effective ${effective}). The text below is its published wording.`;
+    // "Promulgated" is said only of a day the act was out on: e-Sbírka may answer a date before the promulgation with the wording as announced.
+    const out = version.announced ?? version.from;
+    const promulgated = out !== undefined && out <= date;
+    return `⚠ On ${date} this act was ${promulgated ? "promulgated but " : ""}NOT yet effective: it ${effective > today ? "takes" : "took"} effect on ${effective}. The text below is ${promulgated ? "the promulgated wording of that time" : "its promulgated wording"}, not law in effect on ${date}.`;
+  }
+  if (version.type === "VYHLASENE") {
+    const since = effective ? ` (the act has been effective since ${effective})` : " (e-Sbírka gives no effectiveness date with it)";
+    return `ℹ This is the act's wording AS PROMULGATED${since}: e-Sbírka holds no consolidated wording of it, so later changes, if any, are not worked into the text below.`;
+  }
   if (date) return null;
   if (version.type === "MINULE" && version.to) return `⚠ This act is NOT in force today: its last version ended ${version.to}. The text below is that last version.`;
-  if (version.type === "BUDOUCI" || version.type === "VYHLASENE") return `⚠ This act is not in force yet${version.from ? ` (effective ${version.from})` : ""}. The text below is its published wording.`;
+  if (version.type === "BUDOUCI") return `⚠ This act is not in force yet${version.from ? ` (effective ${version.from})` : ""}. The text below is its published wording.`;
   return null;
 }
 
@@ -205,9 +227,25 @@ function actAroundFields(around: Awaited<ReturnType<typeof withActAround>> | nul
   return { ...(around.whole ? { whole_act: true } : {}), ...(around.actChars !== undefined ? { act_chars: around.actChars } : {}) };
 }
 
-function versionLabel(version: ActVersion | null): string | null {
+/**
+ * The version line of a read: its span and e-Sbírka's type. A version's span
+ * starts on the day of promulgation, so it is "in force" only from the act's
+ * effectiveness on: the as-announced wording and a wording that ended before
+ * the act took effect (MINULE_NEUCINNE — the Civil Code 2012-03-22 –
+ * 2013-12-31) were labelled "in force" too (audit 12/2026). Pure.
+ */
+export function versionLabel(version: ActVersion | null): string | null {
   if (!version?.from && !version?.type) return null;
-  const span = version.from ? `in force ${version.from}${version.to ? ` – ${version.to}` : " – (open)"}` : "";
+  const effective = version.actEffectiveFrom;
+  const range = version.from ? `${version.from}${version.to ? ` – ${version.to}` : " – (open)"}` : "";
+  let span = range ? `in force ${range}` : "";
+  if (version.type === "VYHLASENE") {
+    // The day of promulgation where the detail gives it: the as-announced span starts on another day for a few acts.
+    const promulgated = version.announced ?? version.from;
+    span = [promulgated ? `promulgated ${promulgated}` : "as promulgated", effective ? `effective from ${effective}` : ""].filter(Boolean).join(", ");
+  } else if (range && (version.type === "MINULE_NEUCINNE" || (effective && version.to && version.to < effective))) {
+    span = `promulgated, not yet effective ${range}${effective ? `; effective from ${effective}` : ""}`;
+  }
   return [span, version.type ? `(${version.type})` : ""].filter(Boolean).join(" ");
 }
 
@@ -609,7 +647,7 @@ export function registerEsbirka(server: McpServer): void {
             content: [
               {
                 type: "text",
-                text: `${header} (via ${result.via}):${note ? `\n${note}` : ""}\n\n${around ? around.body : paged.text}${rangeContinuationHint(locator, paged.page, paged.total_pages)}`,
+                text: `${header}:${note ? `\n${note}` : ""}\n\n${around ? around.body : paged.text}${rangeContinuationHint(locator, paged.page, paged.total_pages)}`,
               },
             ],
             structuredContent: { ...output, ...actAroundFields(around) },

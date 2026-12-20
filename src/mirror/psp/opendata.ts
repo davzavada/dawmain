@@ -8,8 +8,10 @@ import { createHash } from "node:crypto";
  *   tisky        every tisk: id, druh, stav, číslo, název, předloženo …
  *   tisky_za     the following tisky ("11/1" stanovisko vlády, usnesení výborů,
  *                pozměňovací návrhy, zákon ze Senátu …)
- *   hist         every step of every tisk's process; zaver_sb_cislo is the
- *                Sbírka number it was published under
+ *   hist         every step of every tisk's process; on the step that records
+ *                the publication, zaver_sb_cislo is the Sbírka number and
+ *                zaver_publik the day it came out (publishedActs below: on
+ *                other steps the column holds other things)
  *   tisk_eklep   the government material (eKLEP / ODok pid) a tisk came from
  *   druh_tisku, stavy, typ_stavu, typ_zakon, vysledek   their code lists
  *
@@ -132,6 +134,39 @@ function partSuffix(cisloZa: number, post: number | null): { part: number; suffi
   return { part: cisloZa, suffix: post && post > 0 ? String.fromCharCode(96 + post) : "" };
 }
 
+/** The Chamber of Deputies has sat since 1993: an earlier year of publication is a slip in the data ("28.08.0202" at 3/1127). */
+const FIRST_YEAR = 1993;
+
+/**
+ * The Sbírka numbers a tisk was published under ("222/2026"), from its hist rows. Pure.
+ *
+ * zaver_sb_cislo (h[13]) is a Sbírka number only on the step that records the
+ * publication, and that step alone carries zaver_publik (h[11], "Datum vydání
+ * Sbírky"). The Chamber's description warns that the zaver_* columns hold
+ * "v určitých případech i jiná data", and they do: on "změna lhůty pozmň.
+ * návrhu" the column is the new deadline in days — the 7 that made a bill
+ * still in the Senate (10/300) read "7/2026 Sb." — and under the 1st period's
+ * rules of procedure it is the number of another tisk (společná zpráva,
+ * zásady, an interpelace). In the open data of 12/2026 all 3 683 rows with
+ * zaver_publik are publication steps (odeslán → KONEC, "Sbirka zakonu",
+ * "vydano") and none of the 1 178 other rows with a number is.
+ *
+ * The year is that of the publication, not of the step (hist:datum, which the
+ * description names, is 1900-01-01 through the 1st period, and a treaty comes
+ * out years after the vote on it). The row does not say which Sbírka: a
+ * treaty's number of 2000–2023 is one of the Sbírka mezinárodních smluv.
+ */
+export function publishedActs(hist: string[][]): string[] {
+  const acts: string[] = [];
+  for (const h of hist) {
+    const sb = int(h[13]);
+    const year = unlDate(h[11])?.slice(0, 4);
+    if (!sb || sb < 0 || !year || Number(year) < FIRST_YEAR) continue;
+    if (!acts.includes(`${sb}/${year}`)) acts.push(`${sb}/${year}`);
+  }
+  return acts;
+}
+
 /** Every tisk of the Chamber's periods 1–10 with its following tisky, read from tisky.zip's files. Pure. */
 export function readCatalogue(files: Map<string, Uint8Array>): PspCatalogue {
   const table = (name: string) => {
@@ -172,12 +207,7 @@ export function readCatalogue(files: Map<string, Uint8Array>): PspCatalogue {
     const stateId = int(r[2]);
     const state = stateId !== null ? states.get(stateId) : undefined;
     const hist = (histByTisk.get(id) ?? []).sort((a, b) => (int(a[0]) ?? 0) - (int(b[0]) ?? 0));
-    const acts: string[] = [];
-    for (const h of hist) {
-      const sb = int(h[13]);
-      const year = (unlDate(h[11]) ?? unlDate(h[2]))?.slice(0, 4);
-      if (sb && year && !acts.includes(`${sb}/${year}`)) acts.push(`${sb}/${year}`);
-    }
+    const acts = publishedActs(hist);
     const own = partsByTisk.get(id) ?? [];
     const title = str(r[10]) ?? str(r[15]) ?? `Sněmovní tisk ${number}`;
     tisky.push({

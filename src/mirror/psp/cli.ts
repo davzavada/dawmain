@@ -3,13 +3,20 @@ import { mirrorPool, poolDb } from "../db/client";
 import { newPacer } from "../crawl/workers";
 import { createFetcher } from "../guidance/fetch";
 import { pspStatus } from "./store";
-import { syncPsp } from "./sync";
+import { recomputeActs, syncPsp } from "./sync";
 
 /**
  * `mirror psp …` (scripts/mirror.ts):
  *
  *   psp sync [--limit N] [--minutes N] [--only 10/50,4/1110] [--dir DIR] [--offline-catalogue] [--cache DIR] [--accept-gone]
  *   psp status
+ *   psp acts [--dir DIR] [--dry-run]
+ *
+ * acts reads the Sbírka numbers of the stored tisky anew from the tisky.zip
+ * already in --dir and rewrites those that differ (--dry-run only lists
+ * them): no request to psp.cz, nothing else of a tisk written. Sync does the
+ * same on every run; this is the way to do it at once after the reading of
+ * the open data changed.
  *
  * --limit caps the tisky whose pages and files are fetched in one run (the
  * first load goes in steps: ~11 400 tisky, about ten requests each);
@@ -31,6 +38,11 @@ function option(args: string[], name: string): string | undefined {
   return value;
 }
 
+/** Where tisky.zip is kept between runs unless --dir says otherwise. */
+function dataDir(): string {
+  return path.join(process.env.MIRROR_DATA_DIR ?? "/srv/mirror-data", "psp");
+}
+
 function log(line: string): void {
   console.log(`${new Date().toISOString().slice(11, 19)} ${line}`);
 }
@@ -43,6 +55,15 @@ export async function runPsp(args: string[]): Promise<number> {
       `psp: tisků ${s.tisky} (staženo ${s.crawled}, čeká ${s.due}), stránek ${s.pages}, dokumentů ${s.docs} (nečitelných ${s.unreadable})` +
         (s.lastRun ? `, poslední běh ${s.lastRun.startedAt.slice(0, 16)}${s.lastRun.complete ? ` (staženo ${s.lastRun.crawled})` : ""}${s.lastRun.error ? `, chyba: ${s.lastRun.error}` : ""}` : ", zatím žádný běh"),
     );
+    return 0;
+  }
+  if (command === "acts") {
+    const dryRun = rest.includes("--dry-run");
+    const changes = await recomputeActs(poolDb(mirrorPool(dryRun ? "reader" : "writer")), { dir: option(rest, "--dir") ?? dataDir(), dryRun, log });
+    const show = (acts: string[]) => (acts.length ? acts.map((a) => `${a} Sb.`).join(", ") : "bez čísla");
+    for (const c of changes.slice(0, 20)) log(`psp: tisk ${c.number} (${c.period}. období): ${show(c.before)} → ${show(c.after)}`);
+    if (changes.length > 20) log(`psp: … a dalších ${changes.length - 20}`);
+    log(`psp: čísla Sbírky ${dryRun ? "by se přepsala" : "přepsána"} u ${changes.length} tisků`);
     return 0;
   }
   if (command === "sync") {
@@ -68,7 +89,7 @@ export async function runPsp(args: string[]): Promise<number> {
     process.once("SIGTERM", () => (stop = true));
     process.once("SIGINT", () => (stop = true));
     const counts = await syncPsp(poolDb(mirrorPool("writer")), {
-      dir: option(rest, "--dir") ?? path.join(process.env.MIRROR_DATA_DIR ?? "/srv/mirror-data", "psp"),
+      dir: option(rest, "--dir") ?? dataDir(),
       fetch: createFetcher({ label: "psp.cz (zrcadlo)", pacer, cacheDir: option(rest, "--cache") ?? null }),
       offlineCatalogue: rest.includes("--offline-catalogue"),
       limit,
@@ -80,6 +101,6 @@ export async function runPsp(args: string[]): Promise<number> {
     log(`psp: hotovo — tisků ${counts.tisky}, staženo ${counts.crawled}, stránek ${counts.pages}, dokumentů ${counts.docs}`);
     return 0;
   }
-  console.error("usage: mirror psp sync [--limit N] [--minutes N] [--only 10/50] [--dir DIR] [--offline-catalogue] [--cache DIR] [--accept-gone] | psp status");
+  console.error("usage: mirror psp sync [--limit N] [--minutes N] [--only 10/50] [--dir DIR] [--offline-catalogue] [--cache DIR] [--accept-gone] | psp status | psp acts [--dir DIR] [--dry-run]");
   return 2;
 }

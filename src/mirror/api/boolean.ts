@@ -78,6 +78,7 @@ type Token =
   | { t: "prefix"; text: string };
 
 const QUOTES = /["„“”‟«»]/;
+const QUOTES_ALL = /["„“”‟«»]/g;
 
 function tokenize(query: string): Token[] {
   const tokens: Token[] = [];
@@ -131,6 +132,29 @@ function tokenize(query: string): Token[] {
 export function hasOperators(query: string): boolean {
   const bare = query.replace(/["„“”‟«»][^"„“”‟«»]*["„“”‟«»]/g, " ");
   return /[()*?]/.test(bare) || bare.split(/\s+/).some((word) => OPERATOR_WORDS.has(word));
+}
+
+/**
+ * A query WITHOUT operators that puts words in quotation marks, as a tree:
+ * every closed pair a phrase, the bare words around them "every word", all of
+ * it ANDed. null when no closed pair holds a word. The plain search used to
+ * hand such a query to the index as it stood, whose tokenizer drops the marks
+ * — the phrase came back as its words anywhere in the text (12/2026, NS:
+ * "pravidlo podnikatelského úsudku" 102 decisions, 5 with the phrase). A mark
+ * without its pair is not a phrase: the words after it stay plain words, as
+ * buildTsQuery (the excerpt's side) reads them. Pure.
+ */
+export function quotedQuery(query: string): Node | null {
+  const segments = query.split(QUOTES_ALL);
+  // An opening mark that is never closed: its text joins the bare words before it.
+  if (segments.length % 2 === 0) segments.push(segments.splice(-2, 2).join(" "));
+  const nodes: Node[] = [];
+  segments.forEach((segment, i) => {
+    const text = segment.replace(/\s+/g, " ").trim();
+    if (text) nodes.push(i % 2 === 1 ? { kind: "phrase", text } : { kind: "words", text });
+  });
+  if (!nodes.some((node) => node.kind === "phrase")) return null;
+  return nodes.length === 1 ? nodes[0] : { kind: "and", nodes };
 }
 
 /** The query as a tree; throws BooleanSyntaxError with what is wrong, in the reader's terms. Pure. */

@@ -6,7 +6,7 @@ import type { Queryable } from "../db/client";
 import type { JudgeRole } from "../judges";
 import type { OutcomeCode } from "../outcome";
 import type { Structure } from "../structure";
-import { BooleanSyntaxError, booleanSql, hasOperators, parseBoolean, positiveText } from "./boolean";
+import { BooleanSyntaxError, booleanSql, hasOperators, parseBoolean, positiveText, quotedQuery, type Node } from "./boolean";
 import { citedCount } from "./citations";
 import { basePredicates, hasMeta, metaPredicates, resolveMetaIds, type MetaFilters } from "./filters";
 import { MIRROR_SOURCES, type DecisionType, type MirrorSource } from "../types";
@@ -193,6 +193,11 @@ export interface SearchResult {
   identKeys: string[];
   /** How many decisions pass the filters — given where it is counted (a listing without words). */
   total?: number;
+  /**
+   * The query put words in quotation marks and they were required as a phrase, beside its other words;
+   * a search that found nothing was NOT asked again with "any word" (`channel` is never "or" with it).
+   */
+  phrase?: true;
 }
 
 /** The forms asked for: `types`, with the single `type` among them; undefined = any. */
@@ -407,12 +412,20 @@ function bm25Where(input: SearchInput, all: boolean, params: unknown[], match?: 
   return where.join(" AND ");
 }
 
+/** The body predicate of a quoted query (./boolean.ts quotedQuery) for bm25Where's `match`; undefined without one. */
+function quotedMatch(quoted: Node | null | undefined): ((params: unknown[]) => string) | undefined {
+  if (!quoted) return undefined;
+  const tree = quoted;
+  return (params) => booleanSql(tree, "t.body", params);
+}
+
 /** The BM25-first decisions for the words (every word, else any), the chunk channels' `within`. */
-async function bm25Candidates(db: Queryable, input: SearchInput, text: string, limit: number): Promise<number[]> {
-  for (const all of [true, false]) {
+async function bm25Candidates(db: Queryable, input: SearchInput, text: string, limit: number, quoted?: Node | null): Promise<number[]> {
+  // A quoted phrase is required as one: its candidates are not widened to "any word".
+  for (const all of quoted ? [true] : [true, false]) {
     const params: unknown[] = [text];
     const { rows } = await db.query<{ id: string }>(
-      `SELECT t.decision_id::text AS id FROM mirror.decision_text t WHERE ${bm25Where(input, all, params)}
+      `SELECT t.decision_id::text AS id FROM mirror.decision_text t WHERE ${bm25Where(input, all, params, quotedMatch(quoted))}
        ORDER BY pdb.score(t.decision_id) DESC LIMIT ${limit}`,
       params,
     );
@@ -505,11 +518,34 @@ async function runBm25(
   return rows;
 }
 
+/** The leaves of a quoted query (./boolean.ts quotedQuery): each phrase whole, the bare words between them. */
+function quotedLeaves(tree: Node): Array<{ phrase: boolean; text: string }> {
+  return (tree.kind === "and" ? tree.nodes : [tree]).flatMap((node) =>
+    node.kind === "phrase" || node.kind === "words" ? [{ phrase: node.kind === "phrase", text: node.text }] : [],
+  );
+}
+
+/**
+ * The quoted query of the words left once the identifiers are taken out (they are searched as keys) — null
+ * when that changed a phrase. "náhrada škody podle § 2910 občanského zákoníku" in quotation marks would be
+ * asked as "náhrada škody podle občanského zákoníku", words that stand side by side in no decision: the
+ * answer was empty and said no decision holds the phrase. Such a query keeps the ordinary reading (the § as
+ * a key, the words every one, then any). A phrase beside an identifier, or one that is an identifier and
+ * nothing else, is not touched by this.
+ */
+function quotedOf(query: string): Node | null {
+  const tree = quotedQuery(stripIdentifiers(query));
+  const asWritten = tree ? quotedQuery(query) : null;
+  if (!tree || !asWritten) return null;
+  const written = new Set(quotedLeaves(asWritten).filter((leaf) => leaf.phrase).map((leaf) => leaf.text));
+  return quotedLeaves(tree).every((leaf) => !leaf.phrase || written.has(leaf.text)) ? tree : null;
+}
+
 /**
  * Words in the výroky only: BM25 over decision_verdict (filters in the index as on decision_text), or
  * without its index every výrok scanned for all the words. The excerpt is the výrok itself.
  */
-async function runVerdict(db: Queryable, input: SearchInput, text: string, all: boolean): Promise<ChunkRow[]> {
+async function runVerdict(db: Queryable, input: SearchInput, text: string, all: boolean, quoted?: Node | null): Promise<ChunkRow[]> {
   const limit = Math.min(Math.max(1, Math.floor(input.limit ?? 20)), MAX_LIMIT);
   const params: unknown[] = [text, limit];
   const newest = input.sort === "newest";
@@ -520,12 +556,14 @@ async function runVerdict(db: Queryable, input: SearchInput, text: string, all: 
   ].filter(Boolean);
   let top: string;
   if (input.verdictBm25) {
-    const where = bm25Where(input, all, params).replace(/\bt\./g, "v.");
+    const where = bm25Where(input, all, params, quotedMatch(quoted)).replace(/\bt\./g, "v.");
     top = `SELECT v.decision_id, pdb.score(v.decision_id) AS score FROM mirror.decision_verdict v WHERE ${where}
            ORDER BY ${newest ? "v.decided_on DESC NULLS LAST" : "pdb.score(v.decision_id) DESC"}
            LIMIT ${courts.length ? BM25_CANDIDATES : newest ? "$2" : RERANK_CANDIDATES}`;
   } else {
-    const words = text.split(/\s+/).filter((w) => w.length > 1).slice(0, 8);
+    // Without the index a quoted phrase is looked for as written (no stems here either), its marks left out.
+    const bare = (words: string): string[] => words.split(/\s+/).filter((w) => w.length > 1);
+    const words = (quoted ? quotedLeaves(quoted).flatMap((leaf) => (leaf.phrase ? [leaf.text] : bare(leaf.text))) : bare(text)).slice(0, 8);
     const like = `v.body ILIKE ${all ? "ALL" : "ANY"}($${params.push(words.map((w) => `%${w.replace(/[%_\\]/g, "\\$&")}%`))}::text[])`;
     const filters = [
       "$1::text IS NOT NULL",
@@ -673,27 +711,45 @@ export async function searchDecisions(db: Queryable, input: SearchInput): Promis
   if (!p.tsAnd && keys.length === 0) return { hits: [], channel: null, terms: [], identKeys: [] };
   const scope = await scopeOf(db, input);
   if (scope?.ids?.length === 0) return { hits: [], channel: "and", terms: p.terms, identKeys: keys };
+  // Words in quotation marks are a phrase (./boolean.ts quotedQuery) on every path below: the index is asked
+  // for the phrase and the bare words beside it, and a search that finds nothing stays empty — "any word"
+  // would answer a question nobody put. match "phrase" makes the whole query one; "any" is the caller's own
+  // choice of the loose reading, where the phrase is one of the alternatives.
+  const quotedTree = query && input.match !== "phrase" ? quotedOf(query) : null;
+  const quoted = input.match === "any" ? null : quotedTree;
+  const said = quoted ? ({ phrase: true } as const) : {};
   if (input.in === "vyrok") {
     if (keys.length) throw new UnsupportedSearch("in=vyrok takes words only, not a sp. zn., § or ECLI");
     const words = input.q ? input.q.trim() : "";
-    let rows = await runVerdict(db, input, words, true);
+    let rows = await runVerdict(db, input, words, true, quoted);
     let channel: SearchResult["channel"] = "and";
-    if (rows.length === 0) {
+    if (rows.length === 0 && !quoted) {
       channel = "or";
       rows = await runVerdict(db, input, words, false);
     }
-    return { hits: rows.map((r) => toHit(r, p.terms, [])), channel, terms: p.terms, identKeys: [] };
+    return { hits: rows.map((r) => toHit(r, p.terms, [])), channel, terms: p.terms, identKeys: [], ...said };
   }
   // BM25 for words alone (the court-name filter on its first candidates); identifiers (sp. zn., §, the case filter) keep the chunk channels.
   const words = input.q ? stripIdentifiers(input.q).trim() : "";
   if (input.bm25 && p.tsAnd && words && keys.length === 0) {
     // match "phrase": the words side by side in this order; "any": any of them, said as asked for (not as a fallback).
-    const phrase = input.match === "phrase" ? (params: unknown[]) => `t.body ### $${params.push(words.replace(/["„“”‟«»]/g, " ").trim())}::text` : undefined;
+    const phrase =
+      input.match === "phrase"
+        ? (params: unknown[]) => `t.body ### $${params.push(words.replace(/["„“”‟«»]/g, " ").trim())}::text`
+        : quotedMatch(quoted);
+    // "any" with a quoted phrase: the phrase or any of the other words — the phrase still read as one.
+    const anyOf =
+      input.match === "any" && quotedTree
+        ? (params: unknown[]) =>
+            `(${quotedLeaves(quotedTree)
+              .map((leaf) => `t.body ${leaf.phrase ? "###" : "|||"} $${params.push(leaf.text)}::text`)
+              .join(" OR ")})`
+        : undefined;
     let rows = input.match === "any" ? [] : await runBm25(db, input, words, true, p.tsAnd, phrase, scope, p.tsOr);
     let channel: SearchResult["channel"] = "and";
     if (rows.length === 0 && !phrase) {
       channel = input.match === "any" ? "and" : "or";
-      rows = await runBm25(db, input, words, false, p.tsOr ?? p.tsAnd, undefined, scope);
+      rows = await runBm25(db, input, words, false, p.tsOr ?? p.tsAnd, anyOf, scope);
     }
     // The court code is checked on BM25's first candidates only: a small court under a common phrase
     // gets fewer hits than it has. Such a court is searched whole instead, chunk by chunk.
@@ -710,19 +766,20 @@ export async function searchDecisions(db: Queryable, input: SearchInput): Promis
         }
       }
     }
-    return { hits: rows.map((r) => toHit(r, p.terms, [])), channel, terms: p.terms, identKeys: [] };
+    return { hits: rows.map((r) => toHit(r, p.terms, [])), channel, terms: p.terms, identKeys: [], ...said };
   }
   // Words with an identifier: the words' chunks only within BM25's first decisions.
-  const within = input.bm25 && p.tsAnd && words ? await bm25Candidates(db, input, words, WITHIN_CANDIDATES) : undefined;
+  const within = input.bm25 && p.tsAnd && words ? await bm25Candidates(db, input, words, WITHIN_CANDIDATES, quoted) : undefined;
   // The case filter alone is not a search query; with nothing else, it lists that case's decisions.
   const rankKeys = p.tsAnd || p.keys.length ? p.keys : p.caseKeys;
   let channel: SearchResult["channel"] = p.tsAnd ? "and" : "ident";
   let rows = await runChannel(db, input, p.tsAnd, rankKeys, p.caseKeys, within, scope);
-  if (rows.length === 0 && p.tsOr) {
+  // The chunk channels read the phrase from the tsquery (words side by side); its "any word" form is not asked.
+  if (rows.length === 0 && p.tsOr && !quoted) {
     channel = "or";
     rows = await runChannel(db, input, p.tsOr, rankKeys, p.caseKeys, within, scope);
   }
-  return { hits: rows.map((r) => toHit(r, p.terms, keys)), channel, terms: p.terms, identKeys: keys };
+  return { hits: rows.map((r) => toHit(r, p.terms, keys)), channel, terms: p.terms, identKeys: keys, ...said };
 }
 
 // ---------- one decision ----------

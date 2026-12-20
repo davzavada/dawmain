@@ -11,10 +11,10 @@ Limity polí podle https://claude.com/docs/connectors/building/submission.
 ## Listing
 
 - **Server name** (≤ 100): Dawmain
-- **One-liner** (≤ 200): Czech and EU legal research: live search in official legislation, case law, legislative history and doctrine, with a public source link for every hit.
+- **One-liner** (≤ 200): Czech and EU legal research: search in official legislation, case law, legislative history and doctrine, with a public source link for every hit.
 - **Description** (≤ 2 000):
 
-  Dawmain connects Claude to the official Czech and EU legal databases and answers from them live, so every statute, decision and record Claude relies on comes with a public URL to cite.
+  Dawmain connects Claude to the official Czech and EU legal databases, so every statute, decision and record Claude relies on comes with a public URL to cite. Czech legislation, the case law of the Czech courts, parliamentary prints and the authorities' guidance are served from Dawmain's own copy of the official databases, refreshed daily (guidance weekly); EU law, infoSoud, Slovak law and the doctrine catalogue are read live.
 
   Sources:
   - Czech legislation (e-Sbírka): acts and the text of any § in the version in force on a given date.

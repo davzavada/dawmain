@@ -5,11 +5,13 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { Readable } from "node:stream";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { esbirkaDetail, esbirkaFragments, esbirkaHistory, esbirkaQuery, rankCandidates, searchEsbirka } from "@/src/mirror/api/esbirka";
+import { buildTsQuery } from "@/src/files/text/analyze";
+import { esbirkaDetail, esbirkaFragments, esbirkaHistory, esbirkaQuery, namedInQuery, rankCandidates, searchEsbirka } from "@/src/mirror/api/esbirka";
 import { createMirrorApi } from "@/src/mirror/api/server";
 import type { Db } from "@/src/mirror/db/client";
 import { lineValue, readDumpItems } from "@/src/mirror/esbirka/dump";
 import { pickVersion, versionRow, versionType } from "@/src/mirror/esbirka/model";
+import { fragmentTsv, reindexActs } from "@/src/mirror/esbirka/search-index";
 import { esbirkaStatus } from "@/src/mirror/esbirka/store";
 import { syncEsbirka } from "@/src/mirror/esbirka/sync";
 import { mirrorPathOf, parseActDetail, parseFragments, parseHistory, parseSearch, withEsbirkaRoute } from "@/src/sources/esbirka";
@@ -344,5 +346,122 @@ describe("the esbirka_* tools over the mirror", () => {
     expect(route.fallbacks[0].reason).toContain("sb/2025/286");
     // Without a key the API is not there either: the tool says so.
     expect(result.isError).toBe(true);
+  });
+});
+
+/**
+ * The search fixes of the pre-launch audit (12/2026), on acts made for them:
+ * a phrase that the wording in force has lost, an act the query names inside
+ * a longer query, an amending act and an act of the Úřední list that the
+ * case law "cites" more than the acts looked for.
+ */
+describe("esbirka search after the audit of 12/2026", () => {
+  const IDS = ["sb/2024/901", "sb/2024/902", "sb/2024/903", "ul1/2024/904"];
+  let nextFragment = 9_900_100;
+
+  async function seedAct(id: string, title: string, versions: Array<{ id: number; key: string; to: string | null; texts: string[] }>): Promise<void> {
+    const [collection, year, number] = id.split("/");
+    await db.query(`INSERT INTO mirror.esb_act (id, collection, year, number, citation, title) VALUES ($1, $2, $3, $4, $5, $6)`, [id, collection, Number(year), number, `${number}/${year}`, title]);
+    for (const version of versions) {
+      await db.query(
+        `INSERT INTO mirror.esb_version (id, act_id, key, effective_from, effective_to, nodes, loaded_as) VALUES ($1, $2, $3::text, $3::date, $4::date, $5, 'test')`,
+        [version.id, id, version.key, version.to, version.texts.length],
+      );
+      for (const [i, text] of version.texts.entries()) {
+        const fragment = nextFragment++;
+        await db.query(`INSERT INTO mirror.esb_fragment (id, act_id, kind, xhtml, tsv) VALUES ($1, $2, 'Odstavec_Dc', $3, $4::tsvector)`, [fragment, id, text, fragmentTsv(text)]);
+        await db.query(
+          `INSERT INTO mirror.esb_node (version_id, ord, fragment_id, path, cite, depth) VALUES ($1, decode(lpad(to_hex($2::int), 8, '0'), 'hex'), $3, $4, '§ 1', 1)`,
+          [version.id, i, fragment, `dokument/norma/par_1/odst_${i + 1}`],
+        );
+      }
+    }
+  }
+
+  beforeAll(async () => {
+    // The phrase stood in the wording of 2024 and is gone from the one in force.
+    await seedAct("sb/2024/901", "Zákon o zkušebních lhůtách", [
+      { id: 9_900_001, key: "2024-01-01", to: "2025-12-31", texts: ["Zkušební doba trvá tři měsíce."] },
+      { id: 9_900_002, key: "2026-01-01", to: null, texts: ["Lhůta trvá čtyři měsíce."] },
+    ]);
+    await seedAct("sb/2024/902", "Zákon o zkušební době", [{ id: 9_900_003, key: "2025-01-01", to: null, texts: ["Zkušební doba trvá šest měsíců.", "Zkušební doba se neprodlužuje."] }]);
+    await seedAct("sb/2024/903", "Zákon, kterým se mění zákon o zkušební době a další zákony", [{ id: 9_900_004, key: "2025-01-01", to: null, texts: ["V § 1 se slova „zkušební doba trvá“ zrušují."] }]);
+    await seedAct("ul1/2024/904", "Nařízení o zkušební době", [{ id: 9_900_005, key: "2025-01-01", to: null, texts: ["Zkušební doba trvá rok."] }]);
+    await reindexActs(db, IDS);
+  });
+
+  afterAll(async () => {
+    await db.query(`DELETE FROM mirror.esb_act WHERE id = ANY($1::text[])`, [IDS]);
+    await db.query(`DELETE FROM mirror.esb_fragment WHERE act_id = ANY($1::text[])`, [IDS]);
+  });
+
+  it("a phrase is taken from the index over the fragments, and the page's versions in one join", async () => {
+    const asked: string[] = [];
+    const spy = { query: (text: string, params?: unknown[]) => (asked.push(text), (db.query as (text: string, params?: unknown[]) => unknown)(text, params)) } as unknown as Db;
+    const found = parseSearch(await searchEsbirka(spy, { q: "zkušební doba trvá", match: "phrase", limit: 10, offset: 0 }, undefined, TODAY));
+    const urls = found.items.map((i) => i.staleUrl);
+    // The wording in force when it has the phrase; else the newest wording that has it.
+    expect(urls).toContain("/sb/2024/902/2025-01-01");
+    expect(urls).toContain("/sb/2024/901/2024-01-01");
+    expect(found.total).toBe(4);
+    // The acts come from the fragments' index (materialised), never from a sub-select through each act's fragments —
+    // that one read every fragment of every act with the words (17 s in production, the search has 12).
+    expect(asked[0]).toContain("MATERIALIZED");
+    expect(asked.join("\n")).not.toMatch(/IN \(SELECT f\.act_id/);
+    // One question for the acts, one for the page's versions, one join for the wordings in force, one for the others:
+    // not a question (and a walk through every version's nodes) per act.
+    expect(asked.length).toBeLessThanOrEqual(4);
+    expect(asked.filter((text) => text.includes("esb_fragment"))).toHaveLength(1);
+  });
+
+  it("an act whose name stands inside a longer query is the one named", async () => {
+    // Counts that used to decide alone: the amending act and the other code "cited" most.
+    const cited = new Map([["zak:903/2024", 5_000_000], ["zak:901/2024", 1_000_000]]);
+    const found = parseSearch(await searchEsbirka(db, { q: "zkušební doba trvá", match: "all_words", limit: 10, offset: 0 }, cited, TODAY));
+    // (The fixture's vyhláška 503/2020 has the words too; only the acts made for this are compared.)
+    expect(found.items.map((i) => i.staleUrl).filter((url) => IDS.some((id) => url.startsWith(`/${id}/`)))).toEqual([
+      "/sb/2024/902/2025-01-01", // named: "o zkušební době" stands in the query
+      "/sb/2024/901/2026-01-01", // a name of its own, the Sbírka
+      "/sb/2024/903/2025-01-01", // an amending act, however cited
+      "/ul1/2024/904/2025-01-01", // the Úřední list last
+    ]);
+  });
+
+  it("names an act by a name wholly in the query — whole stems, never a name of other words", () => {
+    const terms = (q: string) => buildTsQuery(q).terms;
+    expect(namedInQuery(["zákoník práce"], terms("zákoník práce výpovědní doba"))).toBe(true);
+    expect(namedInQuery(["o zpracování osobních údajů"], terms("souhlas dítěte se zpracováním osobních údajů"))).toBe(true);
+    expect(namedInQuery(["občanský zákoník", "OZ"], terms("zákoník práce výpovědní doba"))).toBe(false);
+    // „právo“ is not „pravidla“: a stem is compared whole, not as the prefix the search itself uses.
+    expect(namedInQuery(["pravidla"], terms("předkupní právo spoluvlastníků"))).toBe(false);
+    // A name of stopwords alone names nothing.
+    expect(namedInQuery(["o", ""], terms("o zkušební době"))).toBe(false);
+  });
+
+  it("ranks: named, in force, the Sbírka, a name of its own, then the citations", () => {
+    const c = (id: string, title: string, over: Partial<Parameters<typeof rankCandidates>[0][number]> = {}) => ({
+      id,
+      citation: id,
+      title,
+      year: Number(id.split("/")[1]),
+      number: id.split("/")[2],
+      named: false,
+      inForce: true,
+      repealed: false,
+      announcedOnly: false,
+      ...over,
+    });
+    const ranked = rankCandidates(
+      [
+        c("ul1/2016/679", "Nařízení Evropského parlamentu a Rady (EU) 2016/679"),
+        c("sb/2023/281", "Zákon, kterým se mění zákon č. 262/2006 Sb., zákoník práce"),
+        c("sb/2016/257", "Zákon o spotřebitelském úvěru"),
+        c("sb/1965/65", "Zákoník práce", { inForce: false, repealed: true }),
+        c("sb/2012/89", "Zákon občanský zákoník"),
+        c("sb/2006/262", "Zákon zákoník práce", { named: true }),
+      ],
+      new Map([["zak:257/2016", 89_071], ["zak:89/2012", 300_000], ["zak:262/2006", 8_633], ["zak:281/2023", 999_999], ["zak:65/1965", 999_999]]),
+    );
+    expect(ranked.map((r) => r.id)).toEqual(["sb/2006/262", "sb/2012/89", "sb/2016/257", "sb/2023/281", "ul1/2016/679", "sb/1965/65"]);
   });
 });

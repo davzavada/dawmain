@@ -1,5 +1,5 @@
 import { getEsbirkaApiBase, getEsbirkaApiKey } from "@/src/mcp/config";
-import { getMirrorEsbirka, mirrorConfigured } from "./mirror";
+import { MirrorRefusal, getMirrorEsbirka, mirrorConfigured } from "./mirror";
 import { SourceError } from "./shared/errors";
 import { fetchUpstream } from "./shared/http";
 import { htmlToText } from "./shared/html";
@@ -128,6 +128,21 @@ function requestedOf(request: EsbirkaRequest): string {
   return m ? decodeURIComponent(m[1]).replace(/^\//, "") : request.path;
 }
 
+/**
+ * Why the copy did not answer, for the note the answer carries. The mirror
+ * client words its refusals for the courts ("The case-law mirror ran out of
+ * time on this query") — over a search of legislation that reads as if case
+ * law had been asked (audit 12/2026), so a refusal is worded here. Pure.
+ */
+export function mirrorFailureNote(error: unknown, requested: string): string {
+  if (error instanceof MirrorRefusal) {
+    return error.status === 504
+      ? `the Dawmain database ran out of time on ${requested}`
+      : `the Dawmain database failed on ${requested} (${error.reason})`;
+  }
+  return `the Dawmain database failed (${error instanceof Error ? error.message : String(error)})`;
+}
+
 /** The copy's answer, or undefined when the API must be asked (the reason noted). */
 async function fromMirror(request: EsbirkaRequest): Promise<unknown | undefined> {
   if (!mirrorConfigured()) return undefined;
@@ -138,7 +153,7 @@ async function fromMirror(request: EsbirkaRequest): Promise<unknown | undefined>
     if (json !== null) return json;
     noteMirrorFallback(`the Dawmain database does not hold ${requestedOf(request)}`, "missing");
   } catch (error) {
-    noteMirrorFallback(`the Dawmain database failed (${error instanceof Error ? error.message : String(error)})`, "outage");
+    noteMirrorFallback(mirrorFailureNote(error, requestedOf(request)), "outage");
   }
   return undefined;
 }
@@ -796,6 +811,14 @@ export interface ActVersion {
   to?: string;
   /** AKTUALNI, MINULE, BUDOUCI, VYHLASENE… */
   type?: string;
+  /**
+   * The day the ACT took effect (datumUcinnostiOd) — not the version's `from`:
+   * the as-announced version and the versions before effectiveness start on
+   * the day of promulgation (89/2012 Sb.: from 2012-03-22, effective 2014-01-01).
+   */
+  actEffectiveFrom?: string;
+  /** The day the act was promulgated (datumCasVyhlaseni). The as-announced version's `from` is that day for all but a few acts (246/2024 Sb.: from 2024-08-01, promulgated 2024-08-16). */
+  announced?: string;
   /** The act was repealed on this day (by `repealedBy`, "89/2012 Sb.") — whatever version is read. */
   repealed?: string;
   repealedBy?: string;
@@ -825,6 +848,8 @@ export async function resolveVersion(
     ...(detail.datumUcinnostiZneniOd ? { from: detail.datumUcinnostiZneniOd } : {}),
     ...(detail.datumUcinnostiZneniDo ? { to: detail.datumUcinnostiZneniDo } : {}),
     ...(detail.typZneni ? { type: detail.typZneni } : {}),
+    ...(detail.datumUcinnostiOd && /^\d{4}-\d{2}-\d{2}/.test(detail.datumUcinnostiOd) ? { actEffectiveFrom: detail.datumUcinnostiOd.slice(0, 10) } : {}),
+    ...(detail.datumCasVyhlaseni && /^\d{4}-\d{2}-\d{2}/.test(detail.datumCasVyhlaseni) ? { announced: detail.datumCasVyhlaseni.slice(0, 10) } : {}),
     ...(detail.datumZruseni ? { repealed: detail.datumZruseni } : {}),
     ...(detail.rusiciDokument ? { repealedBy: detail.rusiciDokument } : {}),
   };
@@ -1392,26 +1417,61 @@ export function letteredAfter(fragments: EsbirkaFragment[], after: number, num: 
 const FOOTNOTE_PAGES_MAX = 3;
 
 /**
+ * The footnotes `wanted`, in that order, from those found under each number
+ * (in the act's order). An act can carry two footnotes under one number —
+ * 361/2000 Sb. has "34a" twice, to § 3 of 365/2000 Sb. and to § 37 of
+ * 56/2001 Sb., and twelve of the twenty main codes have such a pair — and
+ * the reference in the provision ("<sup>34a</sup>)") does not say which is
+ * meant. The first one alone was the wrong one for § 125c (audit 12/2026),
+ * so all of them are given, with a line that says so. Pure.
+ */
+export function footnoteLines(wanted: string[], found: Map<string, string[]>): string[] {
+  const out: string[] = [];
+  for (const label of wanted) {
+    const texts = [...new Set(found.get(label) ?? [])];
+    if (texts.length > 1) {
+      out.push(`(This act has ${texts.length} footnotes numbered ${label}. The reference in the text does not say which of them a provision means: all ${texts.length} follow, none is to be taken alone.)`);
+    }
+    out.push(...texts);
+  }
+  return out;
+}
+
+/**
  * The text of the footnotes `wanted`, in that order. Footnotes are the act's
  * last fragments (type PPC, "pozn. 98 zákona č. …"), so the last fragment
  * pages are read backwards until every wanted one is found or a page holds
  * none. A footnote is not law, but it names the act a provision refers to
  * ("podle zvláštního právního předpisu 5)") and the directive it transposes.
+ * Every footnote of a wanted number is kept (footnoteLines).
  */
 async function getFootnotes(staleUrl: string, wanted: string[], totalPages: number): Promise<string[]> {
-  const found = new Map<string, string>();
-  for (let u = totalPages - 1, read = 0; u >= 0 && read < FOOTNOTE_PAGES_MAX && found.size < wanted.length; u--, read++) {
+  const found = new Map<string, string[]>();
+  // Footnotes of one number need not stand next to each other (618/2006 Sb. numbers the notes of each of its ten
+  // annexes from 1), so having one of each wanted number is not the end: while the page just read opens with a
+  // footnote, the block of footnotes started on the page before, and that page can hold another of the number.
+  let blockBefore = false;
+  for (let u = totalPages - 1, read = 0; u >= 0 && read < FOOTNOTE_PAGES_MAX && (found.size < wanted.length || blockBefore); u--, read++) {
     const page = await getFragmentsPage(staleUrl, u);
+    const here = new Map<string, string[]>();
     let any = false;
     for (const fragment of page.fragments) {
       if (fragment.kodTypuFragmentu !== FOOTNOTE_KIND) continue;
       any = true;
-      const label = /^pozn\.\s*([0-9]{1,4}[a-z]{0,2})/iu.exec(fragment.zkracenaCitace ?? "")?.[1]?.toLowerCase();
-      if (label && wanted.includes(label) && !found.has(label)) found.set(label, fragment.text);
+      const label = footnoteLabel(fragment);
+      if (label && wanted.includes(label)) here.set(label, [...(here.get(label) ?? []), fragment.text]);
     }
     if (!any) break;
+    // The pages are read backwards: what this one holds stands before what was found already.
+    for (const [label, texts] of here) found.set(label, [...texts, ...(found.get(label) ?? [])]);
+    blockBefore = page.fragments[0]?.kodTypuFragmentu === FOOTNOTE_KIND;
   }
-  return wanted.filter((label) => found.has(label)).map((label) => found.get(label)!);
+  return footnoteLines(wanted, found);
+}
+
+/** "pozn. 34a zákona č. …" → "34a": the number a footnote goes by. */
+function footnoteLabel(fragment: EsbirkaFragment): string | undefined {
+  return /^pozn\.\s*([0-9]{1,4}[a-z]{0,2})/iu.exec(fragment.zkracenaCitace ?? "")?.[1]?.toLowerCase();
 }
 
 export interface SectionResult {

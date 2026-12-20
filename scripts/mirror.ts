@@ -40,6 +40,8 @@
  *                                                   sněmovní tisky (src/mirror/psp): the open data, then the pages and files
  *                                                   of tisky new or changed (NODE_OPTIONS=--conditions=react-server)
  *   npx tsx scripts/mirror.ts psp status
+ *   npx tsx scripts/mirror.ts psp acts [--dry-run]  the tisky's Sbírka numbers read anew from the stored tisky.zip (no network);
+ *                                                   --dry-run lists what would change
  *   npx tsx scripts/mirror.ts odok sync [--all]     ODok / eKLEP materials of the government (src/mirror/odok): the yearly
  *                                                   open-data files, this year's and the last one's (--all: from 2007)
  *   npx tsx scripts/mirror.ts odok status
@@ -492,7 +494,7 @@ async function main(argv: string[]): Promise<number> {
   } finally {
     await closeMirrorPools();
   }
-  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | judges [--source …] [--limit N] [--pending] | outcomes [--source …] [--limit N] | contested [--source …] [--limit N] | raw --source us|ns|nss|justice [--limit N] | nss-case-numbers | sync [--source …] [--days N] | guidance sync|status | esbirka sync|status|reindex | psp sync|status | odok sync|status | acts import | status | api");
+  console.error("usage: mirror migrate [--dry-run] | backfill --source us|ns|nss|justice [--limit N] [--quarters …|--months …|--days …] | reindex --source … | citations [--source …] | structure [--source …] | judges [--source …] [--limit N] [--pending] | outcomes [--source …] [--limit N] | contested [--source …] [--limit N] | raw --source us|ns|nss|justice [--limit N] | nss-case-numbers | sync [--source …] [--days N] | guidance sync|status | esbirka sync|status|reindex | psp sync|status|acts | odok sync|status | acts import | status | api");
   return 2;
 }
 
