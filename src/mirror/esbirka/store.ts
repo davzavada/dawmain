@@ -229,6 +229,8 @@ export interface EsbirkaStatus {
   nodes: number;
   fragments: number;
   lastRun: { startedAt: string; finishedAt: string | null; complete: boolean; error: string | null; loaded: number } | null;
+  /** When a run last ended whole and without an error. */
+  completeAt: string | null;
 }
 
 export async function esbirkaStatus(db: Queryable): Promise<EsbirkaStatus> {
@@ -243,6 +245,7 @@ export async function esbirkaStatus(db: Queryable): Promise<EsbirkaStatus> {
     `SELECT started_at::text, finished_at::text, complete, error, loaded FROM mirror.esb_run ORDER BY id DESC LIMIT 1`,
   );
   const c = counts.rows[0];
+  const whole = await db.query<{ at: string | null }>("SELECT to_json(max(finished_at)) AS at FROM mirror.esb_run WHERE complete AND error IS NULL");
   const r = run.rows[0];
   return {
     acts: Number(c.acts),
@@ -251,5 +254,6 @@ export async function esbirkaStatus(db: Queryable): Promise<EsbirkaStatus> {
     nodes: Number(c.nodes),
     fragments: Math.max(0, Number(c.fragments)),
     lastRun: r ? { startedAt: r.started_at, finishedAt: r.finished_at, complete: r.complete, error: r.error, loaded: Number(r.loaded) } : null,
+    completeAt: whole.rows[0]?.at ?? null,
   };
 }

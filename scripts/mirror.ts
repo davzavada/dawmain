@@ -69,7 +69,7 @@ import { contestedSource } from "../src/mirror/contested-db";
 import { outcomesSource } from "../src/mirror/outcome-db";
 import { loadActLookup } from "../src/mirror/legal/lookup";
 import type { ActLookup } from "../src/mirror/legal/provisions";
-import { retrySource, syncSource } from "../src/mirror/sync";
+import { MAX_SYNC_DAYS, retrySource, SYNC_DAYS, syncSource } from "../src/mirror/sync";
 import { MIRROR_SOURCES, type MirrorSource } from "../src/mirror/types";
 import { backfillUs, currentQuarter, fillUsRows, newUsPacer, nextQuarter, quarterRange, US_FIRST_QUARTER } from "../src/mirror/crawl/us";
 import { fetchRawMissing } from "../src/mirror/raw";
@@ -195,13 +195,16 @@ async function runSync(args: string[]): Promise<number> {
   if (only && !(MIRROR_SOURCES as readonly string[]).includes(only)) throw new Error(`unknown source ${only}`);
   const daysArg = option(args, "--days");
   const days = daysArg ? Number(daysArg) : undefined;
-  if (days !== undefined && !(Number.isInteger(days) && days >= 1 && days <= 60)) throw new Error("--days must be 1–60");
+  if (days !== undefined && !(Number.isInteger(days) && days >= 1 && days <= MAX_SYNC_DAYS)) throw new Error(`--days must be 1–${MAX_SYNC_DAYS}`);
   const sources = (only ? [only] : SYNCED_SOURCES) as MirrorSource[];
   let worst = 0;
   for (const source of sources) {
     for (const mode of ["sync", "retry"] as const) {
       if (mode === "retry" && args.includes("--no-retry")) continue;
-      const code = await runTracked(source, mode, async (ctx, counts) => {
+      // A window shorter than the nightly one (the NSS midday pass, --days 1) is recorded as a retry:
+      // it must not pass for a whole sync, which the next window and the health check count from.
+      const recorded = days !== undefined && days < SYNC_DAYS[source] ? "retry" : mode;
+      const code = await runTracked(source, recorded, async (ctx, counts) => {
         const { rps, concurrency } = rate(source, ctx.log);
         const crawl = { ...ctx, pacer: newPacer(rps) };
         if (mode === "retry") await retrySource(crawl, source, concurrency, counts);

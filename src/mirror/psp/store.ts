@@ -251,6 +251,8 @@ export interface PspStatus {
   docs: number;
   unreadable: number;
   lastRun: { startedAt: string; finishedAt: string | null; complete: boolean; crawled: number; error: string | null } | null;
+  /** When a run last ended whole and without an error. */
+  completeAt: string | null;
 }
 
 export async function pspStatus(db: Queryable): Promise<PspStatus> {
@@ -266,6 +268,7 @@ export async function pspStatus(db: Queryable): Promise<PspStatus> {
     "SELECT started_at::text, finished_at::text, complete, crawled, error FROM mirror.psp_run ORDER BY id DESC LIMIT 1",
   );
   const c = rows[0];
+  const whole = await db.query<{ at: string | null }>("SELECT to_json(max(finished_at)) AS at FROM mirror.psp_run WHERE complete AND error IS NULL");
   const r = run.rows[0];
   return {
     tisky: Number(c.tisky),
@@ -275,5 +278,6 @@ export async function pspStatus(db: Queryable): Promise<PspStatus> {
     docs: Number(c.docs),
     unreadable: Number(c.unreadable),
     lastRun: r ? { startedAt: r.started_at, finishedAt: r.finished_at, complete: r.complete, crawled: Number(r.crawled), error: r.error } : null,
+    completeAt: whole.rows[0]?.at ?? null,
   };
 }

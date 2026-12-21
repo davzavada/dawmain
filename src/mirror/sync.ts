@@ -1,5 +1,6 @@
 import { searchNs } from "@/src/sources/ns";
 import type { NssHit } from "@/src/sources/nss";
+import type { Queryable } from "./db/client";
 import { readCursor, type RunCounts } from "./db/store";
 import { discoverNss, fetchNssDecision } from "./crawl/nss";
 import { NSS_PARSER_VERSION } from "./map/nss";
@@ -20,6 +21,7 @@ import type { MirrorSource } from "./types";
  * justice 14), every item
  * fetched again (refresh), so a decision the source corrected is rewritten
  * and last_changed_at moves (saveDecision keeps it when nothing changed).
+ * Nights a source missed lengthen the next window (syncWindowDays).
  *
  * retry: fetch_queue rows that are due (next_try_at), rebuilt from what is
  * stored about them (or from the source alone when nothing is), fetched
@@ -27,6 +29,8 @@ import type { MirrorSource } from "./types";
  */
 
 export const SYNC_DAYS: Record<MirrorSource, number> = { us: 7, ns: 7, nss: 7, justice: 14 };
+/** The longest window a sync reads (also what --days accepts); an outage beyond it needs a backfill. */
+export const MAX_SYNC_DAYS = 60;
 /** fetch_queue rows retried per source and run. */
 export const RETRY_BATCH = 500;
 
@@ -34,6 +38,27 @@ export function daysAgo(days: number, now = new Date()): string {
   const d = new Date(now);
   d.setUTCDate(d.getUTCDate() - days);
   return d.toISOString().slice(0, 10);
+}
+
+/**
+ * The window of the nightly sync: SYNC_DAYS, plus a day for every night missed
+ * since the last whole sync — a source that refused us (NALUS answers 403 on
+ * some nights) is caught up however long it lasted, with the same overlap as
+ * ever. Never synced: SYNC_DAYS (the backfill holds the rest). Pure.
+ */
+export function syncWindowDays(source: MirrorSource, lastComplete: Date | null, now: Date): number {
+  const nights = lastComplete ? Math.round((now.getTime() - lastComplete.getTime()) / 86_400_000) : 1;
+  return Math.min(MAX_SYNC_DAYS, SYNC_DAYS[source] + Math.max(0, nights - 1));
+}
+
+/** When the source's last sync that ran to its end without an error started. */
+export async function lastCompleteSync(db: Queryable, source: MirrorSource): Promise<Date | null> {
+  const { rows } = await db.query<{ at: string | Date | null }>(
+    `SELECT max(started_at) AS at FROM mirror.sync_run
+     WHERE source = $1 AND mode = 'sync' AND finished_at IS NOT NULL AND error IS NULL`,
+    [source],
+  );
+  return rows[0]?.at ? new Date(rows[0].at) : null;
 }
 
 function eachDay(from: string, to: string): string[] {
@@ -45,7 +70,7 @@ function eachDay(from: string, to: string): string[] {
 }
 
 export interface SyncOptions {
-  /** Window length in days (default SYNC_DAYS of the source). */
+  /** Window length in days (default: syncWindowDays — SYNC_DAYS and the nights missed). */
   days?: number;
   concurrency: number;
   now?: Date;
@@ -58,7 +83,9 @@ export async function nssBackfillDone(ctx: CrawlContext): Promise<boolean> {
 
 export async function syncSource(ctx: CrawlContext, source: MirrorSource, options: SyncOptions, counts: RunCounts): Promise<void> {
   const now = options.now ?? new Date();
-  const from = daysAgo(options.days ?? SYNC_DAYS[source], now);
+  const days = options.days ?? syncWindowDays(source, await lastCompleteSync(ctx.db, source), now);
+  if (options.days === undefined && days > SYNC_DAYS[source]) ctx.log(`${source}: dotahuji zmeškané dny — okno ${days} dní místo ${SYNC_DAYS[source]}`);
+  const from = daysAgo(days, now);
   const to = now.toISOString().slice(0, 10);
   const concurrency = options.concurrency;
 
