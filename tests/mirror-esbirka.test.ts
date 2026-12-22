@@ -5,6 +5,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { Readable } from "node:stream";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
+import { ACT_ABBREVIATIONS, actAskedFor } from "@/src/files/index/acts";
 import { buildTsQuery } from "@/src/files/text/analyze";
 import { esbirkaDetail, esbirkaFragments, esbirkaHistory, esbirkaQuery, namedInQuery, rankCandidates, searchEsbirka } from "@/src/mirror/api/esbirka";
 import { createMirrorApi } from "@/src/mirror/api/server";
@@ -464,6 +465,47 @@ describe("esbirka search after the audit of 12/2026", () => {
     expect(namedInQuery(["pravidla"], terms("předkupní právo spoluvlastníků"))).toBe(false);
     // A name of stopwords alone names nothing.
     expect(namedInQuery(["o", ""], terms("o zkušební době"))).toBe(false);
+  });
+
+  it("an act's abbreviation finds the act first, and still finds the acts that use the letters", async () => {
+    const ids = ["sb/2012/90", "sb/2001/246", "sb/2022/907"];
+    await seedAct(ids[0], "Zákon o obchodních společnostech a družstvech (zákon o obchodních korporacích)", [{ id: 9_900_011, key: "2014-01-01", to: null, texts: ["Jednatel svolává valnou hromadu."] }]);
+    await seedAct(ids[1], "Vyhláška o požární prevenci", [{ id: 9_900_012, key: "2001-01-01", to: null, texts: ["Zkratka ZOK."] }]);
+    await seedAct(ids[2], "Vyhláška k provedení zákona o obchodních korporacích", [{ id: 9_900_013, key: "2022-01-01", to: null, texts: ["Jednatel podá návrh."] }]);
+    await reindexActs(db, ids);
+    try {
+      // The other acts "cited" more: the abbreviation decides, not the counts.
+      const cited = new Map([["zak:246/2001", 9_000], ["zak:907/2022", 9_000]]);
+      const search = async (q: string, match: "all_words" | "any_word" | "phrase" = "all_words") =>
+        parseSearch(await searchEsbirka(db, { q, match, limit: 10, offset: 0 }, cited, TODAY)).items.map((i) => i.staleUrl.split("/").slice(1, 4).join("/"));
+      const zok = await search("ZOK");
+      expect(zok[0]).toBe("sb/2012/90");
+      expect(zok).toContain("sb/2001/246");
+      for (const q of ["zok", "z. o. k.", "ZOK jednatel", "zákon o obchodních korporacích"]) expect((await search(q))[0], q).toBe("sb/2012/90");
+      expect((await search("ZOK jednatel", "any_word"))[0]).toBe("sb/2012/90");
+      // With dots it is single letters, found in nearly every act: only the written-out name is searched.
+      expect(await search("z. o. k.")).not.toContain("sb/2001/246");
+      // A phrase is what was written.
+      expect(await search("ZOK", "phrase")).toEqual(["sb/2001/246"]);
+    } finally {
+      await db.query(`DELETE FROM mirror.esb_act WHERE id = ANY($1::text[])`, [ids]);
+      await db.query(`DELETE FROM mirror.esb_fragment WHERE act_id = ANY($1::text[])`, [ids]);
+    }
+  });
+
+  it("reads the act asked for from an abbreviation, or from a name that is the whole query", () => {
+    expect(actAskedFor("ZOK")).toEqual({ act: "zak:90/2012", expanded: "zákon o obchodních korporacích" });
+    expect(actAskedFor("výpověď ZP")).toEqual({ act: "zak:262/2006", expanded: "výpověď zákoník práce" });
+    expect(actAskedFor("insolvenční zákon")).toEqual({ act: "zak:182/2006", expanded: null });
+    // Inside a longer query only in its own letters, and a name there is left to namedInQuery.
+    expect(actAskedFor("od rána až do az")).toBeNull();
+    expect(actAskedFor("vyhláška k insolvenčnímu zákonu")).toBeNull();
+    // EU acts are not in the Sbírka.
+    expect(actAskedFor("GDPR")).toBeNull();
+    // Every written-out name is read as the same act.
+    for (const entry of ACT_ABBREVIATIONS.filter((e) => e.abbreviation && e.act.startsWith("zak:"))) {
+      expect(actAskedFor(entry.name)?.act ?? entry.act, entry.name).toBe(entry.act);
+    }
   });
 
   it("ranks: named, in force, the Sbírka, a name of its own, then the citations", () => {

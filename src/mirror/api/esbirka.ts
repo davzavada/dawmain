@@ -1,4 +1,5 @@
 import { STOPWORDS, buildTsQuery, foldWord, indexTerm, tokenize } from "@/src/files/text/analyze";
+import { actAskedFor } from "@/src/files/index/acts";
 import type { Queryable } from "../db/client";
 import {
   FRAGMENT_PAGE_SIZE,
@@ -172,6 +173,8 @@ interface Candidate {
   title: string;
   year: number;
   number: string;
+  /** The act the query asks for by its abbreviation, or whose name is the whole query (actAskedFor). */
+  asked?: boolean;
   named: boolean;
   inForce: boolean;
   repealed: boolean;
@@ -217,7 +220,11 @@ export function namedInQuery(names: string[], terms: string[]): boolean {
 }
 
 /**
- * Ranking, as a lawyer looks for an act: one the query names (its title or
+ * Ranking, as a lawyer looks for an act: the one asked for by its
+ * abbreviation ("ZOK") or by its name alone ("insolvenční zákon" — whose
+ * words stand in the names of its vyhlášky too, and the citation counts
+ * that told them apart are not there for a minute after a restart); then
+ * one the query names (its title or
  * short title is the query, or stands in it: "občanský zákoník", "zákoník
  * práce výpovědní doba", "OSŘ") first; then acts in force before the
  * others; then the Sbírka before the Úřední list (EU acts: 38 % of its
@@ -243,6 +250,7 @@ export function rankCandidates(candidates: Candidate[], cited: Map<string, numbe
   return keyed
     .sort(
       (a, b) =>
+        Number(b.c.asked ?? false) - Number(a.c.asked ?? false) ||
         Number(b.c.named) - Number(a.c.named) ||
         Number(b.c.inForce) - Number(a.c.inForce) ||
         b.sbirka - a.sbirka ||
@@ -262,11 +270,19 @@ export async function searchEsbirka(
   cited?: Map<string, number>,
   today = pragueToday(),
 ): Promise<{ pocetCelkem: number; seznam: Array<Record<string, unknown>> }> {
-  const tsq = esbirkaQuery(input.q, input.match);
+  // A phrase is searched as it was written; elsewhere an abbreviation is also searched written out: the act's own text
+  // never says "ZOK", other acts do (audit 12/2026: "ZOK" led with the vyhláška o požární prevenci). Those stay found.
+  const phrase = input.match === "phrase";
+  const askedFor = phrase ? null : actAskedFor(input.q);
+  // Written with dots ("o. s. ř.") it falls apart into single letters, which stand in more acts than are ranked: only
+  // the written-out name is searched then.
+  const dotted = askedFor?.expanded != null && /(?<!\p{L})\p{L}{1,6}\./u.test(input.q);
+  const written = dotted ? null : esbirkaQuery(input.q, input.match);
+  const expanded = askedFor?.expanded ? esbirkaQuery(askedFor.expanded, input.match) : null;
+  const tsq = written && expanded ? `( ${written} ) | ( ${expanded} )` : (expanded ?? written);
   if (!tsq) return { pocetCelkem: 0, seznam: [] };
   const exclude = input.exclude?.trim() ? (buildTsQuery(input.exclude).or ?? buildTsQuery(input.exclude).and) : null;
-  const phrase = input.match === "phrase";
-  const plain = buildTsQuery(input.q.replace(/["„“”]/g, " "));
+  const plain = buildTsQuery((askedFor?.expanded ?? input.q).replace(/["„“”]/g, " "));
   // The act's words carry no positions: a phrase is looked up there by its words, then in the fragments in a row.
   const wordsTsq = phrase ? (plain.and ?? tsq) : tsq;
   // Any of the query's words in the act's names: only such an act can be named by the query (namedInQuery).
@@ -317,6 +333,7 @@ export async function searchEsbirka(
     id: r.id,
     citation: r.citation,
     title: r.title,
+    asked: askedFor !== null && registryId(r.id) === askedFor.act,
     year: Number(r.year),
     number: r.number,
     // The query is the act's name (every word of it in the names), or the act's name stands in the query.
