@@ -88,11 +88,11 @@ function System({ data }: { data: SystemSnapshot }) {
   const total = (mirrorBytes ?? 0) + (files?.dbBytes ?? 0);
   const biggest = Math.max(1, mirrorBytes ?? 0, files?.dbBytes ?? 0);
   const lastMirrorRun = sources
-    .map((s) => s.lastRun?.finishedAt ?? null)
+    .map((s) => s.lastSync?.completeAt ?? s.lastRun?.finishedAt ?? null)
     .filter((t): t is string => !!t)
     .sort()
     .at(-1);
-  const mirrorErrors = sources.filter((s) => s.lastRun?.error);
+  const mirrorErrors = sources.filter((s) => (s.lastSync ?? s.lastRun)?.error);
   const guidance = mirror.status?.guidance ?? null;
   const guidanceStates = (guidance ?? []).map((g) => guidanceState(g.lastRun, mirror.status?.asOf ?? data.server.startedAt));
   const guidanceDown = guidanceStates.filter((s) => s.state === "down").length;
@@ -200,14 +200,15 @@ function System({ data }: { data: SystemSnapshot }) {
               <tbody>
                 {COURTS.map((c) => {
                   const s = sources.find((x) => x.source === c.id);
+                  const syncError = (s?.lastSync ?? s?.lastRun)?.error;
                   return (
                     <tr key={c.id}>
                       <td>{c.label}</td>
                       <td className="r adm-mono">{s ? formatCount(s.decisions ?? 0) : "—"}</td>
                       <td className="adm-dim">{day(s?.newestDecidedOn)}</td>
                       <td className="adm-dim">
-                        {when(s?.lastRun?.finishedAt)}
-                        {s?.lastRun?.error ? <span className="zd-error">, {s.lastRun.error}</span> : null}
+                        {when(s?.lastSync?.completeAt ?? s?.lastRun?.finishedAt)}
+                        {syncError ? <span className="zd-error">, {syncError}</span> : null}
                       </td>
                     </tr>
                   );

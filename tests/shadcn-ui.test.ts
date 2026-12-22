@@ -16,7 +16,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children?: ReactNode }) => createElement("a", { href, ...rest }, children),
 }));
+/** One function for every render, as Clerk gives it: the menu's effect depends on it. */
+const getToken = async () => "token";
 vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({ getToken }),
   useUser: () => ({
     isLoaded: true,
     user: { id: "user_jana", fullName: "Jana Nováková", username: null, imageUrl: "", primaryEmailAddress: { emailAddress: "jana@example.cz" }, publicMetadata: {} },

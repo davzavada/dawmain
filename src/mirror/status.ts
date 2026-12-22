@@ -37,6 +37,12 @@ export interface SourceStatus {
     /** Listing units that came back short in this run. */
     gaps: CoverageGap[];
   } | null;
+  /**
+   * The nightly sync by itself: how its last run ended, and when one last ran
+   * to its end without an error. lastRun cannot tell — the reindex runs after
+   * a sync the source refused are fine and hide it.
+   */
+  lastSync: { finishedAt: string | null; error: string | null; completeAt: string | null } | null;
   /** The newest run of the last GAP_DAYS days that left gaps, when it is not lastRun itself. */
   lastGapRun: { mode: string; startedAt: string; gaps: CoverageGap[] } | null;
 }
@@ -73,6 +79,11 @@ export async function mirrorStatus(db: Queryable): Promise<{ sources: SourceStat
           SELECT id, mode, started_at, finished_at, fetched, changed, failed, error, gaps FROM mirror.sync_run
           WHERE source = s.source ORDER BY started_at DESC, id DESC LIMIT 1) r) AS last_run,
        (SELECT row_to_json(r) FROM (
+          SELECT finished_at, error,
+                 (SELECT max(finished_at) FROM mirror.sync_run o
+                   WHERE o.source = s.source AND o.mode = 'sync' AND o.error IS NULL) AS complete_at
+          FROM mirror.sync_run WHERE source = s.source AND mode = 'sync' ORDER BY started_at DESC, id DESC LIMIT 1) r) AS last_sync,
+       (SELECT row_to_json(r) FROM (
           SELECT id, mode, started_at, gaps FROM mirror.sync_run
           WHERE source = s.source AND gaps <> '[]'::jsonb AND started_at > now() - make_interval(days => $2::int)
           ORDER BY started_at DESC, id DESC LIMIT 1) r) AS last_gap_run
@@ -82,6 +93,7 @@ export async function mirrorStatus(db: Queryable): Promise<{ sources: SourceStat
   const size = await db.query<{ bytes: string }>("SELECT pg_database_size(current_database())::text AS bytes");
   const sources = rows.map((r): SourceStatus => {
     const run = r.last_run as Record<string, unknown> | null;
+    const sync = r.last_sync as Record<string, unknown> | null;
     const gapRun = r.last_gap_run as Record<string, unknown> | null;
     const decisions = Number(r.decisions);
     const withText = Number(r.with_text);
@@ -109,6 +121,13 @@ export async function mirrorStatus(db: Queryable): Promise<{ sources: SourceStat
             failed: Number(run.failed),
             error: (run.error as string | null) ?? null,
             gaps: gapList(run.gaps),
+          }
+        : null,
+      lastSync: sync
+        ? {
+            finishedAt: (sync.finished_at as string | null) ?? null,
+            error: (sync.error as string | null) ?? null,
+            completeAt: (sync.complete_at as string | null) ?? null,
           }
         : null,
       lastGapRun:
@@ -157,6 +176,7 @@ export function formatStatus(status: { sources: SourceStatus[]; databaseBytes: n
       `${s.source}: poslední běh ${r.mode} ${r.startedAt.slice(0, 19)} → ${r.finishedAt?.slice(0, 19) ?? "běží"}: ` +
         `staženo ${r.fetched}, změněno ${r.changed}, chyb ${r.failed}${r.error ? `, zastaveno: ${r.error}` : ""}`,
     );
+    if (s.lastSync?.error) out.push(`${s.source}: POSLEDNÍ SYNC SELHAL: ${s.lastSync.error}; naposledy celý ${s.lastSync.completeAt?.slice(0, 19) ?? "nikdy"}`);
     if (r.gaps.length > 0) out.push(`${s.source}: MEZERY VE VÝČTU posledního běhu (${r.gaps.length}): ${formatGaps(r.gaps)}`);
     const g = s.lastGapRun;
     if (g) out.push(`${s.source}: MEZERY VE VÝČTU běhu ${g.mode} ${g.startedAt.slice(0, 19)} (${g.gaps.length}): ${formatGaps(g.gaps)}`);

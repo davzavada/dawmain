@@ -91,6 +91,8 @@ export interface OdokStatus {
   linked: number;
   newest: string | null;
   lastRun: { startedAt: string; finishedAt: string | null; complete: boolean; years: string | null; changed: number; error: string | null } | null;
+  /** When a run last ended whole and without an error. */
+  completeAt: string | null;
 }
 
 export async function odokStatus(db: Queryable): Promise<OdokStatus> {
@@ -104,11 +106,13 @@ export async function odokStatus(db: Queryable): Promise<OdokStatus> {
   const run = await db.query<{ started_at: string; finished_at: string | null; complete: boolean; years: string | null; changed: number; error: string | null }>(
     "SELECT started_at::text, finished_at::text, complete, years, changed, error FROM mirror.odok_run ORDER BY id DESC LIMIT 1",
   );
+  const whole = await db.query<{ at: string | null }>("SELECT to_json(max(finished_at)) AS at FROM mirror.odok_run WHERE complete AND error IS NULL");
   const r = run.rows[0];
   return {
     materials: Number(rows[0].materials),
     linked: Number(rows[0].linked),
     newest: rows[0].newest,
     lastRun: r ? { startedAt: r.started_at, finishedAt: r.finished_at, complete: r.complete, years: r.years, changed: Number(r.changed), error: r.error } : null,
+    completeAt: whole.rows[0]?.at ?? null,
   };
 }

@@ -769,6 +769,11 @@ export async function mirrorOdokForTisk(period: number, number: number): Promise
   return (await getJson<{ materials: OdokMaterialSummary[] }>(`/v1/odok/tisk?period=${period}&number=${number}`, MIRROR_READ_TIMEOUT_MS))?.materials ?? [];
 }
 
+interface NightlyCopyJson {
+  lastRun?: { finishedAt?: string | null; error?: string | null } | null;
+  completeAt?: string | null;
+}
+
 export interface MirrorStatusJson {
   asOf: string;
   sources?: Array<{
@@ -776,7 +781,13 @@ export interface MirrorStatusJson {
     decisions?: number;
     newestDecidedOn?: string | null;
     lastRun?: { mode?: string; finishedAt?: string | null; error?: string | null } | null;
+    /** The nightly sync by itself, without the reindex runs after it. Absent on a mirror older than the field. */
+    lastSync?: { finishedAt?: string | null; error?: string | null; completeAt?: string | null } | null;
   }>;
+  /** The nightly copies of e-Sbírka, the Chamber's tisky and ODok: how the last run ended, when one last ended whole. */
+  esbirka?: NightlyCopyJson;
+  psp?: NightlyCopyJson;
+  odok?: NightlyCopyJson;
   /** The guidance sources with their last finished weekly run. Absent on a mirror older than the field. */
   guidance?: Array<{
     source: string;

@@ -3,11 +3,12 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import type { Db } from "@/src/mirror/db/client";
-import { readCursor, writeCursor } from "@/src/mirror/db/store";
+import { finishRun, readCursor, startRun, writeCursor } from "@/src/mirror/db/store";
 import { backfillNss } from "@/src/mirror/crawl/nss";
 import { Pacer } from "@/src/mirror/http";
-import { daysAgo, nssBackfillDone, SYNC_DAYS } from "@/src/mirror/sync";
+import { daysAgo, lastCompleteSync, MAX_SYNC_DAYS, nssBackfillDone, SYNC_DAYS, syncWindowDays } from "@/src/mirror/sync";
 import { mapUs, usTextExtras } from "@/src/mirror/map/us";
+import { mirrorStatus } from "@/src/mirror/status";
 import { parseNalusDecision } from "@/src/sources/nalus";
 import { createMirrorTestDb } from "./helpers/mirror-db";
 
@@ -27,6 +28,38 @@ describe("sync windows", () => {
     expect(daysAgo(7, new Date("2026-10-26T03:30:00Z"))).toBe("2026-10-19");
     expect(daysAgo(1, new Date("2026-03-01T01:00:00Z"))).toBe("2026-02-28");
     expect(SYNC_DAYS).toEqual({ us: 7, ns: 7, nss: 7, justice: 14 });
+  });
+
+  it("grows by the nights missed since the last whole sync, up to the maximum", () => {
+    const now = new Date("2026-12-22T02:35:00Z");
+    const nightsAgo = (n: number, minutes = 0) => new Date(now.getTime() - n * 86_400_000 + minutes * 60_000);
+    expect(syncWindowDays("us", null, now)).toBe(7);
+    expect(syncWindowDays("us", nightsAgo(1, 4), now)).toBe(7); // the timer's random delay is no missed night
+    expect(syncWindowDays("us", nightsAgo(1, -4), now)).toBe(7);
+    expect(syncWindowDays("us", nightsAgo(2), now)).toBe(8);
+    expect(syncWindowDays("us", nightsAgo(12), now)).toBe(18);
+    expect(syncWindowDays("justice", nightsAgo(3), now)).toBe(16);
+    expect(syncWindowDays("us", nightsAgo(300), now)).toBe(MAX_SYNC_DAYS);
+  });
+
+  it("counts from the last whole sync — not from a refused one, a retry or the reindex after it — and the status says so", async () => {
+    const none = { fetched: 0, changed: 0, failed: 0 };
+    const run = async (mode: "sync" | "retry" | "reindex", at: string, error: string | null) => {
+      const id = await startRun(db, "us", mode);
+      await finishRun(db, id, none, error);
+      await pg.query("UPDATE mirror.sync_run SET started_at = $2, finished_at = $2 WHERE id = $1", [id, at]);
+    };
+    expect(await lastCompleteSync(db, "us")).toBeNull();
+    await run("sync", "2026-12-20T02:35:00Z", null);
+    await run("sync", "2026-12-21T02:32:00Z", "HTTP 403 — source stopped");
+    await run("retry", "2026-12-21T02:33:00Z", null);
+    await run("reindex", "2026-12-21T02:34:00Z", null);
+    expect((await lastCompleteSync(db, "us"))?.toISOString()).toBe("2026-12-20T02:35:00.000Z");
+    const us = (await mirrorStatus(db)).sources.find((s) => s.source === "us")!;
+    expect(us.lastRun).toMatchObject({ mode: "reindex", error: null });
+    expect(us.lastSync?.error).toContain("403");
+    expect(Date.parse(us.lastSync!.completeAt!)).toBe(Date.parse("2026-12-20T02:35:00Z"));
+    await pg.query("DELETE FROM mirror.sync_run WHERE source = 'us'");
   });
 
   it("syncs NSS only once its backfill has finished, also in the months after", async () => {

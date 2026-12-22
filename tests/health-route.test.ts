@@ -16,7 +16,8 @@ import { GUIDANCE_MAX_AGE_HOURS, SYNC_MAX_AGE_HOURS, checkHealth, resetHealthCac
 
 const NOW = Date.parse("2026-11-25T10:00:00Z");
 const run = (hoursAgo: number, error: string | null = null) => ({ mode: "daily", finishedAt: new Date(NOW - hoursAgo * 3_600_000).toISOString(), error });
-const status = (sources: Array<{ source: string; lastRun: unknown }>) => ({ asOf: new Date(NOW).toISOString(), sources });
+const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
+const status = (sources: Array<{ source: string; lastRun: unknown; lastSync?: unknown }>) => ({ asOf: new Date(NOW).toISOString(), sources });
 
 beforeEach(() => {
   // The route asks the clock itself: the runs above are "last night" only at NOW.
@@ -41,24 +42,41 @@ describe("GET /api/status/health", () => {
     expect((await GET()).status).toBe(200);
   });
 
-  it("is 503 naming the court whose last run failed or which has not synced for a day and a half — and no error text", async () => {
+  it("is 503 naming the court not copied whole for two nights — one refused night is reported, not failing — and no error text", async () => {
     vi.mocked(mirrorApiStatus).mockResolvedValue(
       status([
         { source: "ns", lastRun: run(7) },
-        { source: "nss", lastRun: run(7, "interval out of range") },
-        { source: "us", lastRun: run(SYNC_MAX_AGE_HOURS + 12) },
+        // Refused last night, whole the night before; the reindex after it was fine and must not hide it.
+        { source: "nss", lastRun: run(7), lastSync: { finishedAt: ago(7), error: "HTTP 403 from court", completeAt: ago(31) } },
+        // Refused for days: every reindex since is fine.
+        { source: "us", lastRun: run(7), lastSync: { finishedAt: ago(7), error: "HTTP 403 from court", completeAt: ago(SYNC_MAX_AGE_HOURS + 12) } },
         { source: "justice", lastRun: null },
       ]) as never,
     );
     const health = await checkHealth(NOW);
     expect(health.ok).toBe(false);
-    expect(health.failing).toEqual(["sync:nss", "sync:us", "sync:justice"]);
-    expect(health.sync.nss).toEqual({ ageHours: 7, failed: true, stale: false });
-    expect(health.sync.us.stale).toBe(true);
-    expect(JSON.stringify(health)).not.toContain("interval out of range");
+    expect(health.failing).toEqual(["sync:us", "sync:justice"]);
+    expect(health.sync.nss).toEqual({ ageHours: 31, failed: true, stale: false });
+    expect(health.sync.us).toMatchObject({ failed: true, stale: true });
+    expect(JSON.stringify(health)).not.toContain("403");
     const response = await GET();
     expect(response.status).toBe(503);
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("watches e-Sbírka, the tisky and ODok the same way; a mirror that does not report them is not failing for it", async () => {
+    vi.mocked(mirrorApiStatus).mockResolvedValue({
+      ...status([{ source: "ns", lastRun: run(7) }]),
+      esbirka: { lastRun: { finishedAt: ago(4), error: null }, completeAt: ago(4) },
+      psp: { lastRun: { finishedAt: ago(5), error: "psp.cz: fetch failed" }, completeAt: ago(29) },
+      odok: { lastRun: { finishedAt: ago(9), error: "HTTP 500" }, completeAt: ago(SYNC_MAX_AGE_HOURS + 1) },
+    } as never);
+    const health = await checkHealth(NOW);
+    expect(health.sync.esbirka).toEqual({ ageHours: 4, failed: false, stale: false });
+    expect(health.sync.psp).toEqual({ ageHours: 29, failed: true, stale: false });
+    expect(health.failing).toEqual(["sync:odok"]);
+    vi.mocked(mirrorApiStatus).mockResolvedValue({ ...status([]), psp: { lastRun: null } } as never);
+    expect(await checkHealth(NOW)).toMatchObject({ ok: true, sync: {} });
   });
 
   it("names the guidance source whose weekly reading failed or was missed; a few unread files are not a failure", async () => {

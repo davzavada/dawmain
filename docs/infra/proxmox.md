@@ -99,6 +99,12 @@ Návrat: `pct rollback 101 pre-<migrace>` (zahodí vše zapsané po snapshotu).
   vše, co zdroj zveřejnil za posledních 7 dní (justice 14) — staženo znovu,
   takže se projeví i opravy u zdroje (běh `sync`). Každý běh je řádek
   `sync_run`; `mirror status` ukazuje poslední.
+- Když zdroj některou noc odmítne (NALUS občas vrací 403), další sync okno
+  prodlouží o každou zmeškanou noc od posledního celého běhu, nejvýš na 60 dní.
+  Delší výpadek dotáhne jen backfill. `/api/status/health` vrací 503
+  (`sync:<zdroj>`), až když zdroj není celý stažený přes 60 hodin, tedy po dvou
+  zmeškaných nocích; jednu zmeškanou noc ukáže jen jako `failed`. Stejně hlídá
+  e-Sbírku, sněmovní tisky a ODok.
 - NSS se synchronizuje až po doběhnutí backfillu (sdílí s ním limit NSS).
 - `mirror-nss-texts.timer` → `mirror-nss-texts.service` denně ve 13:30: druhý
   průchod frontou NSS (500 rozhodnutí na běh), aby se nedodané texty doplnily

@@ -18,7 +18,9 @@ import type { LibrarySummary, SummaryResponse } from "@/src/files/web-types";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let clerkUser: unknown = undefined;
-vi.mock("@clerk/nextjs", () => ({ useUser: () => ({ isLoaded: clerkUser !== undefined, user: clerkUser }) }));
+/** One function for every render, as Clerk gives it: the menu's effect depends on it. */
+const getToken = async () => "token";
+vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ getToken }), useUser: () => ({ isLoaded: clerkUser !== undefined, user: clerkUser }) }));
 
 const { applyHint, avatarSrc, encodeHint, filesRowView, FILES_DESC, hintCookie, hintView, parseHint, readHint, HINT_COOKIE, HINT_SCRIPT } = await import("@/app/_zdroje/hint");
 const store = await import("@/app/_zdroje/store");
