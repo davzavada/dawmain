@@ -89,11 +89,11 @@ export async function replaceLinks(db: Queryable, versions: VersionRow[]): Promi
 }
 
 /** What is stored of each version: its change mark and whether its text is loaded. */
-export async function storedVersions(db: Queryable): Promise<Map<number, { changed: string | null; loadedAs: string | null }>> {
-  const { rows } = await db.query<{ id: string; changed: string | null; loaded_as: string | null }>(
-    `SELECT id::text, changed, loaded_as FROM mirror.esb_version`,
+export async function storedVersions(db: Queryable): Promise<Map<number, { place: string; changed: string | null; loadedAs: string | null }>> {
+  const { rows } = await db.query<{ id: string; place: string; changed: string | null; loaded_as: string | null }>(
+    `SELECT id::text, act_id || '@' || key AS place, changed, loaded_as FROM mirror.esb_version`,
   );
-  return new Map(rows.map((r) => [Number(r.id), { changed: r.changed, loadedAs: r.loaded_as }]));
+  return new Map(rows.map((r) => [Number(r.id), { place: r.place, changed: r.changed, loadedAs: r.loaded_as }]));
 }
 
 /** These versions' text is about to be replaced: not served until it is loaded again. */
