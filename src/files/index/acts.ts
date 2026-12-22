@@ -257,3 +257,37 @@ export function actName(act: string): string | null {
   const m = /^zak:0*(\d{1,4})\/(\d{4})$/.exec(id);
   return NAMES.get(m ? zakId(m[1], m[2]) : id) ?? null;
 }
+
+export interface NamedAct {
+  /** The act the query asks for, by its canonical id. */
+  act: string;
+  /** The query with its abbreviations written out ("ZOK jednatel" → "zákon o obchodních korporacích jednatel"); null when it has none. */
+  expanded: string | null;
+}
+
+/**
+ * The Czech act a search query asks for by an abbreviation in it ("ZOK",
+ * "§ 159 z. o. k.") or by a name that is the whole query ("insolvenční
+ * zákon"), or null. An act's own text does not hold its abbreviation, so a
+ * full-text search needs it written out.
+ *
+ * Inside a longer query an abbreviation counts only in its own letters, as
+ * everywhere in this table; standing alone it counts in any case ("zok").
+ * EU acts are left out: they are not in the Sbírka. Pure.
+ */
+export function actAskedFor(query: string): NamedAct | null {
+  const text = query.replace(/\s+/g, " ").trim();
+  const czech = ACT_ABBREVIATIONS.filter((entry) => entry.act.startsWith("zak:"));
+  const whole = czech.find((entry) => new RegExp(`^(?:${entry.pattern.source})$`, "iu").test(text));
+  if (whole) return { act: whole.act, expanded: whole.abbreviation ? whole.name : null };
+  let first: { index: number; act: string } | null = null;
+  let expanded = text;
+  for (const entry of czech) {
+    if (!entry.abbreviation) continue;
+    const m = entry.pattern.exec(text);
+    if (!m) continue;
+    if (!first || m.index < first.index) first = { index: m.index, act: entry.act };
+    expanded = expanded.replace(new RegExp(entry.pattern.source, "gu"), entry.name);
+  }
+  return first ? { act: first.act, expanded } : null;
+}
