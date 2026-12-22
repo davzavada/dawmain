@@ -160,6 +160,34 @@ describe("mirror esbirka sync", () => {
   });
 });
 
+describe("a version published again under another number", () => {
+  // As 001 gave 343/2014 Sb. as of 2026-01-01 (12/2026): the same act and date, a new document id.
+  it("replaces the record that held its place, also when two listed versions change places", async () => {
+    const own = await createMirrorTestDb();
+    try {
+      await syncEsbirka(own.db, { dir: FIXTURES, offline: true });
+      const all = async () => (await own.pg.query("SELECT id::text, act_id, key, nodes, loaded_as FROM mirror.esb_version ORDER BY id")).rows;
+      const before = await all();
+      const { rows } = await own.pg.query<{ id: string; key: string }>("SELECT id::text, key FROM mirror.esb_version WHERE act_id = 'sb/2020/503' ORDER BY id LIMIT 3");
+      const [a, b, c] = rows;
+      // What the mirror held the night before: a under an older number, b and c at each other's dates.
+      await own.pg.exec(`DELETE FROM mirror.esb_node WHERE version_id = ${a.id}; DELETE FROM mirror.esb_link WHERE version_id = ${a.id};
+        UPDATE mirror.esb_version SET id = 9000001 WHERE id = ${a.id};
+        UPDATE mirror.esb_version SET key = '1900-01-01' WHERE id = ${b.id};
+        UPDATE mirror.esb_version SET key = '${b.key}' WHERE id = ${c.id};
+        UPDATE mirror.esb_version SET key = '${c.key}' WHERE id = ${b.id};`);
+      const log: string[] = [];
+      const run = await syncEsbirka(own.db, { dir: FIXTURES, offline: true, log: (line) => log.push(line) });
+      expect(run).toMatchObject({ loaded: 3, removed: 0 });
+      expect(log.some((line) => line.includes("3 versions published again under another number"))).toBe(true);
+      expect(await all()).toEqual(before);
+      expect((await syncEsbirka(own.db, { dir: FIXTURES, offline: true })).loaded).toBe(0);
+    } finally {
+      await own.close();
+    }
+  }, 60_000);
+});
+
 describe("a version two of whose nodes claim one place", () => {
   // As 003 gave three versions of 259/2017 Sb. (12/2026): Čl. 9 of část 5 and Čl. 10 of část 6 both at /2/5/2/.
   let dir: string;

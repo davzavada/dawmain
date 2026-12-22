@@ -153,6 +153,11 @@ export async function syncEsbirka(db: Db, options: EsbirkaSyncOptions): Promise<
 
     const stored = await storedVersions(db);
     const listed = new Set(versions.map((v) => v.id));
+    // e-Sbírka can publish a version again as a new document (343/2014 Sb. as of 2026-01-01, 12/2026): the record
+    // that held its place (act and date) goes before the new one is written, and what is still listed is loaded anew.
+    const holder = new Map(versions.map((v) => [`${v.actId}@${v.key}`, v.id]));
+    const replaced = [...stored].filter(([id, had]) => (holder.get(had.place) ?? id) !== id).map(([id]) => id);
+    for (const id of replaced) stored.delete(id);
     const gone = only ? [] : [...stored.keys()].filter((id) => !listed.has(id));
     if (gone.length > stored.size * MAX_GONE_SHARE && !options.acceptGone) {
       throw new Error(`${gone.length} of ${stored.size} stored versions are not in the open data — a truncated dump? (--accept-gone deletes them)`);
@@ -169,6 +174,8 @@ export async function syncEsbirka(db: Db, options: EsbirkaSyncOptions): Promise<
       const had = stored.get(v.id);
       return !had || had.changed !== v.changedAt;
     });
+    await deleteVersions(db, replaced);
+    if (replaced.length) log(`esbirka: ${replaced.length} versions published again under another number, replaced`);
     for (let i = 0; i < versions.length; i += BATCH) await upsertVersions(db, versions.slice(i, i + BATCH));
     for (let i = 0; i < changedMeta.length; i += BATCH) await replaceLinks(db, changedMeta.slice(i, i + BATCH));
     await deleteVersions(db, gone);
