@@ -1,6 +1,7 @@
 import { SourceError } from "./errors";
 import { htmlToText, looksLikeHtml } from "./html";
 import { xlsxText } from "./xlsx";
+import { largeDocxText } from "./docx-text";
 
 /**
  * Downloaded documents (PDF, DOCX, XLSX, HTML) to text, shared by the sources that
@@ -65,6 +66,9 @@ const defaultConverters: DocumentConverters = {
     return "unavailable" in result ? result : { text: result.text, pages: result.pages, range: result.pageRange, warnings: result.warnings };
   },
   docx: async (bytes) => {
+    // A broken archive is mammoth's to refuse; one that unpacks past the limit is refused here.
+    const large = largeDocxText(new Uint8Array(bytes));
+    if (large !== null) return large;
     const mod = (await import("mammoth")) as typeof import("mammoth") & { default?: typeof import("mammoth") };
     const mammoth = mod.default ?? mod;
     const result = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });

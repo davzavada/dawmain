@@ -249,13 +249,22 @@ async function crawlTisk(db: Db, tisk: { id: number; period: number; number: num
     }
   }
   const missing = await missingDocs(db, [...docIds]);
-  for (const id of missing) await saveDoc(db, await readDoc(id, options));
+  for (const id of missing) await saveDoc(db, await readDoc(id, options, (doc) => saveDoc(db, doc)));
   await markCrawled(db, tisk.id, tisk.mark);
   return { pages, docs: missing.length };
 }
 
-/** One attached file, read as getPspDocument reads it, every window of a PDF. */
-export async function readDoc(id: number, options: Pick<PspSyncOptions, "fetch" | "converters">): Promise<DocInput> {
+/** Files from this size on are marked before they are converted (see readDoc). */
+export const MARK_BYTES = 1_000_000;
+
+/**
+ * One attached file, read as getPspDocument reads it, every window of a PDF.
+ * `mark` stores a large file as unreadable before its conversion starts, and
+ * the result replaces it: a file whose conversion kills the process (out of
+ * memory, 12/2026) is then passed over by the next run instead of stopping
+ * every run at the same place.
+ */
+export async function readDoc(id: number, options: Pick<PspSyncOptions, "fetch" | "converters">, mark?: (doc: DocInput) => Promise<void>): Promise<DocInput> {
   const empty = { pages: null, text: null, error: null, bytes: null, windows: [] };
   let file: { bytes: ArrayBuffer; url: string };
   try {
@@ -271,6 +280,10 @@ export async function readDoc(id: number, options: Pick<PspSyncOptions, "fetch" 
     throw error;
   }
   const bytes = file.bytes.byteLength;
+  if (mark && bytes >= MARK_BYTES) {
+    const error = { kind: "UPSTREAM_ERROR", message: `Document ${id}: its conversion did not finish.`, hint: `Open it yourself: ${file.url}` };
+    await mark({ id, url: file.url, format: sniffDocument(new Uint8Array(file.bytes)), ...empty, bytes, error });
+  }
   const read = (range: [number, number]) => extractDocument(SOURCE, file, range, { label: String(id), converters: options.converters });
   try {
     const first = await read([1, PDF_PAGES_PER_CALL]);
