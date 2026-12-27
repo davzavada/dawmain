@@ -1,3 +1,4 @@
+import { assertNotPaused } from "@/src/sources/shared/pause";
 import { z } from "zod";
 import { adminEnvIds } from "@/src/files/config";
 import { callerFromCtx } from "../caller";
@@ -301,6 +302,7 @@ export async function runCanary(
   const { url, init } = canary.request();
   const started = Date.now();
   try {
+    assertNotPaused(canary.source, url);
     const response = await fetch(url, {
       ...init,
       headers: { "user-agent": USER_AGENT, ...(init.headers as Record<string, string>) },
@@ -531,6 +533,7 @@ async function fetchAllowedUrl(rawUrl: string): Promise<Response> {
         `Host ${url.hostname} is not an upstream of this server. Allowed: ${ALLOWED_FETCH_HOSTS.join(", ")}`,
       );
     }
+    assertNotPaused(url.hostname, url.href);
     const response = await fetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "application/json, text/html;q=0.9, */*;q=0.5" },
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),

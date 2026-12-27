@@ -29,7 +29,13 @@ async function fetchYear(year: number): Promise<unknown> {
   // A year the catalogue has no file for yet (1 January): nothing to read.
   if (response.status === 404) return { requests: [] };
   if (!response.ok) throw new Error(`ODok open data answered HTTP ${response.status} for ${odokYearUrl(year)}`);
-  return response.json();
+  const body = await response.text();
+  // Its planned maintenance answers every address with HTTP 200 and an HTML page (24.–28. 12. 2026).
+  if (body.trimStart().startsWith("<")) {
+    const title = /<title>([^<]*)<\/title>/i.exec(body)?.[1]?.trim();
+    throw new Error(`ODok open data answered with a web page instead of JSON${title ? ` („${title}“)` : ""} for ${odokYearUrl(year)}`);
+  }
+  return JSON.parse(body);
 }
 
 export async function syncOdok(db: Db, options: OdokSyncOptions = {}): Promise<{ materials: number; changed: number }> {

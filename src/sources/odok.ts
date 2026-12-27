@@ -54,6 +54,9 @@ async function portalJson(url: string): Promise<unknown> {
     try {
       return JSON.parse(body);
     } catch {
+      if (/<title>[^<]*údržba/i.test(body)) {
+        throw new SourceError(SOURCE, "UPSTREAM_UNREACHABLE", "The ODok portal is down for planned maintenance.", "This says nothing about the material. odok_search still answers from the Dawmain database; try the portal again later.");
+      }
       // The portal answers an unknown material with its HTML "nenalezeno" page.
       throw new SourceError(SOURCE, "NOT_FOUND", `ODok shows no material at ${url}.`, "Check the pid (odok_search gives it).");
     }
