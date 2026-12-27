@@ -6,8 +6,8 @@ import { inflateRawSync } from "node:zlib";
  * attached to documents (DOCX, XLSX) are both such archives.
  */
 
-/** The files of a ZIP archive by name. Pure. */
-export function unzip(zip: Uint8Array): Map<string, Uint8Array> {
+/** The files of a ZIP archive by name (`only`: those it names; `maxBytes`: a file unpacking past it throws). Pure. */
+export function unzip(zip: Uint8Array, options: { only?: (name: string) => boolean; maxBytes?: number } = {}): Map<string, Uint8Array> {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
   let end = -1;
   for (let i = zip.length - 22; i >= Math.max(0, zip.length - 65_557); i--) {
@@ -29,12 +29,13 @@ export function unzip(zip: Uint8Array): Map<string, Uint8Array> {
     const commentLength = view.getUint16(at + 32, true);
     const local = view.getUint32(at + 42, true);
     const name = new TextDecoder().decode(zip.subarray(at + 46, at + 46 + nameLength));
+    at += 46 + nameLength + extraLength + commentLength;
+    if (options.only && !options.only(name)) continue;
     const dataAt = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     const data = zip.subarray(dataAt, dataAt + compressed);
     if (method === 0) files.set(name, data);
-    else if (method === 8) files.set(name, new Uint8Array(inflateRawSync(data)));
+    else if (method === 8) files.set(name, new Uint8Array(inflateRawSync(data, options.maxBytes ? { maxOutputLength: options.maxBytes } : {})));
     else throw new Error(`ZIP entry ${name}: compression method ${method} is not supported`);
-    at += 46 + nameLength + extraLength + commentLength;
   }
   return files;
 }
