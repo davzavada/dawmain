@@ -69,6 +69,7 @@ import { contestedSource } from "../src/mirror/contested-db";
 import { outcomesSource } from "../src/mirror/outcome-db";
 import { loadActLookup } from "../src/mirror/legal/lookup";
 import type { ActLookup } from "../src/mirror/legal/provisions";
+import { pausedUntil } from "../src/sources/shared/pause";
 import { MAX_SYNC_DAYS, retrySource, SYNC_DAYS, syncSource } from "../src/mirror/sync";
 import { MIRROR_SOURCES, type MirrorSource } from "../src/mirror/types";
 import { backfillUs, currentQuarter, fillUsRows, newUsPacer, nextQuarter, quarterRange, US_FIRST_QUARTER } from "../src/mirror/crawl/us";
@@ -199,7 +200,10 @@ async function runSync(args: string[]): Promise<number> {
   const sources = (only ? [only] : SYNCED_SOURCES) as MirrorSource[];
   let worst = 0;
   for (const source of sources) {
-    for (const mode of ["sync", "retry"] as const) {
+    // A paused source (UPSTREAM_PAUSED) records no run: the next sync's window reaches back over the pause.
+    const pause = source === "us" ? pausedUntil("nalus.usoud.cz") : null;
+    if (pause) console.log(`${new Date().toISOString().slice(11, 19)} us: sync přeskočen — NALUS má pauzu do ${pause.toISOString()}`);
+    for (const mode of pause ? [] : (["sync", "retry"] as const)) {
       if (mode === "retry" && args.includes("--no-retry")) continue;
       // A window shorter than the nightly one (the NSS midday pass, --days 1) is recorded as a retry:
       // it must not pass for a whole sync, which the next window and the health check count from.

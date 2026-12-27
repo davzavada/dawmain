@@ -1,5 +1,6 @@
 import { SourceError, asSourceError } from "./errors";
 import { recordSourceResult } from "./health";
+import { assertNotPaused } from "./pause";
 import { acquireSlot, outcomeOfError, outcomeOfStatus, pauseAfterRefusal, recordUpstream } from "./limits";
 
 /**
@@ -50,6 +51,7 @@ export async function fetchUpstream(
   url: string,
   options: UpstreamOptions = {},
 ): Promise<Response> {
+  assertNotPaused(source, url);
   const method = options.method ?? "GET";
   const retry = options.retry ?? method === "GET";
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
